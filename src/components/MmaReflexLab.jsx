@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, Lock, RotateCcw, Video, Volume2, VolumeX, Zap } from 'lucide-react';
+import useMmaArchive from '../hooks/useMmaArchive';
+import MmaFrameReview from './MmaFrameReview';
 import useMmaCamera from '../hooks/useMmaCamera';
 import MmaCameraSetup from './MmaCameraSetup';
 import { createReadiness, readPose } from '../../lib/mmaReadiness';
@@ -35,6 +37,8 @@ const GOOD = new Set(['ok', 'held']);
 const ms = (x) => (x == null ? '—' : `${x} ms`);
 
 export default function MmaReflexLab({ onClose, initialDrill }) {
+  const archive = useMmaArchive();
+  const [reviewing,setReviewing]=useState(null);
   const [stance] = useState(() => { try { return localStorage.getItem('shadow_monarch_mma_stance') || 'orthodox'; } catch { return 'orthodox'; } });
   const [history, setHistory] = useState(loadHistory);
   const open = [...unlockedDrills(history), ...unlockedBagDrills(history)];
@@ -126,6 +130,7 @@ export default function MmaReflexLab({ onClose, initialDrill }) {
     const next = DRILLS.find((d) => nowOpen.includes(d.id) && !open.includes(d.id)) || BAG_DRILLS.find((d) => unlockedBagDrills(h).includes(d.id) && !open.includes(d.id)) || null;
     const minutes = Math.max(2, Math.round((performance.now() - startedRef.current) / 60000));
     logWorkout({ date: localDateKey(), kind: 'mma', title: `Riflessi · ${drill.name}`, minutes, note: `reazione ${s.rt ?? '—'} ms, giuste ${Math.round(s.acc * 100)}%` });
+    archive.update({finished:true,completed:trials.length});
     setReport({ s, st, next, ok: passed(s) });
     setPhase('summary');
     const lines = [`Fine serie. Reazione ${s.rt != null ? `${s.rt} millisecondi` : 'non misurata'}, giuste ${Math.round(s.acc * 100)} per cento.`];
@@ -141,6 +146,9 @@ export default function MmaReflexLab({ onClose, initialDrill }) {
     cueRef.current = null;
     const lagMs = cameraRef.current?.getStats?.().camLagMs || 0;
     const r = scoreTrial({ cue: c.cue, cueAt: c.at, frames: judge.frames(), gestures: judge.gestures(), aspect: aspectRef.current, lead: judge.lead, lagMs, contacts: drill.bag && bag.ready() ? bag.contacts(c.at) : null, answers: drillAnswers(drill) });
+    archive.capture({frames:judge.frames().filter(f=>f.t>=c.at-400), aspect:aspectRef.current, mirrored:facing==='user',
+      title:drill.name, photoAt:cameraRef.current?.photoAt, explanation:VERDICT[r.status] + (r.rt!=null?' · Reazione '+Math.round(r.rt)+' ms':''),
+      gestures:judge.gestures().filter(g=>g.start>=c.at-400 && g.limb==='arm').map(g=>({g,label:g.S==='L'?'Braccio sinistro':'Braccio destro'}))});
     hideFlash();
     // prova non valida (eri in movimento, non ti vedevo): si rifà, al massimo 2 volte di fila
     const invalid = r.status === 'restless' || r.status === 'noBase';
@@ -157,7 +165,7 @@ export default function MmaReflexLab({ onClose, initialDrill }) {
       if (idxRef.current >= planRef.current.length) finishSeries();
       else { stillRef.current = { since: null, timer: null, armedAt: 0 }; setHint(''); setPhase('ready'); }
     }, 1300);
-  }, [drill, finishSeries]);
+  }, [drill, finishSeries, facing, archive.capture]);
 
   // fotogrammi dalla camera
   const onFrame = useCallback((points, t, aspect, world, extra) => {
@@ -173,6 +181,7 @@ export default function MmaReflexLab({ onClose, initialDrill }) {
         readyRef.current.reset();
         bag.arm(() => judge.engine?.order?.());
         torsoRef.current = bag.torso();
+        archive.begin(drillRef.current.name,'riflessi');
         startedRef.current = performance.now();
         setPhase('ready');
         say(drillRef.current.bag ? 'Pronto. Fermo in guardia: al suono, colpisci il sacco.' : 'Pronto. Fermo in guardia: quando lo schermo si colora, rispondi.', voiceRef.current);
@@ -217,11 +226,12 @@ export default function MmaReflexLab({ onClose, initialDrill }) {
         || (t > c.at + win && (idle || t > c.at + win + 1200))) finishTrial();
     }
   }, [feet, fireCue, finishTrial]);
-  const camera = useMmaCamera(onFrame, { minInterval: 33, canSwap: () => !['cue', 'ready'].includes(phaseRef.current), overlay: drill.bag ? bag.overlay : undefined });
+  const camera = useMmaCamera(onFrame, { recordFrame:()=>['ready','cue'].includes(phaseRef.current), minInterval: 33, canSwap: () => !['cue', 'ready'].includes(phaseRef.current), overlay: drill.bag ? bag.overlay : undefined });
   cameraRef.current = camera;
   bag.setCamera(camera);
 
   const start = () => {
+    setReviewing(null);
     try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis?.speak(u); } catch { /* voce */ }
     try { const A = window.AudioContext || window.webkitAudioContext; if (A && !audioRef.current) audioRef.current = new A(); audioRef.current?.resume?.(); } catch { /* audio */ }
     judgeRef.current = createComboJudge({ stance, templates: loadTemplates(stance) });
@@ -234,6 +244,7 @@ export default function MmaReflexLab({ onClose, initialDrill }) {
     camera.start(facing);
   };
   const again = () => {
+    archive.begin(drill.name,'riflessi');setReviewing(null);
     planRef.current = planTrials(drill); idxRef.current = 0; trialsRef.current = []; redoRef.current = 0;
     setDone([]); setLast(null); setReport(null); hideFlash();
     stillRef.current = { since: null, timer: null, armedAt: 0 };
@@ -300,6 +311,9 @@ export default function MmaReflexLab({ onClose, initialDrill }) {
       {phase === 'summary' && report && <section className="mma-train-summary mma-reflex-summary">
         <small>FINE SERIE · {drill.name.toUpperCase()}</small>
         <h3>Reazione {ms(report.s.rt)}</h3>
+        {archive.error && <p role="alert">{archive.error}</p>}
+        {archive.latest && <button onClick={()=>setReviewing(archive.latest)}>Rivedi ultima prova</button>}
+        {reviewing && <MmaFrameReview key={reviewing.id} rep={reviewing} onClose={()=>setReviewing(null)}/>}
         <div className="mma-reflex-grid">
           <div><small>Giuste</small><b>{Math.round(report.s.acc * 100)}%</b><span>{report.s.n} prove valide</span></div>
           <div><small>Record</small><b>{ms(report.s.best)}</b><span>{report.s.spread != null ? `costanza ±${Math.round(report.s.spread / 2)} ms` : 'servono più prove giuste'}</span></div>

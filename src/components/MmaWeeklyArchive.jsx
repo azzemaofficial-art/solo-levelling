@@ -1,0 +1,58 @@
+import React, { useEffect, useState } from 'react';
+import { exportWeek, flushReviews, repetitions, reviewCounts, sessions, weekOf } from '../../lib/mmaReplay';
+import { readMmaStore } from '../../lib/mmaCoachStorage';
+import { mmaLessons } from '../data/mmaPath';
+import MmaFrameReview from './MmaFrameReview';
+
+const when = at => new Date(at).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const issueNames={rotate:'Rotazione delle spalle',extend:'Distensione',elbow:'Allineamento del gomito',guard:'Mano libera',return:'Rientro',lean:'Inclinazione del busto'};
+export default function MmaWeeklyArchive() {
+  const [open,show]=useState(false), [list,setList]=useState([]), [week,setWeek]=useState(weekOf(Date.now()));
+  const [choices,setChoices]=useState({}), [current,setCurrent]=useState(null), [rep,setRep]=useState(null), [error,setError]=useState('');
+  const [revision,refresh]=useState(0);
+  useEffect(()=>{
+    const retry=()=>{flushReviews().catch(()=>{});}; retry(); window.addEventListener('online',retry);
+    return ()=>window.removeEventListener('online',retry);
+  },[]);
+  useEffect(()=>{
+    if(!open) return;
+    let active=true;
+    async function load(){
+      const rows=await sessions();
+      for(const h of readMmaStore().history || []) {
+        if(!h?.id || h.archiveId || !Number.isFinite(Date.parse(h.date)))continue;
+        rows.push({id:h.id,at:Date.parse(h.date),title:mmaLessons.find(l=>l.id===h.lessonId)?.title || h.lessonId,mode:h.mode,finished:true,effort:h.effort,legacy:true});
+      }
+      const sorted=rows.sort((a,b)=>b.at-a.at);
+      const sets=await Promise.all(sorted.filter(s=>weekOf(s.at)===week).map(async s=>[s.id,s.legacy?[]:await repetitions(s.id)]));
+      if(active){setList(sorted);setChoices(Object.fromEntries(sets));setError('');}
+    }
+    load().catch(()=>{if(active)setError('Archivio locale indisponibile.');});
+    return ()=>{active=false;};
+  },[open,week,revision]);
+  const group=list.filter(s=>weekOf(s.at)===week), rows=Object.values(choices).flat();
+  const counts=reviewCounts(rows), issues=Object.entries(counts.issues).sort((a,b)=>b[1]-a[1]);
+  return <details className="mma-reference mma-week-archive" onToggle={e=>show(e.currentTarget.open)}>
+    <summary>Archivio allenamenti e revisione settimanale</summary>
+    {open && <>
+      <label>Settimana dal <select value={week} onChange={e=>{setWeek(e.target.value);setCurrent(null);setRep(null);setChoices({});}}>
+        {[...new Set([weekOf(Date.now()),week,...list.map(s=>weekOf(s.at))])].sort().reverse().map(w=><option key={w}>{w}</option>)}</select></label>
+      <p>{group.length} allenamenti · {counts.reps} replay · {counts.corrections} ripetizioni con correzioni · {counts.annotated} con una tua nota</p>
+      {counts.visibility.samples>0 && <p>Nei gesti con braccio identificato, su {counts.visibility.samples} osservazioni: spalla visibile {counts.visibility.shoulder}, gomito {counts.visibility.elbow}, polso {counts.visibility.wrist}.</p>}
+      {issues.length>0 && <p>Correzioni più frequenti · {issues.slice(0,3).map(([key,n])=>(issueNames[key] || key)+' ('+n+')').join(' · ')}</p>}
+      {group.length>0 && <button onClick={async()=>{
+        try {
+          const data=await exportWeek(group), url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+          const a=document.createElement('a');a.href=url;a.download='solo-mma-'+week+'.json';a.click();
+          setTimeout(()=>URL.revokeObjectURL(url),30000);
+        } catch {setError('Esportazione non riuscita. Riprova.');}
+      }}>Esporta settimana per la revisione · senza immagini</button>}
+      {counts.annotated>0 && <details><summary>Ripetizioni da verificare</summary>{rows.filter(r=>r.feedback).map(r=><button key={r.id} onClick={()=>{setRep(r);setCurrent(r.session);}}>{r.title} · {r.feedback.joint} · {r.feedback.note}</button>)}</details>}
+      {group.map(s=><div key={s.id}><button onClick={()=>{setCurrent(current===s.id?null:s.id);setRep(null);}}>{when(s.at)} · {s.title}</button>
+        {s.id===current && <div><p>{s.finished?'Seduta conclusa':'Seduta avviata'}{s.effort!=null?' · Sforzo '+s.effort+'/10':''} · {(choices[s.id]||[]).length} replay</p>
+          {(choices[s.id]||[]).slice().sort((a,b)=>a.first-b.first).map((r,i)=><button key={r.id} onClick={()=>setRep(r)}>Rivedi {i+1} · {r.title}</button>)}</div>}</div>)}
+      {rep && <MmaFrameReview key={rep.id} rep={rep} onClose={()=>{setRep(null);refresh(n=>n+1);}}/>}
+      {error && <p role="alert">{error}</p>}
+    </>}
+  </details>;
+}

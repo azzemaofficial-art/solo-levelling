@@ -151,9 +151,9 @@
 @keyframes cut-star-pop{0%{transform:scale(1)}40%{transform:scale(1.7) rotate(-18deg)}100%{transform:scale(1) rotate(0)}}
 @keyframes cut-chip-glow{0%{box-shadow:0 0 0 #ffe66d}30%{box-shadow:0 0 22px #ffe66d}100%{box-shadow:0 0 0 transparent}}
 @keyframes cut-burst{0%{transform:rotate(var(--a)) translateY(0) scale(.3);opacity:1}100%{transform:rotate(var(--a)) translateY(-40px) scale(1);opacity:0}}
-@keyframes cut-toast{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}18%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}30%{transform:translate(-50%,-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-56%) scale(1)}}
-@media (prefers-reduced-motion:reduce){.cut-thumbs button.pop svg,.cut-taste.super.pop,.cut-super-burst{animation:none;display:none}.cut-super-toast{animation:cut-toast-calm 1.5s steps(1,end) forwards}}
-@keyframes cut-toast-calm{0%{opacity:1}100%{opacity:0}}
+@keyframes cut-toast{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}18%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}30%{transform:translate(-50%,-50%) scale(1)}75%{opacity:1}100%{opacity:0;visibility:hidden;transform:translate(-50%,-56%) scale(1)}}
+@media (prefers-reduced-motion:reduce){.cut-super-burst{display:none}.cut-page>.cut-super-toast{animation:cut-toast-calm 1.5s steps(1,end) forwards!important}}
+@keyframes cut-toast-calm{0%{visibility:visible}100%{visibility:hidden}}
 .cut-meal span{color:var(--lime);font-size:10px;text-transform:uppercase}
 .cut-meal p{margin:7px 0 0;color:#e2e3f3;font-size:13px}
 .cut-meal-copy{flex:1}
@@ -345,10 +345,11 @@
 .cut-page:after{top:260px;right:-170px;width:400px;height:400px;background:radial-gradient(circle,color-mix(in srgb,var(--accent-2) 32%,transparent),transparent 65%);animation:cut-drift 18s ease-in-out -6s infinite alternate-reverse}
 
 /* Entrata a cascata dei blocchi (finisce su transform:none per non rompere i fixed) */
-.cut-page>:not(.mma-pro,.cut-modal-backdrop){animation:cut-enter .55s cubic-bezier(.16,1,.3,1) both}
+.cut-page>:not(.mma-pro,.cut-modal-backdrop,.cut-super-toast){animation:cut-enter .55s cubic-bezier(.16,1,.3,1) both}
 .cut-page>:nth-child(2){animation-delay:.04s}.cut-page>:nth-child(3){animation-delay:.08s}.cut-page>:nth-child(4){animation-delay:.12s}
 .cut-page>:nth-child(5){animation-delay:.16s}.cut-page>:nth-child(6){animation-delay:.2s}.cut-page>:nth-child(7){animation-delay:.24s}
 .cut-page>:nth-child(8){animation-delay:.28s}.cut-page>:nth-child(n+9){animation-delay:.32s}
+.cut-page>.cut-super-toast{animation-delay:0s}
 
 /* Testate */
 .cut-topline span:first-child{display:flex;align-items:center;gap:8px}
@@ -847,3 +848,32 @@
 .wk-months .empty i{background:#ffffff14;box-shadow:none}.wk-months b{font:650 14px/1 var(--font-display)}.wk-months .empty b{color:var(--t4)}
 .wk-months small{color:var(--t3);font:700 10px/1 var(--font-label);letter-spacing:.1em;text-transform:uppercase}
 .wk-year .tlog-stats+.tlog-stats{margin-top:-4px}
+
+.cut-liked-review {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(92vw, 420px);
+  max-height: 78dvh;
+  overflow-y: auto;
+  padding: 20px;
+  border: 1px solid #ffe66d80;
+  border-radius: 18px;
+  background: #151522;
+  color: #f5f3ff;
+}
+.cut-liked-review::backdrop { background: #070711cc; }
+.cut-liked-review header, .cut-liked-review li, .cut-shared-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.cut-liked-review h2 { margin: 0; font-size: 22px; }
+.cut-liked-review p { color: #c6c3d5; margin: 8px 0 14px; }
+.cut-liked-review ul, .cut-shared-list { list-style: none; padding: 0; margin: 0; }
+.cut-liked-review li, .cut-shared-list li { padding: 10px 0; border-bottom: 1px solid #ffffff20; }
+.cut-liked-review button { min-height: 44px; }
+.cut-liked-review li button {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  flex-shrink: 0; padding: 6px 10px; border-radius: 9px; background: #ffe66d; color: #191512;
+}
+.cut-liked-review li button:disabled { background: #393422; color: #ffe66d; }
+.cut-page > dialog.cut-liked-review { animation: none; }

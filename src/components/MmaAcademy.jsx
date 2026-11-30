@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowRight, Camera, Check, ChevronDown, Focus, Volume2, Zap } from 'lucide-react';
+import MmaWeeklyArchive from './MmaWeeklyArchive';
 import ProtocolIcon from './ProtocolIcon';
 import { mmaLessons, mmaRoundPlans, mmaStages } from '../data/mmaPath';
 import { readMmaStore } from '../../lib/mmaCoachStorage';
@@ -55,9 +56,9 @@ export default function MmaAcademy({ onNavigate }) {
   // ogni blocco dell'allenamento di oggi apre il suo strumento
   const openBlock = (block) => {
     if (block.kind === 'reflex') { setReflexDrill(block.drill); setReflexOpen(true); }
-    else if (block.kind === 'lesson') { const l = mmaLessons.find((x) => x.id === block.lesson); if (l) { chooseLesson(l.id); setStudioLesson(l); } }
-    else if (block.kind === 'rounds') { const l = mmaLessons.find((x) => x.id === 'rounds'); if (l) setStudioLesson({ ...l, rounds: block.rounds, roundSeconds: block.sec }); }
-    else if (block.kind === 'combo') setComboRequest({ id: block.combo, n: Date.now() });
+    else if (block.kind === 'lesson') { const l = mmaLessons.find((x) => x.id === block.lesson); if (l) { chooseLesson(l.id); setStudioLesson({ ...l, phone: block.phone, rounds: block.rounds ?? l.rounds, roundSeconds: block.sec ?? l.roundSeconds }); } }
+    else if (block.kind === 'rounds') { const l = mmaLessons.find((x) => x.id === 'rounds'); if (l) setStudioLesson({ ...l, phone: block.phone, rounds: block.rounds, roundSeconds: block.sec }); }
+    else if (block.kind === 'combo') setComboRequest({ id: block.combo, phone: block.phone, n: Date.now() });
     else setGuided(block);
   };
   const openFullCurriculum = () => {
@@ -70,6 +71,7 @@ export default function MmaAcademy({ onNavigate }) {
     {reflexOpen && <Suspense fallback={<div className="mma-pro" role="status"><div className="mma-pro-shell"><p>Preparo il laboratorio riflessi…</p></div></div>}><MmaReflexLab initialDrill={reflexDrill} onClose={() => { setReflexOpen(false); setReflexDrill(null); refresh(); }} /></Suspense>}
     {guided && <MmaGuided block={guided} onDone={() => { markTodayDone(guided.id); setGuided(null); refresh(); }} onClose={() => setGuided(null)} />}
     <section className="cut-page-head mma-head"><span className="cut-kicker">ACCADEMIA / MMA</span><h1>Impara.<br /><em>Combatti meglio.</em></h1><p>Parti da zero. Una tecnica, un errore da correggere, una sessione alla volta.</p><img src="/avatar7.png" alt="" /></section>
+    <MmaWeeklyArchive key={revision} />
     <MmaWeekCard state={fighter} now={now} onOpen={openBlock} />
     <Suspense fallback={<p className="cut-fine">Carico le combo…</p>}><MmaComboLibrary request={comboRequest} onClosed={refresh} /></Suspense>
     {/* tutto il resto, chiuso: il mercoledì basta la card sopra (25/11, «il coach è confusionario») */}

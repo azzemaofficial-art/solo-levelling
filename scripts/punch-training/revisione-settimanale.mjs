@@ -1,0 +1,61 @@
+// Reads only this athlete's review register, or an explicitly exported weekly file.
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { weekOf } from '../../lib/mmaReplay.js';
+import { EMANUELE_CHAT_ID } from '../../src/utils/fuelPlan.js';
+
+export function weeklyReview(items, week) {
+  const unique = new Map();
+  for (const r of items) {
+    if (!r?.id || !['session','annotation'].includes(r.type) || weekOf(r.sessionAt ?? r.at)!==week) continue;
+    const key=r.type+':'+r.id, prior=unique.get(key);
+    if (!prior || (r.revision??0)>=(prior.revision??0)) unique.set(key,r);
+  }
+  const entries=[...unique.values()], sessions=entries.filter(r=>r.type==='session');
+  const notes=entries.filter(r=>r.type==='annotation');
+  const issues={};
+  for(const s of sessions) for(const [key,n] of Object.entries(s.counts?.issues || {})) issues[key]=(issues[key]||0)+n;
+  return {week, sessions:sessions.map(s=>({title:s.title,date:new Date(s.at).toISOString(),mode:s.mode,completed:s.completed,effort:s.effort,guard:s.guard,counts:s.counts})),
+    repetitions:sessions.reduce((n,s)=>n+(s.counts?.reps||0),0), issues,
+    annotations:notes.map(r=>({session:r.session,rep:r.rep,title:r.title,joints:r.joints,aspect:r.aspect,feedback:r.feedback,
+      original:r.marks,explanation:r.explanation,windowStartsAt:r.from,frames:r.frames}))};
+}
+
+async function main() {
+  const args=process.argv.slice(2), opt=k=>args.includes(k)?args[args.indexOf(k)+1]:null;
+  const previous=new Date(); previous.setDate(previous.getDate()-7);
+  const week=opt('--week') || weekOf(previous);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) throw new Error('La settimana deve avere formato AAAA-MM-GG.');
+  let items=[];
+  if(opt('--file')){
+    const data=JSON.parse(await readFile(opt('--file'),'utf8'));items=Array.isArray(data)?data:data.items;
+  } else {
+    const filename='solo-mma-'+week+'.json';
+    const locations=[fileURLToPath(new URL('../../tests/fixtures/private/'+filename,import.meta.url)),
+      join(homedir(),'Downloads',filename),join(homedir(),'Library/Mobile Documents/com~apple~CloudDocs/Downloads',filename)];
+    let available=false;
+    for(const file of locations) {
+      try {
+        const data=JSON.parse(await readFile(file,'utf8'));
+        if(data.format==='solo-mma-review-v1' && Array.isArray(data.items)){items.push(...data.items);available=true;}
+      } catch(e) { if(e.code!=='ENOENT')console.error('Export settimanale locale illeggibile.'); }
+    }
+    const url=process.env.KV_REST_API_URL, token=process.env.KV_REST_API_TOKEN;
+    if(url && token){
+      try {
+        const res=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+          body:JSON.stringify(['LRANGE','mma_review:'+EMANUELE_CHAT_ID,'0','-1'])});
+        if(!res.ok)throw new Error('Registro non disponibile (HTTP '+res.status+')');
+        const body=await res.json();
+        if(!Array.isArray(body.result))throw new Error('Risposta del registro non valida.');
+        items.push(...body.result.map(s=>JSON.parse(s)));available=true;
+      } catch(e) {if(!available)throw e;console.error('Registro remoto indisponibile. Analisi dei soli export locali.');}
+    } else if(available) console.error('Analisi dei soli export locali. Accesso remoto non configurato.');
+    if(!available)throw new Error('Nessun export settimanale disponibile e nessun accesso al registro remoto. Usa Esporta settimana per la revisione.');
+  }
+  if(!Array.isArray(items))throw new Error('Formato del registro non valido.');
+  console.log(JSON.stringify(weeklyReview(items,week),null,2));
+}
+if(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error(e.message);process.exitCode=1;});

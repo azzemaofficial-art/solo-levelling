@@ -24,6 +24,17 @@ export const mmaWeeks = [
     tips: ['Metti dentro tutto: jab, diretto, parata, schivata, teep.', 'Ogni round finisce in guardia.', 'Guarda i numeri della 1-2 della settimana 9: sei migliorato?'], phone: 'front' },
 ];
 
+// Ultimi 2 minuti e 15 del riscaldamento: prima una posizione stabile, poi un movimento a vuoto.
+export const foundationDrills = {
+  10: ['Trova una base comoda. Alterna cinque secondi fermo con le mani alte e cinque secondi di passi sul posto.', 'Ruota lentamente il busto a mani alte, poi fermati in equilibrio. Ripeti da entrambi i lati.'],
+  11: ['Metti due segni a terra alla larghezza della tua base. Parti e torna sui segni dopo ogni passo.', 'Un passo avanti e uno indietro. Fermati per due secondi ogni volta e controlla che i piedi siano ancora separati.'],
+  12: ['Ripassa base e guardia davanti alla camera. Fai tre passi lenti e ritrova la posizione iniziale.', 'Alterna quindici secondi di passi e quindici di movimento libero a vuoto. Mantieni lo stesso ritmo fino alla fine.'],
+  13: ['Sposta lentamente il peso da un piede all’altro. Tieni le ginocchia morbide e lo sguardo avanti.', 'Una mano alla volta si allontana di pochi centimetri e torna vicino al viso. Controlla la posizione della mano ferma.'],
+  14: ['Piega poco le ginocchia e risali senza perdere la base. Ripeti lentamente davanti alla camera.', 'Fai un piccolo passo laterale, fermati e torna al centro. Alterna il lato e controlla il busto a ogni arresto.'],
+  15: ['Sposta il peso su un piede e solleva appena il ginocchio opposto. Riappoggia piano e alterna.', 'Alza il ginocchio, mantieni un secondo e ritrova la base. Scegli un’altezza che ti permetta di restare stabile.'],
+  16: ['Ripeti la sequenza della settimana dieci: base, mani alte, passi sul posto. Osserva se la posizione resta stabile.', 'Unisci un passo avanti, uno di lato e un ritorno alla base. Ripeti lentamente prima del round di verifica.'],
+};
+
 export const PHONE_TIP = {
   front: 'Telefono davanti a te, a 2–3 metri: si vedono guardia, distensione e ritorno.',
   side: 'Telefono di lato, a 2–3 metri, con i piedi dentro l’inquadratura: solo così il coach vede la rotazione.',

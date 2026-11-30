@@ -42,7 +42,7 @@ function lessonScript(combo) {
   ];
 }
 
-export default function MmaComboPlayer({ combo, learned, onLearned, onClose }) {
+export default function MmaComboPlayer({ phone, combo, learned, onLearned, onClose }) {
   const script = useMemo(() => lessonScript(combo), [combo]);
   const loopKeys = useMemo(() => comboKeys(combo.moves), [combo]);
   const [mode, setMode] = useState('learn'); // learn | loop
@@ -132,7 +132,7 @@ export default function MmaComboPlayer({ combo, learned, onLearned, onClose }) {
     {mode === 'loop' && <div className="mma-combo-speeds">{SPEEDS.map(([value, label]) => <button key={value} className={loopSpeed === value ? 'active' : ''} onClick={() => setLoopSpeed(value)}>{label}</button>)}</div>}
 
     <button className="mma-combo-camera" onClick={() => { setPlaying(false); window.speechSynthesis?.cancel(); try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis?.speak(u); } catch { /* voce */ } setTraining(true); }}><Camera size={20} /><span><b>Allenala con il coach</b><small>Ti guarda con la camera e ti corregge colpo per colpo</small></span></button>
-    {training && <Suspense fallback={<div className="mma-train"><p className="mma-train-overlay">Preparo il coach…</p></div>}><MmaComboTrainer combo={combo} onClose={() => setTraining(false)} onLearned={() => { if (!learned) onLearned(); }} /></Suspense>}
+    {training && <Suspense fallback={<div className="mma-train"><p className="mma-train-overlay">Preparo il coach…</p></div>}><MmaComboTrainer phone={phone} combo={combo} onClose={() => setTraining(false)} onLearned={() => { if (!learned) onLearned(); }} /></Suspense>}
     <button className={`mma-combo-done ${doneToday ? 'done' : ''}`} onClick={toggleDone}>{doneToday ? <><Check size={18} /> Allenamento segnato oggi</> : <>✅ Fatto: segna l’allenamento</>}</button>
     <div className="mma-combo-foot">
       <button onClick={() => setStance((s) => (s === 'orthodox' ? 'southpaw' : 'orthodox'))}>{stance === 'orthodox' ? 'Guardia destra' : 'Guardia mancina'} · cambia</button>

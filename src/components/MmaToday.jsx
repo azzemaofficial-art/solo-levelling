@@ -1,3 +1,4 @@
+import useMmaArchive from '../hooks/useMmaArchive';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, BookOpen, Camera, Check, Dumbbell, ExternalLink, Flame, Pause, Play, ShieldAlert, SkipForward, Smartphone, Target, Timer, Volume2, VolumeX, Wind, X, Zap } from 'lucide-react';
@@ -117,6 +118,8 @@ export function MmaFighterPath({ state, onToggleGym }) {
 
 // Riscaldamento e defaticamento guidati a voce, passo per passo; nel respiro 5-5 il cerchio si gonfia e sgonfia
 export function MmaGuided({ block, onDone, onClose }) {
+  const archive = useMmaArchive();
+  useEffect(()=>{ if(!archive.session.current)archive.begin(block.title,'guidato'); },[archive.begin,block.title]);
   const steps = block.steps;
   const [st, setSt] = useState({ i: 0, left: steps[0].sec, end: false });
   const [paused, setPaused] = useState(false);
@@ -144,13 +147,14 @@ export function MmaGuided({ block, onDone, onClose }) {
   useEffect(() => { if (step.breath && !paused && elapsed >= 10 && elapsed % 5 === 0) say(breathIn ? 'Dentro' : 'Fuori', voice); }, [elapsed, step.breath, breathIn, paused, voice]);
   // a fine guida la voce finisce la sua frase anche se la guida si chiude; si zittisce solo chiudendo prima
   const endedRef = useRef(false);
-  useEffect(() => { if (st.end) { endedRef.current = true; say('Fatto. Bel lavoro.', voice); doneRef.current(); } }, [st.end]);
+  useEffect(() => { if (st.end && !endedRef.current) { archive.update({finished:true}); endedRef.current = true; say('Fatto. Bel lavoro.', voice); doneRef.current(); } }, [st.end]);
   useEffect(() => () => { if (!endedRef.current) window.speechSynthesis?.cancel(); }, []);
 
   const skip = () => setSt((p) => (p.i + 1 < steps.length ? { i: p.i + 1, left: steps[p.i + 1].sec, end: false } : { ...p, left: 0, end: true }));
   // portale su <body>: sopra la barra di navigazione dell'app (come il player delle combo)
   return createPortal(<div className="mma-guided" role="dialog" aria-modal="true" aria-labelledby="mma-guided-title">
     <header><small>{block.title.toUpperCase()} · {st.i + 1}/{steps.length}</small><span><button onClick={toggleVoice} aria-pressed={voice} aria-label={voice ? 'Spegni la voce' : 'Accendi la voce'}>{voice ? <Volume2 size={19} /> : <VolumeX size={19} />}</button><button onClick={onClose} aria-label="Chiudi"><X size={20} /></button></span></header>
+    {archive.error && <p role="alert">{archive.error}</p>}
     <h2 id="mma-guided-title">{step.text}</h2>
     {step.breath
       ? <div className={`mma-guided-breath ${breathIn ? 'in' : 'out'}`} aria-live="polite"><Wind size={22} /><b>{breathIn ? 'Dentro' : 'Fuori'}</b><small>{5 - (elapsed % 5)}</small></div>

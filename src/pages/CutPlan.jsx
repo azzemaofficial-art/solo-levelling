@@ -6,6 +6,8 @@ import { massaDishes, massaWeeks } from '../data/menuMassa';
 import { massaEvidence, massaPhaseOf, massaPhases, massaRules, massaTrainingDays, massaWeekIndex, MASSA_START } from '../data/massaPlan';
 import { alternativesFor, applyMealPrefs, applyMenu16, pickKey, recipeFor, togglePref, weekPrep, weekShopping } from '../utils/mealPrefs';
 import { menu16Dishes, menu16Weeks } from '../data/menu16';
+import LikedRecipeReview, { SuperBurst } from '../components/LikedRecipeReview';
+import { queueDislike, useSharedDislikes } from '../utils/sharedDislikes';
 import MealAlternatives from '../components/MealAlternatives';
 import { videosFor } from '../data/exerciseVideos';
 import { dayTargetFor, formatKg, useCutProfile } from '../utils/cutProfile';
@@ -26,9 +28,8 @@ const KEY = CUT_PLAN_KEY;
 // piatti su cui si può mettere 👍 / 👎 (i pasti fissi no): src/utils/mealPrefs.js
 const NEW_DISHES = [...menu16Dishes, ...massaDishes].filter((dish) => dish.family);
 const SWAPPABLE = new Set([...Object.values(swapPools).flat().map((dish) => dish.id), ...NEW_DISHES.map((dish) => dish.id)]);
-// ⭐ super like: stelline che esplodono dal bottone (solo CSS, cut-plan.css)
-const SuperBurst = () => <span className="cut-super-burst" aria-hidden="true">{Array.from({ length: 10 }, (_, i) => <i key={i} style={{ '--a': `${i * 36}deg` }} />)}</span>;
 const DISH_TITLE = { ...Object.fromEntries(Object.values(swapPools).flat().map((dish) => [dish.id, recipeFor(dish.meal)?.title || dish.meal])), ...Object.fromEntries(NEW_DISHES.map((dish) => [dish.id, dish.title])) };
+let reviewShownThisVisit = false;
 const OLD_WEEKS = mealWeeks.length;
 const TOTAL_WEEKS = OLD_WEEKS + menu16Weeks.length;
 const TRAINING_WEEKS = 16;
@@ -84,6 +85,13 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
   // foto delle ricette nuove non ancora caricate: al loro posto un’icona
   // 👍 / 👎 sui piatti: salvati nel piano; un 👎 sostituisce quel piatto in tutte le settimane
   const mealPrefs = saved.mealPrefs || {};
+  const shared = useSharedDislikes(fixedMenu || view === 'food');
+  const [reviewIds, setReviewIds] = useState([]);
+  useEffect(() => {
+    if (!fixedMenu || reviewShownThisVisit) return;
+    reviewShownThisVisit = true;
+    setReviewIds(Object.keys(readSaved().mealPrefs || {}).filter(id => SWAPPABLE.has(id) && mealPrefs[id] === 'up'));
+  }, [fixedMenu]);
   const plannedWeeks = useMemo(() => (massPlan ? applyMenu16(saved.mealPrefs || {}, saved.mealPicks || {}, massaWeeks, 0) : [...applyMealPrefs(mealWeeks, saved.mealPrefs || {}), ...applyMenu16(saved.mealPrefs || {}, saved.mealPicks || {})]), [massPlan, saved.mealPrefs, saved.mealPicks]);
   const people = saved.people || 1;
   const [altSlot, setAltSlot] = useState(null);
@@ -94,6 +102,9 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
   };
   const [superBurst, setSuperBurst] = useState(null); // { id, n }: l'ultimo super like, per l'animazione
   const setMealPref = (id, value) => {
+    const wasDown = mealPrefs[id] === 'down';
+    const willBeDown = value === 'down' && !wasDown;
+    if (wasDown !== willBeDown) queueDislike(id, willBeDown);
     if (value === 'super' && mealPrefs[id] !== 'super') setSuperBurst({ id, n: Date.now() });
     setSaved((prev) => ({ ...prev, mealPrefs: togglePref(prev.mealPrefs, id, value) }));
   };
@@ -166,12 +177,14 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
     <div className={big ? 'cut-thumbs cut-thumbs-big' : 'cut-thumbs'} role="group" aria-label="Ti piace questo piatto?">
       <button type="button" className={mealPrefs[id] === 'up' ? 'on up' : ''} aria-pressed={mealPrefs[id] === 'up'} aria-label="Mi piace" onClick={() => setMealPref(id, 'up')}><ThumbsUp size={big ? 17 : 15} />{big && ' Mi piace'}</button>
       <button type="button" className={`${mealPrefs[id] === 'super' ? 'on super' : ''} ${bursting(id) ? 'pop' : ''}`} aria-pressed={mealPrefs[id] === 'super'} aria-label="Super like: me lo mangio sempre volentieri" onClick={() => setMealPref(id, 'super')}><Star size={big ? 17 : 15} />{big && ' Super like'}{bursting(id) && <SuperBurst key={superBurst.n} />}</button>
-      <button type="button" className={mealPrefs[id] === 'down' ? 'on down' : ''} aria-pressed={mealPrefs[id] === 'down'} aria-label="Non mi piace: sostituiscilo" onClick={() => setMealPref(id, 'down')}><ThumbsDown size={big ? 17 : 15} />{big && ' Non mi piace'}</button>
+      <button type="button" className={mealPrefs[id] === 'down' ? 'on down' : ''} aria-pressed={mealPrefs[id] === 'down'} aria-label="Non mi piace: sostituiscilo e condividi il dislike" onClick={() => setMealPref(id, 'down')}><ThumbsDown size={big ? 17 : 15} />{big && ' Non mi piace'}</button>
+      {shared.counts[id] > 0 && <small>👎 {shared.counts[id]} condivisi</small>}
     </div>
   );
   const superIds = Object.keys(mealPrefs).filter((id) => mealPrefs[id] === 'super' && SWAPPABLE.has(id));
   const likedIds = Object.keys(mealPrefs).filter((id) => mealPrefs[id] === 'up' && SWAPPABLE.has(id));
   const dislikedIds = Object.keys(mealPrefs).filter((id) => mealPrefs[id] === 'down' && SWAPPABLE.has(id));
+  const sharedDishes = Object.keys(shared.counts).filter(id => SWAPPABLE.has(id) && shared.counts[id] > 0);
   const todayTraining = trainingDays[today];
   const currentPhase = massPlan ? massaPhaseOf(trainingWeek) : phases[trainingWeek < 7 ? 0 : trainingWeek < 10 ? 1 : trainingWeek === 10 ? 2 : trainingWeek < 13 ? 3 : 4];
   const completed = saved.completed || {};
@@ -275,6 +288,13 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
 
     {view === 'mma' && <MmaAcademy onNavigate={onNavigate} />}
 
+    {view === 'food' && <section className="cut-section">
+      <div className="cut-section-title">Dislike condivisi</div>
+      {shared.error && <p role="status">Sincronizzazione in attesa. Riprovo appena possibile.</p>}
+      {sharedDishes.length > 0 ? <ul className="cut-shared-list">{sharedDishes.map(id =>
+        <li key={id}>{DISH_TITLE[id]} <b>👎 {shared.counts[id]}</b></li>)}</ul>
+        : !shared.error && <p className="cut-fine">I dislike sui piatti compariranno qui per tutti.</p>}
+    </section>}
     {view === 'food' && !fixedMenu && <FuelTracker profile={profile} saveProfile={saveProfile} weightKg={latestWeight} systemLogs={systemLogs} onLogFood={onFoodEvent} onUndoFood={onFoodEvent} onTargets={onFuelTargets} />}
     {view === 'food' && fixedMenu && <>
       {massPlan ? <section className="cut-page-head"><span className="cut-kicker">{totalWeeks * 7} GIORNI • {totalWeeks} SETTIMANE</span><h1>Mangia.<br /><em>Cresci.</em></h1><p>Gli stessi piatti di Emanuele negli stessi giorni, con le dosi per mettere massa. Un piatto non ti piace? Cambialo tra le alternative: calorie e proteine restano in regola.</p></section> : <section className="cut-page-head"><span className="cut-kicker">{TOTAL_WEEKS * 7} GIORNI • {TOTAL_WEEKS} SETTIMANE</span><h1>Mangia bene.<br /><em>Con gusto.</em></h1><p>Cucina da tutto il mondo, pesce almeno 3 volte a settimana, dolci con la tua whey al cioccolato-wafer e alternative per ogni piatto. McDonald’s, pizza e cocktail restano fino alla settimana 14. Dal 28/12 il supercut: meno cereali e condimenti, stesse proteine.</p></section>}
@@ -350,6 +370,9 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
       </>}
     </>}
     {altSlot && <MealAlternatives slot={altSlot} dishes={alternativesFor(altSlot, mealPrefs)} plannedTitle={recipeFor(altSlot.swappedFrom)?.title} missingImages={missingImages} onImageMissing={imageMissing} onPick={(id) => setMealPick(altSlot, id)} onReset={() => setMealPick(altSlot, null)} onOpen={(dish) => setSelectedRecipe({ ...dish, tag: `${altSlot.label} • ${dish.time}` })} onClose={() => setAltSlot(null)} />}
+    {reviewIds.length > 0 && <LikedRecipeReview ids={reviewIds} prefs={mealPrefs} titles={DISH_TITLE}
+      burst={superBurst}
+      onPromote={id => setMealPref(id, 'super')} onClose={() => setReviewIds([])} />}
     {superBurst && mealPrefs[superBurst.id] === 'super' && <div key={superBurst.n} className="cut-super-toast" role="status"><Star size={42} /><b>SUPER LIKE</b><small>{DISH_TITLE[superBurst.id] || ''}</small></div>}
     {selectedRecipe && <div className="cut-modal-backdrop" onClick={() => setSelectedRecipe(null)}><div className="cut-modal" role="dialog" aria-modal="true" aria-labelledby="cut-recipe-title" onClick={(e) => e.stopPropagation()}><button className="cut-close" onClick={() => setSelectedRecipe(null)}>Chiudi</button>{selectedRecipe.image && !missingImages[selectedRecipe.image] && <img src={selectedRecipe.image} alt="" onError={() => imageMissing(selectedRecipe.image)} />}<small>{selectedRecipe.tag}</small><h2 id="cut-recipe-title">{selectedRecipe.title}</h2>{SWAPPABLE.has(selectedRecipe.id) && <>{thumbs(selectedRecipe.id, true)}{mealPrefs[selectedRecipe.id] === 'down' && <p className="cut-thumbs-note">Fatto: non comparirà più nel piano, al suo posto c’è un piatto simile. Premi di nuovo 👎 per riaverlo.</p>}{mealPrefs[selectedRecipe.id] === 'up' && <p className="cut-thumbs-note">Salvato: non lo tolgo mai, ed è tra i primi sostituti.</p>}</>}{selectedRecipe.kcal && <div className="cut-macro-chips"><span>≈ {selectedRecipe.kcal} kcal</span><span>{selectedRecipe.protein} g proteine</span>{selectedRecipe.fiber != null && <span>{selectedRecipe.fiber} g fibre</span>}{selectedRecipe.cost != null && <span>≈ {selectedRecipe.cost.toFixed(2).replace('.', ',')} € a porzione</span>}{selectedRecipe.tags?.includes('sera prima') && <span>🌙 si prepara la sera prima</span>}</div>}{selectedRecipe.why && <p className="cut-fine">{selectedRecipe.why}</p>}<h3>Ingredienti</h3>{selectedRecipe.dose ? <>{peoplePicker}<ul className="cut-ingredients">{selectedRecipe.dose.map((item) => <li key={item[0]}>{doseLine(item, people)}</li>)}</ul></> : Array.isArray(selectedRecipe.ingredients) ? <ul className="cut-ingredients">{selectedRecipe.ingredients.map((item) => <li key={item}>{item}</li>)}</ul> : <p>{selectedRecipe.ingredients}</p>}<h3>Preparazione</h3>{Array.isArray(selectedRecipe.steps) ? <ol className="cut-steps">{selectedRecipe.steps.map((step) => <li key={step}>{step}</li>)}</ol> : <p>{selectedRecipe.steps}</p>}{selectedRecipe.kcal && <p className="cut-fine">Valori stimati sulle quantità indicate: condimenti e marche li cambiano. Registra nel diario quello che mangi davvero.</p>}</div></div>}
   </main>;

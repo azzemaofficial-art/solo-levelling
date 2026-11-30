@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EXPECT, masterSecret, teachNextSecret } from '../lib/mmaComboJudge.js';
-import { CHECK_REPS, PATH_KEY, SECRET_MOVES, checkRep, emptyPath, loadPath, rankOf, savePath, skipKeys, startSecret, unlockedMoves } from '../lib/mmaSecretPath.js';
+import { CHECK_REPS, PATH_KEY, SECRET_MOVES, checkRep, emptyPath, loadPath, rankOf, savePath, skipKeys, startSecret, studioCameraTrial, unlockedMoves } from '../lib/mmaSecretPath.js';
 import { COMBOS } from '../src/data/mmaCombos.js';
 import { MOVES } from '../src/data/mmaMoves.js';
 
@@ -85,7 +85,7 @@ test('percorso: si salvano solo i segreti imparati; un salvataggio rovinato non 
 });
 
 // ripetizione pulita: ogni colpo visto, giusto e senza correzioni
-const cleanRep = (ids, seen = { sideOn: true }) => ({ moves: ids.map((id) => ({ id, status: 'ok', gesture: { id, guardRatio: 1, ...seen }, issues: [], expected: EXPECT[id] })) });
+const cleanRep = (ids, seen = { sideOn: true }) => ({ moves: ids.map((id) => ({ id, status: 'ok', gesture: { id, move: id, limb: ['kick', 'teep', 'knee'].includes(EXPECT[id]?.kind) ? 'leg' : 'arm', guardRatio: 1, returnMs: 180, level: EXPECT[id]?.level, ...(seen.sideOn ? { maxExt: 0.9 } : {}), ...seen }, issues: [], expected: EXPECT[id] })) });
 
 test('percorso: ripetizione pulita → il maestro insegna un segreto nuovo che la camera sa verificare', () => {
   const s = teachNextSecret(cleanRep(['jab', 'cross']));
@@ -129,4 +129,47 @@ test('percorso: un segreto che la camera non ha misurato non conta come applicat
   const side = { moves: [{ id: 'cross', gesture: { sideOn: true, rotation: 20, guardRatio: 1 }, issues: [] }] };
   ({ path } = checkRep(path, side));
   assert.equal(path.pending.tries, 1);
+});
+
+test('camera libera: riprende la prova salvata, mostra la misura e scarta un altro braccio o una mano coperta', () => {
+  const movement = { kind: 'strike', limb: 'arm', side: 'lead', guardRatio: 0.4 };
+  const start = studioCameraTrial(emptyPath(), null, movement, [{ key: 'guard' }]);
+  assert.equal(start.path.pending.id, 'leadArm');
+  const ok = studioCameraTrial(start.path, null, { ...movement, guardRatio: 0.8 }, []);
+  assert.equal(ok.path.pending.ok, 1);
+  assert.match(ok.reading, /80%/);
+  const data = new Map();
+  const storage = { getItem: k => data.get(k), setItem: (k, v) => data.set(k, v) };
+  savePath(ok.path, storage);
+  const resumed = loadPath(storage);
+  assert.deepEqual(resumed, ok.path);
+  for (const [change, trial] of [[{ side: 'rear' }, 'other'], [{ guardRatio: null }, 'unreadable'], [{ reason: 'gap' }, 'unreadable']]) {
+    const result = studioCameraTrial(resumed, null, { ...movement, ...change }, []);
+    assert.equal(result.trial, trial);
+    assert.equal(result.path, resumed);
+  }
+  const done = studioCameraTrial(resumed, null, { ...movement, guardRatio: 1 }, []);
+  assert.equal(done.event.type, 'applied');
+  savePath(done.path, storage);
+  assert.equal(loadPath(storage).pending, null);
+});
+
+test('camera: due movimenti uguali nella combo valgono una prova e un errore misurato resta visibile', () => {
+  const both = { moves: [...rep(false).moves, ...rep(true).moves] };
+  const result = checkRep(taught(), both);
+  assert.equal(result.trial, 'repeat');
+  assert.match(result.reading, /40%/);
+  assert.equal(result.path.pending.tries, 1);
+  assert.equal(result.path.pending.ok, 0);
+  const mismatch = rep(false);
+  mismatch.moves[1].issues.push({ key: 'side' });
+  assert.equal(checkRep(taught(), mismatch).trial, 'unreadable');
+});
+
+test('camera: il profilo da solo non dimostra la distensione e un braccio generico non identifica il gesto richiesto', () => {
+  const path = startSecret(emptyPath(), { key: 'extend', issue: 'extend', id: 'jab' });
+  const check = values => checkRep(path, { moves: [{ id: 'jab', gesture: { limb: 'arm', side: 'lead', kind: 'straight', profileVerified: true, ...values }, issues: [] }] });
+  assert.equal(check({}).trial, 'unreadable');
+  assert.equal(check({ maxExt: 0.9, kind: 'strike' }).trial, 'unreadable');
+  assert.equal(check({ maxExt: 0.9 }).trial, 'ok');
 });

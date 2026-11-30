@@ -58,13 +58,16 @@ const clamp01 = (v) => Math.min(1, Math.max(0, Number(v) || 0));
 // Video e scheletro sincronizzati (17/10/2026): sul canvas si dipinge il fotogramma che il modello
 // ha già letto, col SUO scheletro (lib/poseView.js → createFrameSync), ~50–70 ms dopo la diretta.
 // Il <video> resta sotto, in play: quando il modello è lento o cambia modello si torna a lui.
-export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overlay } = {}) {
+export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overlay, recordFrame } = {}) {
   const videoRef = useRef(null), canvasRef = useRef(null), onFrameRef = useRef(onFrame), canSwapRef = useRef(canSwap), overlayRef = useRef(overlay);
   onFrameRef.current = onFrame; canSwapRef.current = canSwap; overlayRef.current = overlay;
+  const recording = useRef(recordFrame), photos = useRef(new Map());
+  recording.current = recordFrame;
+  const photoAt = useCallback(t => photos.current.get(t) || null, []);
   const runtime = useRef({ generation: 0 }), roiRef = useRef(null), statsRef = useRef({});
   const [status, setStatus] = useState('idle'), [error, setError] = useState(''), [profile, setProfile] = useState(null);
   const release = useCallback(() => {
-    const r = runtime.current; r.generation++;
+    const r = runtime.current; r.generation++; photos.current.clear();
     cancelAnimationFrame(r.raf); clearTimeout(r.timeout);
     try { if (r.vfc != null) r.vfcVideo?.cancelVideoFrameCallback?.(r.vfc); } catch { /* già fermo */ }
     r.worker?.terminate(); r.stream?.getTracks().forEach(t => t.stop());
@@ -119,6 +122,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
         return createImageBitmap(src);
       };
       // manda al modello l'ultimo fotogramma, appena è libero (non aspetta il prossimo aggiornamento dello schermo)
+      let preview;
       const trySend = () => {
         if (!current() || busy || swapping || document.hidden || !latest || latest.sent) return;
         const now = performance.now();
@@ -131,6 +135,17 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
         const roi = roiRef.current;
         Promise.resolve().then(() => makeBitmap(src, ringW || src.videoWidth, ringH || src.videoHeight)).then((bitmap) => {
           if (!current()) { bitmap.close(); return; }
+          if (recording.current?.()) {
+            try {
+              preview ||= document.createElement('canvas');
+              const scale = Math.min(1, 360 / Math.max(bitmap.width, bitmap.height));
+              const w = Math.max(1, Math.round(bitmap.width * scale)), h = Math.max(1, Math.round(bitmap.height * scale));
+              if (preview.width !== w || preview.height !== h) { preview.width = w; preview.height = h; }
+              preview.getContext('2d').drawImage(bitmap, 0, 0, w, h);
+              photos.current.set(f.t, new Promise(resolve => preview.toBlob(resolve, 'image/jpeg', 0.64)).catch(() => null));
+              for (const t of photos.current.keys()) { if (t >= f.t - 18000) break; photos.current.delete(t); }
+            } catch { /* Pose frames remain available if image encoding is unavailable. */ }
+          }
           worker.postMessage({ type: 'frame', bitmap, time: f.t, aspect: f.aspect, roi }, [bitmap]);
         }).catch(() => { busy = false; fail('La fotocamera non fornisce immagini leggibili. Riprova.'); });
       };
@@ -281,5 +296,5 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
     const s = statsRef.current, secs = (performance.now() - (s.since ?? 0)) / 1000;
     return { camFps: runtime.current.stream?.getVideoTracks?.()[0]?.getSettings?.().frameRate ?? null, resultsPerSec: secs > 0 ? s.results / secs : 0, waitMs: Math.round(s.wait || 0), imageDelayMs: Math.round(s.delay || 0), synced: Boolean(s.synced), camLagMs: s.camLag != null ? Math.round(s.camLag) : null };
   }, []);
-  return { videoRef, canvasRef, start, stop, status, error, profile, toImagePoint, setRoi, grabFrame, getStats };
+  return { videoRef, canvasRef, start, stop, status, error, profile, toImagePoint, setRoi, grabFrame, getStats, photoAt };
 }

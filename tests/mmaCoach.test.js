@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { observeMmaPose, createMmaObserver, initialMmaClock, advanceMmaClock, summarizeMmaSession } from '../lib/mmaCoachEngine.js';
-import { readMmaStore, saveMmaReport } from '../lib/mmaCoachStorage.js';
+import { previousComparableSession, readMmaStore, saveMmaReport } from '../lib/mmaCoachStorage.js';
 
 function pose() {
   const points = Array.from({length:33}, () => ({ x:.5, y:.5, visibility:.99 }));
@@ -93,4 +93,17 @@ test('one noisy extended frame and simultaneous arms do not manufacture a 1–2'
   d.run(extended(),100,{active:true});d.run(pose(),400,{active:true});assert.equal(d.observer.snapshot().jab,0);
   const both=extended('L'), right=extended('R');both[14]=right[14];both[16]=right[16];
   d.run(both,400,{active:true});d.run(pose(),300,{active:true});assert.equal(d.observer.snapshot().combos,0);
+});
+
+test('lo sforzo si confronta fra sessioni concluse con lo stesso lavoro e anche con uno storico senza durata programmata', () => {
+  const current = { id: 'now', date: '2026-11-30T19:00:00Z', lessonId: 'footwork', mode: 'camera', dose: 'standard',
+    stance: 'orthodox', version: 2, rounds: 3, completed: 3, workMs: 90000, activeMs: 269980 };
+  const old = { ...current, id: 'old', date: '2026-11-29T19:00:00Z', workMs: undefined, effort: 0 };
+  const invalid = [{ id: 'now' }, { completed: 1 }, { activeMs: 120000 }, { mode: 'guided' }, { effort: null },
+    { effort: 12 }, { lessonId: 'cross' }, { stance: 'southpaw' }, { date: '2026-12-01T19:00:00Z' }];
+  assert.equal(previousComparableSession(current, invalid.map(x => ({ ...old, ...x }))), null);
+  assert.equal(previousComparableSession(current, [null, ...invalid.map(x => ({ ...old, ...x })), old]), old);
+  assert.equal(previousComparableSession({ ...current, completed: 2 }, [old], 'effort'), null);
+  const withGuard = { ...old, enough: true, guard: 0, effort: null };
+  assert.equal(previousComparableSession(current, [old, withGuard], 'guard'), withGuard);
 });

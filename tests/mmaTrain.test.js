@@ -275,7 +275,7 @@ test('server: il gestore vero manda la clip train in mma_train e la rep in mma_c
   const old = { fetch: globalThis.fetch, url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN };
   process.env.KV_REST_API_URL = 'https://kv.finto'; process.env.KV_REST_API_TOKEN = 'finto';
   const calls = [];
-  globalThis.fetch = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return { ok: true, status: 200 }; };
+  globalThis.fetch = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return { ok: true, status: 200, json: async () => JSON.parse(init.body).map(() => ({result:1})) }; };
   const res = () => ({ code: 0, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, setHeader() {} });
   const req = (poseClip) => ({ method: 'POST', headers: { origin: process.env.SITE_URL || 'https://solo-levelling-steel.vercel.app', 'x-forwarded-for': '10.9.9.9' }, body: { chatId: '77', poseClip } });
   try {
@@ -292,6 +292,14 @@ test('server: il gestore vero manda la clip train in mma_train e la rep in mma_c
     await handler(req({ kind: 'train', items: [] }), c);
     assert.equal(c.code, 400);
     assert.equal(calls.length, 2);
+    const d = res();
+    await handler(req({kind:'review',items:[{id:'rep1',type:'annotation'}]}),d);
+    assert.equal(d.body.stored,1);
+    assert.equal(calls.at(-1).body[0][1],'mma_review:77');
+    globalThis.fetch = async () => ({ok:true,json:async()=>[{error:'write failure'}]});
+    const e = res();
+    await handler(req({kind:'review',items:[{id:'rep1'}]}),e);
+    assert.equal(e.code,502);
   } finally {
     globalThis.fetch = old.fetch;
     if (old.url === undefined) delete process.env.KV_REST_API_URL; else process.env.KV_REST_API_URL = old.url;

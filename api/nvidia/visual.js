@@ -2151,6 +2151,8 @@ export default async function handler(req, res) {
         body: JSON.stringify(plan.commands),
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const replies = await r.json();
+      if (!Array.isArray(replies) || replies.length !== plan.commands.length || replies.some(reply => reply?.error || !Object.hasOwn(reply || {}, 'result'))) throw new Error('Scrittura archivio incompleta');
       return res.status(200).json({ ok: true, stored: plan.items.length });
     } catch (e) {
       return res.status(502).json({ ok: false, error: String(e.message || e).slice(0, 80) });

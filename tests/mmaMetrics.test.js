@@ -226,3 +226,30 @@ test('record: andata e ritorno, dati rovinati e memoria bloccata non rompono il 
   box.v = 'null';
   assert.deepEqual(readSpeed(box), emptySpeed());
 });
+
+test('camera laterale: gomito e proiezione del bacino usano unità distinte e rispettano le occlusioni', () => {
+  const frames = cross();
+  for (const f of frames.slice(-3)) f.p[24].x += 0.02;
+  const read = () => punchMetrics(frames, 'R', 1, { T: 0.2, leadS: 'L', peakT: frames.at(-1).t });
+  const last = frames.at(-1).p;
+  last[14] = { x: last[12].x, y: 0.4 };
+  last[16].y = 0.4;
+  assert.equal(read().elbowAngle, 90);
+  assert.equal(read().hipShift, 10);
+  const feet = frames.map(f => f.p[27].y);
+  for (const f of frames) f.p[27].y = 1.1;
+  assert.equal(read().elbowAngle, 90);
+  assert.equal(read().rotation, null);
+  frames.forEach((f, i) => { f.p[27].y = feet[i]; });
+  const baseline = read().rotation;
+  frames.at(-1).p[12].x = 0.95;
+  assert.equal(read().rotation, baseline);
+  last[14].visibility = 0.1;
+  assert.equal(read().elbowAngle, null);
+  for (const f of frames) f.p[24].visibility = 0.1;
+  assert.equal(read().hipShift, null);
+  assert.equal(read().rotation, baseline);
+  for (const f of frames) f.p[27].y = 1.2;
+  assert.equal(read().profileVerified, false);
+  assert.equal(read().rotation, null);
+});

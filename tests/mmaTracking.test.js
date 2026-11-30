@@ -101,3 +101,25 @@ test('giudice: abort butta via il gesto a metà (corpo uscito dall’inquadratur
   frames.slice(-10).forEach((f) => j.push(f.world, f.t + 2000, f.points));
   assert.deepEqual(j.gestures(), []);
 });
+
+test('calibrazione settimanale di lato: richiede piedi e polsi leggibili', () => {
+  const profile = worldOf({ 11: P(0, 0, -.2), 12: P(.01, 0, .2) });
+  assert.equal(readPose(image(), profile).key, 'profile');
+  const options = { sideView: true, needFeet: true };
+  assert.equal(readPose(image(), profile, options).ok, true);
+  assert.equal(readPose(image({ 27: P(.5, 1.1) }), profile, options).key, 'feet');
+  const hidden = { ...P(.5, .3), visibility: .05 };
+  profile[15] = hidden;
+  assert.equal(readPose(image({ 15: hidden }), profile, options).key, 'hands');
+});
+
+test('il consiglio di recupero usa soltanto i dati leggibili del round appena finito', async () => {
+  const { summarizeMmaRound } = await import('../lib/mmaCoachEngine.js');
+  const before = { observedMs: 40000, guardEligibleMs: 32000, guardMs: 16000, errors: { lean: 9000 } };
+  const after = { observedMs: 90000, guardEligibleMs: 72000, guardMs: 52000, errors: { lean: 9000 } };
+  const opts = { round: 2, mode: 'camera', workMs: 60000 };
+  assert.equal(summarizeMmaRound(after, before, opts).guard, 90);
+  assert.match(summarizeMmaRound(after, before, opts).focus, /90%/);
+  assert.match(summarizeMmaRound(before, before, opts).focus, /inquadratura/);
+  assert.equal(summarizeMmaRound(after, before, { ...opts, mode: 'guided' }).focus, undefined);
+});
