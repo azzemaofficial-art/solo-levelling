@@ -58,7 +58,7 @@ export default function MmaAcademy({ onNavigate, weekly }) {
   const openLive = () => setStudioLesson(lesson);
   // ogni blocco dell'allenamento di oggi apre il suo strumento
   const openBlock = (block) => {
-    if (block.kind === 'mat') setMat(block);
+    if (block.kind === 'mat' || block.kind === 'shadow') setMat(block);
     else if (block.kind === 'reflex') { setReflexDrill(block.drill); setReflexOpen(true); }
     else if (block.kind === 'lesson' || block.kind === 'rounds') {
       const lesson = mmaLessons.find(l => l.id === (block.lesson || 'rounds'));

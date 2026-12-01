@@ -245,7 +245,7 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
     // diario: data reale di quel giorno nella settimana in corso
     const session = trainingDays[index];
     const entry = { date: dateOfWeekday(index, weekMonday(trainingWeek, planStart)), kind: kindForSession(session.type), title: session.short };
-    if (nowDone) logWorkout({ ...entry, minutes: durationMinutes(session.duration) });
+    if (nowDone) logWorkout({ ...entry, minutes: session.scheduledMinutes ?? durationMinutes(session.duration) });
     else unlogWorkout(entry);
     if (nowDone) rewardOnce(`session-${key}`, XP.session, `${session.short} completata`);
   };

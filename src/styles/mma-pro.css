@@ -472,3 +472,15 @@
 .mma-mat-studio .mma-pro-camera { max-height: 48dvh; min-height: 160px; }
 .mma-mat-studio label { display: block; margin-block: 16px; }
 .mma-mat-studio select { color-scheme: dark; min-height: 40px; }
+
+.mma-week-shadow { margin: 14px 0; padding: 18px; border: 1px solid #47736a; border-radius: 12px; background: #102323; color: #e7f6ef; }
+.mma-week-shadow header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; }
+.mma-week-shadow h3 { margin: 0; font: 650 22px/1.2 var(--font-display); }
+.mma-week-shadow header span { color: #a7e6d5; font-variant-numeric: tabular-nums; }
+.mma-week-shadow p { margin: 10px 0; font-size: 14px; line-height: 1.5; }
+.mma-shadow-entry { width: 100%; min-height: 58px; display: flex; justify-content: space-between; align-items: center; gap: 9px; margin: 7px 0; padding: 9px 12px; color: #e2f6ef; border: 1px solid #355953; border-radius: 8px; background: #173431; text-align: left; }
+.mma-shadow-entry small { display: block; margin-top: 3px; color: #a9cdc7; font-size: 12px; }
+.mma-shadow-entry:focus-visible { outline: 2px solid #9ce5ce; }
+.mma-week-shadow .mma-shadow-duration { color: #b6c8c6; font-size: 12px; }
+.mma-source-frame { margin: 14px 0; }
+.mma-source-frame .mma-frame-image { max-height: 32dvh; }

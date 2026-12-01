@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { repetitions, weekOf } from '../../lib/mmaReplay.js';
 import { readChatId } from '../../lib/mmaClips.js';
-import { rotationDecision } from '../../lib/mmaRotationReview.js';
+import { weeklyRotationDecisions } from '../../lib/mmaRotationReview.js';
 
 export default function useMmaMatReviews(weekly) {
   const owner = readChatId();
@@ -21,10 +21,12 @@ export default function useMmaMatReviews(weekly) {
     if (weekly.loading) return;
     const selected = weekly.records.filter(s => s.owner === owner && [previousKey,currentKey].includes(weekOf(s.at)) &&
       !['guidato','guided'].includes(s.mode));
-    Promise.all(selected.map(async s => ({ week:weekOf(s.at), reps:await repetitions(s.id) })))
+    Promise.all(selected.map(async s => ({ week:weekOf(s.at), reps:(await repetitions(s.id)).map(rep=>({
+      ...rep, exerciseId:rep.exerciseId || s.exerciseId, sessionMode:rep.sessionMode || s.mode,
+    })) })))
       .then(groups => {
         if (!active) return;
-        const forWeek = week => rotationDecision(groups.filter(s=>s.week===week).flatMap(s=>s.reps));
+        const forWeek = week => weeklyRotationDecisions(groups.filter(s=>s.week===week).flatMap(s=>s.reps));
         setHistory({ key, previous:forWeek(previousKey), current:forWeek(currentKey) });
       })
       .catch(() => { if (active) setHistory({ key, unavailable:true }); });

@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { weekOf } from '../../lib/mmaReplay.js';
-import { rotationDecision } from '../../lib/mmaRotationReview.js';
+import { weeklyRotationDecisions } from '../../lib/mmaRotationReview.js';
 import { EMANUELE_CHAT_ID } from '../../src/utils/fuelPlan.js';
 
 export function weeklyReview(items, week) {
@@ -36,22 +36,27 @@ export function weeklyReview(items, week) {
   }
   const torso = new Map();
   for (const s of sessions) for (const sample of s.counts?.rotationSamples || [])
-    torso.set(sample.id,{id:sample.id,session:s.id,round:sample.round,at:s.at,rotationSample:{usable:sample.usable}});
+    torso.set(sample.id,{id:sample.id,session:s.id,round:sample.round,at:s.at,sessionMode:s.mode,exerciseId:s.exerciseId,rotationSample:{usable:sample.usable}});
+  const sessionById=new Map(sessions.map(s=>[s.id,s]));
   for (const item of notes) {
     const r = torso.get(item.rep) || {id:item.rep, session:item.session, round:item.round, at:item.at};
-    r.marks = item.marks;
-    if (item.feedback?.rotation) r.rotationReview = item.feedback;
-    else if (item.feedback) (r.notes ||= []).push(item.feedback);
+    r.marks = item.marks; r.title=item.title;
+    r.exerciseId ??= item.exerciseId || sessionById.get(item.session)?.exerciseId;
+    r.sessionMode ??= item.sessionMode || sessionById.get(item.session)?.mode;
+    if (item.feedback) (r.notes ||= []).push(item.feedback);
     torso.set(r.id,r);
   }
-  const direction = rotationDecision([...torso.values()]);
-  return {week, matNextWeek:{kind:direction.kind, reason:direction.reason, cause:direction.cause, counts:direction.counts, replay:direction.source?.id},
+  const decisions=weeklyRotationDecisions([...torso.values()]);
+  const summarize=d=>({kind:d.kind,reason:d.reason,cause:d.cause,counts:d.counts,replay:d.source?.id,reference:d.reference});
+  return {week, matNextWeek:summarize(decisions.mat),shadowNextWeek:{single:summarize(decisions.single),combo:summarize(decisions.combo)},
     sessions:sessions.map(s=>({
       title:s.title,date:new Date(s.at).toISOString(),mode:s.mode,completed:s.completed,effort:s.effort,guard:s.guard,counts:s.counts,
       ...(s.exerciseId === 'weekly-conditioning' && { conditioning: { week:s.programWeek, dose:s.dose, rounds:s.rounds,
         workSec:s.workSec, restSec:s.restSec, actualWorkSec:Math.round((s.activeMs || 0)/1000) } }),
       ...(s.exerciseId === 'weekly-mma-mat' && { mat:{week:s.programWeek, rounds:s.rounds,workSec:s.workSec,
         restSec:s.restSec, actualWorkSec:Math.round((s.activeMs || 0)/1000), firstRound:s.focus} }),
+      ...(['weekly-shadow-single','weekly-shadow-combo'].includes(s.exerciseId) && {shadow:{lane:s.lane,week:s.programWeek,rounds:s.rounds,
+        workSec:s.workSec,restSec:s.restSec,actualWorkSec:Math.round((s.activeMs || 0)/1000),reference:s.reference}}),
     })),
     repetitions:sessions.reduce((n,s)=>n+(s.counts?.reps||0),0), issues:confirmedIssues, automaticIssues, verdicts,
     annotations:notes.map(r=>({session:r.session,rep:r.rep,title:r.title,joints:r.joints,aspect:r.aspect,feedback:r.feedback,

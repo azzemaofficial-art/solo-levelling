@@ -39,7 +39,7 @@ export function cutTrainingForWeek(days, mma, lightDay = -1) {
   return days.map((day, i) => {
     if (i === 1 || i === 5) return strengthDay(day, mma.week, i === lightDay);
     if (i !== 2) return day;
-    return { ...day, weeklyMma: true, duration: '≈ ' + mma.minutes + ' min', detail: mma.conditioning.focus,
+    return { ...day, weeklyMma: true, duration:durationLabel(mma.totalSec), scheduledMinutes:mma.minutes, detail:mma.blocks.find(b=>b.shadow)?.shadow.focus || mma.conditioning.focus,
       exercises: mma.blocks.map(block => [block.title, (block.kind === 'combo' ? '≈ ' : '') + durationLabel(block.minutes * 60), { cue: block.why }]) };
   });
 }

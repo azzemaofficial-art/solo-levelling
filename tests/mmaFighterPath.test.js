@@ -230,11 +230,12 @@ test('mercoledì: settimana giusta dalla data, piano finito dopo la 16', async (
   assert.deepEqual([last.week, last.ended], [16, false]);
   const after = weekPlan(empty, Date.parse('2027-01-25T09:00:00'));
   assert.deepEqual([after.week, after.ended], [16, true]);
-  // circa 20–25 minuti: il mercoledì è la seduta leggera tra la forza e il calcio
+  // La nona conserva il piano storico. Dalla decima si parte da mezz’ora programmata.
   for (let k = 0; k < 8; k += 1) {
     const w = weekPlan(empty, Date.parse('2026-11-25T09:00:00') + k * 7 * DAY);
     assert.equal(w.week, 9 + k);
-    assert.ok(w.minutes >= 20 && w.minutes <= 25, `settimana ${w.week}: ${w.minutes} min`);
+    if (w.week===9) assert.ok(w.minutes>=20 && w.minutes<=25);
+    else assert.ok(w.totalSec>=1800,`settimana ${w.week}: ${w.totalSec} s`);
     assert.deepEqual([w.blocks[0].id, w.blocks.at(-1).id], ['warmup', 'cooldown']);
   }
 });
@@ -260,7 +261,7 @@ test('mercoledì: fatto mercoledì resta fatto giovedì; la correzione in prova 
   assert.equal(thu.carry, 'richiama la mano più veloce');
   // la settimana dopo la combo è un'altra e non è fatta
   const next = weekPlan(state, wed + 7 * DAY);
-  assert.equal(next.done[next.blocks.findIndex((b) => b.id === 'combo')], false);
+  assert.equal(next.done[next.blocks.findIndex((b) => b.shadow?.lane === 'combo')], false);
 });
 
 test('dalla settimana 10 il calendario usa i secondi del timer e passa al coach il carico scelto', async () => {
@@ -269,12 +270,15 @@ test('dalla settimana 10 il calendario usa i secondi del timer e passa al coach 
     const now = new Date(2026, 11, 2 + 7 * i).getTime();
     for (const dose of ['standard', 'light']) {
       const plan = weekPlan({}, now, undefined, dose);
-      const warmup = plan.blocks[0], timed = plan.blocks.find(b => b.kind === 'lesson' || b.kind === 'rounds');
-      assert.equal(timed.rounds * timed.sec + (timed.rounds - 1) * 60, timed.minutes * 60);
-      assert.equal(timed.dose, dose);
+      const warmup = plan.blocks[0], timed = plan.blocks.filter(b=>b.shadow);
+      assert.deepEqual(timed.map(b=>b.shadow.lane),['single','combo']);
+      for (const {shadow,minutes} of timed) {
+        assert.equal(shadow.rounds * shadow.sec + (shadow.rounds - 1) * shadow.rest, minutes*60);
+        assert.equal(shadow.dose,dose);
+      }
       assert.equal(warmup.steps.reduce((s, step) => s + step.sec, 0), warmup.minutes * 60);
       assert.ok(plan.blocks.every(block => block.phone === plan.phone));
-      if (dose === 'light') assert.deepEqual([timed.rounds, timed.sec], [2, 60]);
+      assert.ok(plan.totalSec>=1800);
     }
   }
 });

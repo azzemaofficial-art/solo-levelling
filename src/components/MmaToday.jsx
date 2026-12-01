@@ -2,6 +2,7 @@ import useMmaArchive from '../hooks/useMmaArchive';
 import useScreenAwake from '../hooks/useScreenAwake';
 import useMmaMatReviews from '../hooks/useMmaMatReviews';
 import MmaFrameReview from './MmaFrameReview';
+import MmaShadowWeek from './MmaShadowWeek';
 import { matPlan, matWeeks } from '../../lib/mmaMatWeek.js';
 import { ROTATION_CAUSES } from '../../lib/mmaRotationReview.js';
 import React, { useEffect, useRef, useState } from 'react';
@@ -30,7 +31,7 @@ const say = (text, on = true) => {
 // iOS fa parlare la voce solo dopo un tocco: la "sblocchiamo" nel tocco che apre il blocco
 const unlockVoice = () => { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis?.speak(u); } catch { /* niente voce */ } };
 
-const ICON = { guided: Flame, reflex: Zap, lesson: BookOpen, combo: Camera, rounds: Timer, mat: Target };
+const ICON = { guided: Flame, reflex: Zap, lesson: BookOpen, combo: Camera, rounds: Timer, mat: Target, shadow:Timer };
 
 export function MmaTodayCard({ state, now, onOpen, onMinutes, onFreeze }) {
   const plan = planToday(state, { minutes: state.minutes, now });
@@ -58,14 +59,15 @@ export function MmaTodayCard({ state, now, onOpen, onMinutes, onFreeze }) {
 // L'MMA del mercoledì: cosa fai questa settimana, il video, e UN pulsante che apre il prossimo blocco nel coach
 export function MmaWeekCard({ state, now, onOpen, weekly }) {
   const reviews = useMmaMatReviews(weekly);
-  const w = weekPlan({ ...state, weeklySessions: weekly.records, matDecision:reviews.previous }, now, undefined, weekly.dose);
+  const w = weekPlan({ ...state, weeklySessions: weekly.records, rotationDecisions:reviews.previous }, now, undefined, weekly.dose);
+  const previousMat=reviews.previous?.mat, currentMat=reviews.current?.mat;
   const [review,setReview] = useState(null);
   const [video, setVideo] = useState(0);
   const videos = videosFor(w.video);
   const current = videos[video] || videos[0];
   const next = w.done.indexOf(false);
   const physical = w.conditioning;
-  const nextMat = w.mat && matPlan(w.week+1,weekly.dose,reviews.current);
+  const nextMat = w.mat && matPlan(w.week+1,weekly.dose,currentMat);
   const matBlock = w.blocks.find(b=>b.kind==='mat');
   const last = weekly.records.filter(row => row.weekKey === weekly.weekKey && row.exerciseId === 'weekly-conditioning' && (row.finished || row.activeMs > 0))
     .sort((a,b) => b.at - a.at)[0];
@@ -79,28 +81,29 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
   return <section className="mma-today mma-week" aria-labelledby="mma-week-title">
     <div className="mma-today-top"><small>{when} · SETTIMANA {w.week}/{w.total}</small><span>{w.done.filter(Boolean).length}/{w.blocks.length}</span></div>
     <h2 id="mma-week-title">{w.title}</h2>
-    <p className="mma-week-goal">{w.goal}</p>
+    {!w.mat && <p className="mma-week-goal">{w.goal}</p>}
+    <MmaShadowWeek week={w} dose={weekly.dose} current={reviews.current} onOpen={open} loading={weekly.loading || reviews.loading}/>
     {matBlock && <section className="mma-week-mat" aria-label="Esercizio MMA sul tappeto">
       <small>ROUND SUL TAPPETO</small><h3>{w.mat.title}</h3>
       <p>{w.mat.rounds} × {w.mat.sec} s · {w.mat.rest} s di recupero</p>
       <p>{w.mat.cues[0]}</p>
-      {reviews.previous?.reason && <p><b>Dai replay della settimana scorsa</b><br/>{reviews.previous.reason} {ROTATION_CAUSES[reviews.previous.cause]} {w.mat.change}</p>}
-      {reviews.previous?.source?.rotationReview?.note && <p>La tua nota · «{reviews.previous.source.rotationReview.note}»</p>}
-      {reviews.previous?.source && <button className="mma-mat-link" onClick={()=>setReview(reviews.previous.source)}>Apri il replay di riferimento</button>}
+      {previousMat?.reason && <p><b>Dai replay della settimana scorsa</b><br/>{previousMat.reason} {ROTATION_CAUSES[previousMat.cause]} {w.mat.change}</p>}
+      {previousMat?.source?.rotationReview?.note && <p>La tua nota · «{previousMat.source.rotationReview.note}»</p>}
+      {previousMat?.source && <button className="mma-mat-link" onClick={()=>setReview(previousMat.source)}>Apri il replay di riferimento</button>}
       {!w.ended && <button className="mma-week-go" disabled={weekly.loading || reviews.loading} onClick={()=>open(matBlock)}><Play size={17}/> Apri esercizio MMA <ArrowRight size={16}/></button>}
       {reviews.unavailable || weekly.unavailable ? <p>Archivio temporaneamente indisponibile. Puoi seguire i round in programma.</p> : null}
       <details className="mma-week-progression"><summary>Gli esercizi MMA dalla 10 alla 16</summary>
         <ol>{matWeeks.map(item=>{const p=matPlan(item.week,weekly.dose);return <li key={p.week} aria-current={p.week===w.week?'step':undefined}><strong>{p.week}</strong><span><b>{p.title}</b><small>{p.rounds} × {p.sec} s · recupero {p.rest} s</small></span></li>;})}</ol>
       </details>
       {nextMat && <div className="mma-mat-next"><b>Prossima settimana · {nextMat.title}</b>
-        <p>{reviews.loading ? 'Leggo i replay salvati…' : reviews.current?.reason || 'Il tuo riscontro su un replay può cambiare il primo round.'} {nextMat.change}</p>
-        {reviews.current?.kind==='check' && <p>{nextMat.week===16 ? nextMat.setup : nextMat.cues[0]}</p>}
-        {reviews.current?.source && <button className="mma-mat-link" onClick={()=>setReview(reviews.current.source)}>Rivedi il fotogramma usato</button>}
+        <p>{reviews.loading ? 'Leggo i replay salvati…' : currentMat?.reason || 'Il tuo riscontro su un replay del tappeto può cambiare il primo round.'} {nextMat.change}</p>
+        {currentMat?.kind==='check' && <p>{nextMat.week===16 ? nextMat.setup : nextMat.cues[0]}</p>}
+        {currentMat?.source && <button className="mma-mat-link" onClick={()=>setReview(currentMat.source)}>Rivedi il fotogramma usato</button>}
       </div>}
-      {review && <MmaFrameReview key={review.id} rep={review} initialRotation onClose={()=>setReview(null)}/>}
+      {review && <MmaFrameReview key={review.id} rep={review} initialRotation initialFeedback={review.rotationReview} onClose={()=>setReview(null)}/>}
     </section>}
     {physical && <section className="mma-week-load" aria-label="Carico settimanale">
-      <header><h3>{physical.title}</h3><span>Seduta ≈ {w.minutes} min</span></header>
+      <header><h3>{physical.title}</h3></header>
       <p>{physical.focus}</p>
       <div className="mma-reference-options" role="group" aria-label="Carico della seduta">
         <button type="button" aria-pressed={weekly.dose === 'standard'} onClick={() => weekly.chooseDose('standard')}>In programma</button>
@@ -117,23 +120,24 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
         </li>)}</ol>
         <a href="https://www.cdc.gov/physical-activity-basics/measuring/index.html" target="_blank" rel="noreferrer">Come valutare lo sforzo · CDC</a>
       </details>
-      <small>Il totale comprende il tempo indicativo della pratica con la camera. Video e calibrazione hanno durata libera.</small>
     </section>}
     {w.ended && <p className="mma-week-note">Le 16 settimane sono finite: chiedimi il piano nuovo, partendo dai tuoi allenamenti salvati.</p>}
     {w.carry && <p className="mma-week-carry"><Target size={15} /><span><b>Dall’ultimo allenamento:</b> {w.carry}</span></p>}
     {!w.ended && (next >= 0
-      ? <button className="mma-week-go" disabled={(weekly.loading && Boolean(physical)) || (w.blocks[next].mat && reviews.loading)} onClick={() => open(w.blocks[next])}><Play size={19} /><span>Apri il coach<small>{next + 1}/{w.blocks.length} · {w.blocks[next].title}</small></span><ArrowRight size={18} /></button>
+      ? <button className="mma-week-go" disabled={(weekly.loading && Boolean(physical)) || ((w.blocks[next].mat || w.blocks[next].shadow) && reviews.loading)} onClick={() => open(w.blocks[next])}><Play size={19} /><span>Apri il coach<small>{next + 1}/{w.blocks.length} · {w.blocks[next].title}</small></span><ArrowRight size={18} /></button>
       : <p className="mma-week-note">Hai completato tutti i blocchi di questa settimana.</p>)}
     {current && <div className="mma-week-video">
       {videos.length > 1 && <div className="mma-week-tabs">{videos.map((v, i) => <button type="button" key={v.id} className={i === video ? 'active' : ''} aria-pressed={i === video} onClick={() => setVideo(i)}>{v.label}</button>)}</div>}
       <iframe key={current.id} title={`Video: ${w.title}`} src={`https://www.youtube-nocookie.com/embed/${current.id}?rel=0&modestbranding=1&playsinline=1`} allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen loading="lazy" />
       <small>{current.label} · {current.channel}, in inglese · <a href={`https://www.youtube.com/watch?v=${current.id}`} target="_blank" rel="noreferrer">Apri su YouTube <ExternalLink size={11} /></a></small>
     </div>}
-    <ul className="mma-week-tips">{w.tips.map((t) => <li key={t}>{t}</li>)}</ul>
+    {w.library.length>0 ? <details className="mma-week-progression"><summary>Lezione e combo della settimana</summary>
+      <div className="mma-reference-options">{w.library.map(b=><button type="button" key={b.id} onClick={()=>open(b)}>{b.title}</button>)}</div>
+    </details> : <ul className="mma-week-tips">{w.tips.map((t) => <li key={t}>{t}</li>)}</ul>}
     <p className="mma-today-gym"><Smartphone size={15} />{PHONE_TIP[w.phone]}</p>
     <ol className="mma-today-blocks">{w.blocks.map((b, i) => {
       const Icon = ICON[b.kind] || Flame;
-      return <li key={b.id}><button disabled={w.ended || (weekly.loading && Boolean(physical)) || (b.mat && reviews.loading)} className={`${w.done[i] ? 'done' : ''} ${i === next ? 'next' : ''}`} onClick={() => open(b)}>
+      return <li key={b.id}><button disabled={w.ended || (weekly.loading && Boolean(physical)) || ((b.mat || b.shadow) && reviews.loading)} className={`${w.done[i] ? 'done' : ''} ${i === next ? 'next' : ''}`} onClick={() => open(b)}>
         <span className="mma-today-no">{w.done[i] ? <Check size={15} /> : <Icon size={15} />}</span>
         <span><b>{b.title}</b><small>{b.kind === 'combo' ? '≈ ' : ''}{durationLabel(b.minutes * 60)} · {b.why}</small></span>
         <ArrowRight size={15} />

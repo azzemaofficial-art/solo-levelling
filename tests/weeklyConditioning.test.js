@@ -67,7 +67,7 @@ test('calendario, scarico e storico dei carichi corrispondono alla scheda selezi
   assert.match(split(days(12)[5]), /^3 ×/);
   assert.notEqual(deload[5].duration, original[5].duration);
   assert.ok(days(10,1)[1].exercises.length < original[1].exercises.length);
-  assert.equal(original[2].duration,'≈ 23 min');
+  assert.equal(original[2].duration,'31 min');
   assert.equal(original[2].exercises[0][1],'6 min');
   assert.deepEqual(previousLift({10:{rematore:'12 kg × 10'},14:{rematore:'14 kg × 10'}},16,'rematore'), {week:10,value:'12 kg × 10'});
   assert.equal(previousLift({14:{rematore:'14 kg × 10'}},12,'rematore'), null);

@@ -11,13 +11,16 @@ import useScreenAwake from '../hooks/useScreenAwake';
 import MmaCameraPreview from './MmaCameraPreview';
 import MmaFrameReview from './MmaFrameReview';
 import MmaPreparationVideo from './MmaPreparationVideo';
+import MmaSourceFrame from './MmaSourceFrame';
 
 export default function MmaMatStudio({ block, onClose }) {
-  const plan = block.mat, archive = useMmaArchive();
+  const plan = block.shadow || block.mat, archive = useMmaArchive();
   const [view,setView] = useState('setup'), [withCamera,setWithCamera] = useState(false);
   const [clock,setClock] = useState(initialGuidedClock), [pause,setPause] = useState('');
   const [review,setReview] = useState(null), [effort,setEffort] = useState(''), [busy,setBusy] = useState(false);
   const [visibility,setVisibility] = useState(''), [message,setMessage] = useState('');
+  const [showSource,setShowSource] = useState(false);
+  const [marked,setMarked] = useState(null);
   const [voice,setVoice] = useState(()=>{try{return localStorage.getItem('shadow_monarch_coach_voice')!=='0';}catch{return true;}});
   const runtime = useRef({ clock, last:null, frames:[], seen:0, hintAt:0, starting:false });
   const root = useRef(null), rt = runtime.current;
@@ -97,7 +100,8 @@ export default function MmaMatStudio({ block, onClose }) {
     rt.starting=true;
     if (!useCamera) { camera.stop(); setWithCamera(false); }
     archive.begin(plan.title,useCamera?'camera':'guided',{exerciseId:block.exerciseId,weekKey:block.weekKey,programWeek:plan.week,
-      rounds:plan.rounds,workSec:plan.sec,restSec:plan.rest,dose:plan.dose,focus:plan.cues[0]});
+      rounds:plan.rounds,workSec:plan.sec,restSec:plan.rest,dose:plan.dose,focus:plan.cues[0],
+      ...(block.shadow && {lane:plan.lane,reference:plan.reference || null})});
     rt.last=performance.now(); rt.seen=rt.last; rt.frames=[];
     setView('round');
   }
@@ -107,14 +111,14 @@ export default function MmaMatStudio({ block, onClose }) {
     const saved=capture(round,true);
     suspend('Replay in pausa.'); setBusy(true);
     const rep=await saved;
-    if (rep) setReview(rep); else setMessage('Replay indisponibile per questo tratto.');
+    if (rep) { setReview(rep); setMarked(rep); } else setMessage('Replay indisponibile per questo tratto.');
     setBusy(false);
   }
   function resume(useCamera) {
     if (!useCamera && withCamera) {
       setWithCamera(false); camera.stop(); void archive.update({continuedWithoutCamera:true});
     }
-    rt.frames=[]; rt.last=performance.now(); rt.seen=rt.last; setPause(''); setReview(null);
+    rt.frames=[]; rt.last=performance.now(); rt.seen=rt.last; setPause(''); setReview(null); setShowSource(false);
   }
   async function close() {
     if (busy) return;
@@ -128,6 +132,7 @@ export default function MmaMatStudio({ block, onClose }) {
   }
   const left=Math.max(0, Math.ceil(step.sec-clock.stepMs/1000));
   const cameraPane = withCamera && view!=='report';
+  const original=plan.reference && <MmaSourceFrame reference={plan.reference}/>;
   function toggleVoice() {
     setVoice(!voice);
     try { localStorage.setItem('shadow_monarch_coach_voice',voice?'0':'1'); } catch { /* La scelta resta attiva per la seduta. */ }
@@ -137,8 +142,9 @@ export default function MmaMatStudio({ block, onClose }) {
       <header className="mma-pro-header"><button className="mma-pro-icon" aria-label="Chiudi esercizio MMA" disabled={busy} onClick={close}><ArrowLeft size={18}/></button><div><small>MMA · SETTIMANA {plan.week}</small></div>
         <button className="mma-pro-icon" aria-label={voice?'Disattiva voce':'Attiva voce'} aria-pressed={voice} onClick={toggleVoice}>{voice?<Volume2 size={18}/>:<VolumeX size={18}/>}</button></header>
       <h1 id="mma-mat-title">{plan.title}</h1>
-      {view==='setup' && <><p>{plan.rounds} round da {plan.sec} s · {plan.rest} s di recupero · {durationLabel(plan.totalSec)} sul tappeto.</p>
+      {view==='setup' && <><p>{plan.rounds} round da {durationLabel(plan.sec)} · {durationLabel(plan.rest)} di recupero · {durationLabel(plan.totalSec)} sul tappeto.</p>
         {plan.change && <p className="mma-mat-change">{plan.change}</p>}
+        {original}
         {plan.setup && <p>{plan.setup}</p>}
         <ol className="mma-mat-cues">{plan.cues.map((cue,i)=><li key={i}>{cue}</li>)}</ol>
         {!withCamera && <MmaPreparationVideo lowerBody={plan.week===14}/>}
@@ -151,19 +157,22 @@ export default function MmaMatStudio({ block, onClose }) {
           <button className="mma-pro-primary" disabled={camera.status!=='ready' || !camera.fresh} onClick={()=>start(true)}><Play size={17}/> Inizia con la fotocamera</button>}
         <button className="mma-pro-secondary" onClick={()=>start(false)}>Inizia senza fotocamera</button>
       </div>}
-      {view==='round' && <><div className="mma-pro-clock"><small>{pause?'IN PAUSA':step.phase==='rest'?'RECUPERO':'ROUND '+step.round+'/'+plan.rounds}</small><strong>{Math.floor(left/60)}:{String(left%60).padStart(2,'0')}</strong></div>
-        <h2>{step.text}</h2>{pause && <p role="status">{pause}</p>}
+      {view==='round' && <><div className="mma-pro-clock"><small>{pause?'IN PAUSA':step.phase==='review'?'CONFRONTO REPLAY':step.phase==='rest'?'RECUPERO':'ROUND '+step.round+'/'+plan.rounds}</small><strong>{Math.floor(left/60)}:{String(left%60).padStart(2,'0')}</strong></div>
+        <h2>{step.text}</h2>{(step.phase==='review' || showSource) && original}{pause && <p role="status">{pause}</p>}
         <div className="mma-pro-controls">{pause ? <><button className="mma-pro-primary" disabled={busy || (withCamera&&!camera.fresh)} onClick={()=>resume(withCamera)}>Riprendi</button>
           {withCamera && !camera.fresh && <button className="mma-pro-secondary" onClick={()=>resume(false)}>Continua senza fotocamera</button>}</> :
           <button className="mma-pro-secondary" onClick={()=>suspend('Allenamento in pausa.')}><Pause size={16}/> Pausa</button>}
           {withCamera && step.phase==='work' && !pause && <button className="mma-pro-secondary" disabled={busy || !rt.frames.length} onClick={manualReplay}>Ferma gli ultimi 2 secondi</button>}
-          {archive.latest && (pause || step.phase==='rest') && <button className="mma-pro-secondary" onClick={()=>{suspend('Replay in pausa.');setReview(archive.latest);}}>Rivedi il round</button>}
+          {archive.latest && (pause || step.phase!=='work') && <button className="mma-pro-secondary" onClick={()=>{suspend('Replay in pausa.');setReview(step.phase==='review' && marked?.round===step.round ? marked : archive.latest);}}>Rivedi il round</button>}
           <button className="mma-pro-text" disabled={busy} onClick={close}>Salva e termina</button>
         </div></>}
       {view==='report' && <><h2>Round completati</h2><p>{clock.completed}/{plan.rounds} round · {durationLabel(clock.activeMs/1000)} di lavoro.</p>
         {archive.latest && <button className="mma-pro-secondary" onClick={()=>setReview(archive.latest)}>Rivedi il round</button>}
         <label>Sforzo percepito <select value={effort} onChange={e=>setEffort(e.target.value)}><option value="">Scegli da 0 a 10</option>{Array.from({length:11},(_,n)=><option key={n}>{n}</option>)}</select></label>
         <button className="mma-pro-primary" disabled={busy} onClick={close}>Salva e chiudi</button></>}
+      {plan.reference && view==='round' && step.phase!=='review' && <button className="mma-pro-secondary" aria-pressed={showSource} onClick={()=>{
+        if(!showSource)suspend('Confronto del fotogramma in pausa.');setShowSource(!showSource);
+      }}>{showSource?'Nascondi il riferimento':'Rivedi il fotogramma segnalato'}</button>}
       {review && <MmaFrameReview key={review.id} rep={review} initialRotation onClose={()=>setReview(null)}/>}
       {(archive.error || message) && <p role="status">{archive.error || message}</p>}
     </div>

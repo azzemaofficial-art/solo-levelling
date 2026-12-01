@@ -4,7 +4,7 @@ import { readMmaStore } from '../../lib/mmaCoachStorage';
 import { mmaLessons } from '../data/mmaPath';
 import MmaReplayCompare from './MmaReplayCompare';
 import MmaFrameReview from './MmaFrameReview';
-import { ROTATION_CHOICES } from '../../lib/mmaRotationReview.js';
+import { ROTATION_CHOICES, rotationAnnotations } from '../../lib/mmaRotationReview.js';
 
 const when = at => new Date(at).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const issueNames={rotate:'Rotazione delle spalle',extend:'Distensione',elbow:'Allineamento del gomito',guard:'Mano libera',return:'Rientro',lean:'Inclinazione del busto'};
@@ -34,7 +34,8 @@ export default function MmaWeeklyArchive() {
   },[open,week,revision]);
   const group=list.filter(s=>weekOf(s.at)===week), rows=Object.values(choices).flat();
   const counts=reviewCounts(rows), issues=Object.entries(counts.confirmedIssues).sort((a,b)=>b[1]-a[1]);
-  const verify = rows.filter(r=>(r.feedback && r.verdict!=='confirmed') || ['differs','unclear'].includes(r.rotationReview?.rotation));
+  const verify = rows.map(r=>({rep:r,rotation:rotationAnnotations(r).find(f=>['differs','unclear'].includes(f.rotation))}))
+    .filter(({rep,rotation})=>rotation || (rep.feedback && rep.verdict!=='confirmed'));
   return <details className="mma-reference mma-week-archive" onToggle={e=>show(e.currentTarget.open)}>
     <summary>Archivio allenamenti e revisione settimanale</summary>
     {open && <>
@@ -51,13 +52,14 @@ export default function MmaWeeklyArchive() {
           setTimeout(()=>URL.revokeObjectURL(url),30000);
         } catch {setError('Esportazione non riuscita. Riprova.');}
       }}>Esporta settimana per la revisione · senza immagini</button>}
-      {verify.length>0 && <details><summary>Ripetizioni da verificare</summary>{verify.map(r=><button key={r.id} onClick={()=>{setRep(r);setCurrent(r.session);}}>{r.title} · {['differs','unclear'].includes(r.rotationReview?.rotation) ? 'Rotazione · '+ROTATION_CHOICES[r.rotationReview.rotation] : r.feedback.joint+' · '+(r.feedback.note || 'Punto indicato')}</button>)}</details>}
+      {verify.length>0 && <details><summary>Ripetizioni da verificare</summary>{verify.map(({rep:r,rotation})=><button key={r.id} onClick={()=>{setRep({...r,archiveFocus:rotation});setCurrent(r.session);}}>{r.title} · {rotation ? 'Rotazione · '+ROTATION_CHOICES[rotation.rotation] : r.feedback.joint+' · '+(r.feedback.note || 'Punto indicato')}</button>)}</details>}
       {group.map(s=><div key={s.id}><button onClick={()=>{setCurrent(current===s.id?null:s.id);setRep(null);}}>{when(s.at)} · {s.title}</button>
-        {s.id===current && <div><p>{!s.finished ? 'Seduta avviata' : ['weekly-conditioning','weekly-mma-mat'].includes(s.exerciseId) && s.completed < s.rounds ? 'Blocco parziale' : 'Seduta conclusa'}{s.effort!=null?' · Sforzo '+s.effort+'/10':''} · {(choices[s.id]||[]).length} replay</p>
+        {s.id===current && <div><p>{!s.finished ? 'Seduta avviata' : ['weekly-conditioning','weekly-mma-mat','weekly-shadow-single','weekly-shadow-combo'].includes(s.exerciseId) && s.completed < s.rounds ? 'Blocco parziale' : 'Seduta conclusa'}{s.effort!=null?' · Sforzo '+s.effort+'/10':''} · {(choices[s.id]||[]).length} replay</p>
           {s.exerciseId === 'weekly-conditioning' && <p>Settimana {s.programWeek} · {s.dose === 'light' ? 'leggera' : 'in programma'} · {s.completed || 0}/{s.rounds} intervalli · {Math.round((s.activeMs || 0) / 1000)} s di lavoro effettivo.</p>}
           {s.exerciseId === 'weekly-mma-mat' && <p>Settimana {s.programWeek} · {s.completed || 0}/{s.rounds} round sul tappeto · {Math.round((s.activeMs || 0)/1000)} s di lavoro. Primo round · {s.focus}</p>}
+          {['weekly-shadow-single','weekly-shadow-combo'].includes(s.exerciseId) && <p>Settimana {s.programWeek} · {s.completed || 0}/{s.rounds} round da {s.workSec} s · {Math.round((s.activeMs || 0)/1000)} s di lavoro effettivo.{s.reference && ' Riferimento del primo recupero · fotogramma '+(s.reference.frame+1)+' a '+s.reference.timeMs+' ms.'}</p>}
           {(choices[s.id]||[]).slice().sort((a,b)=>a.first-b.first).map((r,i)=><button key={r.id} onClick={()=>setRep(r)}>Rivedi {i+1} · {r.title}{r.bookmarked && ' · Segnalibro'}</button>)}</div>}</div>)}
-      {rep && <MmaFrameReview key={rep.id} rep={rep} initialRotation={group.find(s=>s.id===rep.session)?.exerciseId==='weekly-mma-mat' || Boolean(rep.rotationReview)} onClose={()=>{setRep(null);refresh(n=>n+1);}}/>}
+      {rep && <MmaFrameReview key={rep.id} rep={rep} initialFeedback={rep.archiveFocus} initialRotation={group.find(s=>s.id===rep.session)?.exerciseId==='weekly-mma-mat' || Boolean(rep.rotationReview || rep.archiveFocus)} onClose={()=>{setRep(null);refresh(n=>n+1);}}/>}
       {rep && <MmaReplayCompare key={'compare-'+rep.id} rep={rep} sessions={list}/>}
       {error && <p role="alert">{error}</p>}
     </>}
