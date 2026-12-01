@@ -18,14 +18,17 @@ export default function useMmaArchive() {
         await flushReviews();
       }).catch(()=>setError('Riepilogo conservato sul dispositivo. Puoi esportarlo dall’archivio settimanale.'));
     }
-    putSession(row).catch(() => setError('Memoria locale indisponibile. Salvataggio della seduta non riuscito.'));
+    return putSession(row).then(() => true, () => {
+      setError('Memoria locale indisponibile. Salvataggio della seduta non riuscito.');
+      return false;
+    });
   }, []);
   const begin = useCallback((title, mode, setup = {}) => {
     setLatest(null); setError('');
-    saveSession({...newSession(title, mode), ...setup});
+    return saveSession({...newSession(title, mode), ...setup});
   }, [saveSession]);
   const update = useCallback(fields => {
-    if (session.current) saveSession({ ...session.current, ...fields, updatedAt: Date.now() });
+    if (session.current) return saveSession({ ...session.current, ...fields, updatedAt: Date.now() });
   }, [saveSession]);
   const capture = useCallback(async options => {
     const owner = session.current;

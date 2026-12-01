@@ -15,7 +15,7 @@ const MmaReflexLab = lazy(() => import('./MmaReflexLab'));
 const KEY = 'shadow_monarch_mma_academy_v1';
 const read = readMmaStore;
 
-export default function MmaAcademy({ onNavigate }) {
+export default function MmaAcademy({ onNavigate, weekly }) {
   const [studioLesson, setStudioLesson] = useState(null); // la lezione aperta nel Coach Studio (anche i round di oggi)
   const [reflexOpen, setReflexOpen] = useState(false);
   const [reflexDrill, setReflexDrill] = useState(null);
@@ -28,8 +28,8 @@ export default function MmaAcademy({ onNavigate }) {
   const store = read();
   const lastSession = store.lastSession;
   const history = (Array.isArray(store.history) ? store.history : []).filter(item => item.version === 2);
-  const closeStudio = () => { setStudioLesson(null); setDone(read().done || {}); setRevision(value => value + 1); };
-  const refresh = () => setRevision((value) => value + 1);
+  const closeStudio = () => { setStudioLesson(null); setDone(read().done || {}); refresh(); };
+  const refresh = () => { setRevision(value => value + 1); weekly.refresh(); };
   const now = Date.now();
   const fighter = fighterState({ mmaStore: store, now });
   // una tappa superata resta superata (il diario del Coach Studio tiene solo le ultime 80 sedute)
@@ -56,8 +56,14 @@ export default function MmaAcademy({ onNavigate }) {
   // ogni blocco dell'allenamento di oggi apre il suo strumento
   const openBlock = (block) => {
     if (block.kind === 'reflex') { setReflexDrill(block.drill); setReflexOpen(true); }
-    else if (block.kind === 'lesson') { const l = mmaLessons.find((x) => x.id === block.lesson); if (l) { chooseLesson(l.id); setStudioLesson({ ...l, phone: block.phone, rounds: block.rounds ?? l.rounds, roundSeconds: block.sec ?? l.roundSeconds }); } }
-    else if (block.kind === 'rounds') { const l = mmaLessons.find((x) => x.id === 'rounds'); if (l) setStudioLesson({ ...l, phone: block.phone, rounds: block.rounds, roundSeconds: block.sec }); }
+    else if (block.kind === 'lesson' || block.kind === 'rounds') {
+      const lesson = mmaLessons.find(l => l.id === (block.lesson || 'rounds'));
+      if (lesson) {
+        if (block.kind === 'lesson') chooseLesson(lesson.id);
+        setStudioLesson({ ...lesson, phone: block.phone, rounds: block.rounds ?? lesson.rounds,
+          roundSeconds: block.sec ?? lesson.roundSeconds, weeklyDose: block.dose, warmedUp: block.warmedUp });
+      }
+    }
     else if (block.kind === 'combo') setComboRequest({ id: block.combo, phone: block.phone, n: Date.now() });
     else setGuided(block);
   };
@@ -69,10 +75,10 @@ export default function MmaAcademy({ onNavigate }) {
   return <>
     {studioLesson && <Suspense fallback={<div className="mma-pro" role="status"><div className="mma-pro-shell"><p>Preparo il Coach Studio…</p></div></div>}><MmaProCoach key={`${studioLesson.id}-${studioLesson.rounds}-${studioLesson.roundSeconds}`} lesson={studioLesson} onClose={closeStudio} /></Suspense>}
     {reflexOpen && <Suspense fallback={<div className="mma-pro" role="status"><div className="mma-pro-shell"><p>Preparo il laboratorio riflessi…</p></div></div>}><MmaReflexLab initialDrill={reflexDrill} onClose={() => { setReflexOpen(false); setReflexDrill(null); refresh(); }} /></Suspense>}
-    {guided && <MmaGuided block={guided} onDone={() => { markTodayDone(guided.id); setGuided(null); refresh(); }} onClose={() => setGuided(null)} />}
+    {guided && <MmaGuided block={guided} onDone={() => { markTodayDone(guided.id); setGuided(null); refresh(); }} onClose={() => { setGuided(null); refresh(); }} />}
     <section className="cut-page-head mma-head"><span className="cut-kicker">ACCADEMIA / MMA</span><h1>Impara.<br /><em>Combatti meglio.</em></h1><p>Parti da zero. Una tecnica, un errore da correggere, una sessione alla volta.</p><img src="/avatar7.png" alt="" /></section>
     <MmaWeeklyArchive key={revision} />
-    <MmaWeekCard state={fighter} now={now} onOpen={openBlock} />
+    <MmaWeekCard state={fighter} now={now} onOpen={openBlock} weekly={weekly} />
     <Suspense fallback={<p className="cut-fine">Carico le combo…</p>}><MmaComboLibrary request={comboRequest} onClosed={refresh} /></Suspense>
     {/* tutto il resto, chiuso: il mercoledì basta la card sopra (25/11, «il coach è confusionario») */}
     <details className="mma-more"><summary>Allenamento libero e tutto il resto</summary>
@@ -91,6 +97,6 @@ export default function MmaAcademy({ onNavigate }) {
     <section className="mma-lesson-detail" key={lesson.id}><div className="mma-lesson-top"><span>LEZIONE ATTIVA</span><strong>{lesson.duration}</strong></div><h2>{lesson.title}</h2><div className="mma-focus"><Focus size={17} /><p>{lesson.focus}</p></div><div className="mma-detail-row"><small>DRILL</small><p>{lesson.drill}</p></div><div className="mma-detail-row"><small>LA CAMERA OSSERVA</small><p>{lesson.camera}</p></div><div className="mma-detail-row"><small>CORREZIONE CHIAVE</small><p>{lesson.watch}</p></div><div className="mma-round-plan"><small>PIANO ROUND</small>{mmaRoundPlans[lesson.id].map((cue, index) => <p key={index}><b>{String(index + 1).padStart(2, '0')}</b>{cue}</p>)}</div><button className="mma-live" onClick={openLive}><Camera size={19} /><span>Apri Coach Studio<small>Prepara la lezione e scegli come allenarti</small></span><ArrowRight size={18} /></button><button className="mma-practiced" onClick={markPracticed}>{done[lesson.id] ? <Check size={16} /> : <Volume2 size={16} />}{done[lesson.id] ? 'Lezione praticata' : 'Segna pratica completata'}</button></section>
     {history.length > 0 && <section className="mma-pro-history" key={revision}><h3>Il tuo diario tecnico</h3>{history.slice(0, 4).map(item => <div key={item.id}><span>{new Date(item.date).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })}</span><div><b>{mmaLessons.find(l => l.id === item.lessonId)?.title || 'Pratica MMA'}</b><small>{item.completed}/{item.rounds} round · {item.mode === 'camera' ? `${item.coverage}% osservato` : 'guida senza camera'}{item.selfCheck?.length ? ` · ${item.selfCheck.length}/3 controlli personali` : ''}</small></div></div>)}</section>}
     </details>
-    <section className="cut-section mma-guidance"><div className="cut-section-title"><span>COME SI CRESCE</span></div><p>Due sedute di calcio e due di forza restano la base del cut. Il mercoledì segui la card in alto: circa 22 minuti di MMA tecnica; nelle settimane pesanti, fai solo il riscaldamento e la combo, o riposa.</p><p>La camera misura postura e movimenti visibili. Prese, contatto, timing con un avversario e sicurezza nel grappling richiedono un istruttore e un partner.</p><button onClick={openFullCurriculum}>Apri curriculum completo <ArrowRight size={16} /></button></section>
+    <section className="cut-section mma-guidance"><div className="cut-section-title"><span>COME SI CRESCE</span></div><p>Il mercoledì cade tra forza e calcio. Nella scheda settimanale trovi i tempi previsti e puoi scegliere la versione leggera secondo le energie del giorno.</p><p>La camera misura postura e movimenti visibili. Prese, contatto, timing con un avversario e sicurezza nel grappling richiedono un istruttore e un partner.</p><button onClick={openFullCurriculum}>Apri curriculum completo <ArrowRight size={16} /></button></section>
   </>;
 }

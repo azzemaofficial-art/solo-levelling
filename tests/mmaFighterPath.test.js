@@ -263,17 +263,18 @@ test('mercoledì: fatto mercoledì resta fatto giovedì; la correzione in prova 
   assert.equal(next.done[next.blocks.findIndex((b) => b.id === 'combo')], false);
 });
 
-test('dalla settimana 10 le basi guidate cambiano e le sedute camera ricevono la posizione prevista', async () => {
+test('dalla settimana 10 il calendario usa i secondi del timer e passa al coach il carico scelto', async () => {
   const { weekPlan } = await import('../lib/mmaFighterPath.js');
-  const drills = new Set();
   for (let i = 0; i < 7; i++) {
-    const plan = weekPlan({}, new Date(2026, 11, 2 + 7 * i).getTime());
-    const warmup = plan.blocks[0];
-    drills.add(warmup.steps.at(-1).text);
-    const lesson = plan.blocks.find(block => block.kind === 'lesson');
-    if (lesson) assert.equal(lesson.rounds * lesson.sec + (lesson.rounds - 1) * 60, lesson.minutes * 60);
-    assert.equal(warmup.steps.reduce((s, step) => s + step.sec, 0), 300);
-    assert.ok(plan.blocks.every(block => block.phone === plan.phone));
+    const now = new Date(2026, 11, 2 + 7 * i).getTime();
+    for (const dose of ['standard', 'light']) {
+      const plan = weekPlan({}, now, undefined, dose);
+      const warmup = plan.blocks[0], timed = plan.blocks.find(b => b.kind === 'lesson' || b.kind === 'rounds');
+      assert.equal(timed.rounds * timed.sec + (timed.rounds - 1) * 60, timed.minutes * 60);
+      assert.equal(timed.dose, dose);
+      assert.equal(warmup.steps.reduce((s, step) => s + step.sec, 0), warmup.minutes * 60);
+      assert.ok(plan.blocks.every(block => block.phone === plan.phone));
+      if (dose === 'light') assert.deepEqual([timed.rounds, timed.sec], [2, 60]);
+    }
   }
-  assert.equal(drills.size, 7);
 });

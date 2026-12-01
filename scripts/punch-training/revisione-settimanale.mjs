@@ -33,7 +33,11 @@ export function weeklyReview(items, week) {
     verdicts[r.verdict]++;
     if (r.verdict === 'confirmed') for(const key of r.issues) confirmedIssues[key]=(confirmedIssues[key]||0)+1;
   }
-  return {week, sessions:sessions.map(s=>({title:s.title,date:new Date(s.at).toISOString(),mode:s.mode,completed:s.completed,effort:s.effort,guard:s.guard,counts:s.counts})),
+  return {week, sessions:sessions.map(s=>({
+      title:s.title,date:new Date(s.at).toISOString(),mode:s.mode,completed:s.completed,effort:s.effort,guard:s.guard,counts:s.counts,
+      ...(s.exerciseId === 'weekly-conditioning' && { conditioning: { week:s.programWeek, dose:s.dose, rounds:s.rounds,
+        workSec:s.workSec, restSec:s.restSec, actualWorkSec:Math.round((s.activeMs || 0)/1000) } }),
+    })),
     repetitions:sessions.reduce((n,s)=>n+(s.counts?.reps||0),0), issues:confirmedIssues, automaticIssues, verdicts,
     annotations:notes.map(r=>({session:r.session,rep:r.rep,title:r.title,joints:r.joints,aspect:r.aspect,feedback:r.feedback,
       original:r.marks,explanation:r.explanation,windowStartsAt:r.from,frames:r.frames}))};

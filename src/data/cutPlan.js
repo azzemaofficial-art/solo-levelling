@@ -331,7 +331,7 @@ export const phases = [
   { weeks: '1–7', name: 'Ingresso', detail: 'Le sedute nuove partono da qui. 2 giri per superserie e 2–3 ripetizioni di margine: impari gli esercizi. Calcio: 1 lanciato all’85%, pogo 1 × 8, salto 1 × 3, finte 2 per lato, bound 1 × 4.' },
   { weeks: '8–10', name: 'Costruzione', detail: 'Tutti i giri, 1–2 ripetizioni di margine. Quando arrivi in cima alle ripetizioni in ogni serie, aumenta il carico o rallenta la discesa. Calcio: dose piena, 20–25 salti.' },
   { weeks: '11', name: 'Scarico', detail: '2 giri e 3 ripetizioni di margine: una settimana più facile per assorbire il lavoro. Salti e scatti a metà.' },
-  { weeks: '12–13', name: 'Spinta', detail: 'Tutti i giri. Sull’ultima serie di ogni esercizio arriva a 0–1 di margine, mai su esplosivi e Nordic. Confronta circonferenze, trazioni e piegamenti.' },
+  { weeks: '12–13', name: 'Spinta', detail: 'Nella 12 riprendi fino a tre serie con due ripetizioni di margine. Nella 13 ritrova i giri previsti e, se li controlli bene, aggiungi una ripetizione su un fondamentale.' },
   { weeks: '14–16', name: 'Rifinitura', detail: 'Dal 28/12 si mangia meno: tieni i carichi e, se recuperi male, togli un giro invece di peso. 1–2 ripetizioni di margine. A fine percorso confronta peso medio, vita e foto.' },
 ];
 

@@ -1,4 +1,5 @@
 import useMmaArchive from '../hooks/useMmaArchive';
+import useScreenAwake from '../hooks/useScreenAwake';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, BookOpen, Camera, Check, Dumbbell, ExternalLink, Flame, Pause, Play, ShieldAlert, SkipForward, Smartphone, Target, Timer, Volume2, VolumeX, Wind, X, Zap } from 'lucide-react';
@@ -6,6 +7,7 @@ import { mmaStages } from '../data/mmaPath';
 import { MMA_SAFETY, PHONE_TIP } from '../data/mmaWeeks';
 import { videosFor } from '../data/exerciseVideos';
 import { blockDone, pathSummary, planToday, weekPlan } from '../../lib/mmaFighterPath';
+import { advanceGuidedClock, comparableBaseline, conditioningWeeks, durationLabel, initialGuidedClock } from '../../lib/weeklyConditioning.js';
 
 // L'allenamento di oggi e il percorso del combattente (lib/mmaFighterPath.js), nella pagina Accademia.
 // Qui solo la vista: lo stato arriva già letto dai salvataggi veri (fighterState).
@@ -50,19 +52,51 @@ export function MmaTodayCard({ state, now, onOpen, onMinutes, onFreeze }) {
 }
 
 // L'MMA del mercoledì: cosa fai questa settimana, il video, e UN pulsante che apre il prossimo blocco nel coach
-export function MmaWeekCard({ state, now, onOpen }) {
-  const w = weekPlan(state, now);
+export function MmaWeekCard({ state, now, onOpen, weekly }) {
+  const w = weekPlan({ ...state, weeklySessions: weekly.records }, now, undefined, weekly.dose);
   const [video, setVideo] = useState(0);
   const videos = videosFor(w.video);
   const current = videos[video] || videos[0];
   const next = w.done.indexOf(false);
+  const physical = w.conditioning;
+  const last = weekly.records.filter(row => row.weekKey === weekly.weekKey && row.exerciseId === 'weekly-conditioning' && (row.finished || row.activeMs > 0))
+    .sort((a,b) => b.at - a.at)[0];
+  const open = block => {
+    unlockVoice();
+    const recentPrep = weekly.records.some(row => row.exerciseId === 'weekly-conditioning' && row.weekKey === weekly.weekKey &&
+      row.prepared && row.finished && row.completed === row.rounds && now >= row.finishedAt && now - row.finishedAt <= 30 * 60000);
+    onOpen({ ...block, warmedUp: recentPrep, baseline: physical && comparableBaseline(weekly.records, physical, weekly.monday) });
+  };
   const when = next < 0 ? 'FATTO' : w.isWednesday ? 'OGGI, MERCOLEDÌ' : now < w.wednesday ? `MERCOLEDÌ ${new Date(w.wednesday).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).toUpperCase()}` : 'DA RECUPERARE ENTRO DOMENICA';
   return <section className="mma-today mma-week" aria-labelledby="mma-week-title">
     <div className="mma-today-top"><small>{when} · SETTIMANA {w.week}/{w.total}</small><span>{w.done.filter(Boolean).length}/{w.blocks.length}</span></div>
     <h2 id="mma-week-title">{w.title}</h2>
     <p className="mma-week-goal">{w.goal}</p>
+    {physical && <section className="mma-week-load" aria-label="Carico settimanale">
+      <header><h3>{physical.title}</h3><span>Seduta ≈ {w.minutes} min</span></header>
+      <p>{physical.focus}</p>
+      <div className="mma-reference-options" role="group" aria-label="Carico della seduta">
+        <button type="button" aria-pressed={weekly.dose === 'standard'} onClick={() => weekly.chooseDose('standard')}>In programma</button>
+        <button type="button" aria-pressed={weekly.dose === 'light'} onClick={() => weekly.chooseDose('light')}>Leggera</button>
+      </div>
+      <p><b>Fiato e coordinazione · {durationLabel(physical.totalSec)}</b><br/>
+        {durationLabel(physical.prepSec)} di preparazione, poi {physical.rounds} × {physical.workSec} s · {physical.restSec} s di recupero tra gli intervalli · sforzo {physical.effort}/10</p>
+      {weekly.recommendation.reason && <p>{weekly.recommendation.reason}</p>}
+      {weekly.unavailable && <p>Archivio indisponibile. Puoi scegliere il carico per questa seduta.</p>}
+      {last && <p>Ultimo blocco di questa settimana · {last.completed}/{last.rounds} intervalli · {durationLabel(last.activeMs / 1000)} di lavoro{last.effort != null && ' · sforzo ' + last.effort + '/10'}.</p>}
+      <details className="mma-week-progression"><summary>Progressione dalla settimana 10 alla 16</summary>
+        <ol>{conditioningWeeks.map(row => <li key={row.week} aria-current={row.week === w.week ? 'step' : undefined}>
+          <strong>{row.week}</strong><span><b>{row.title}</b><small>{row.rounds} × {row.workSec} s · recupero {row.restSec} s · sforzo {row.effort}/10</small></span>
+        </li>)}</ol>
+        <a href="https://www.cdc.gov/physical-activity-basics/measuring/index.html" target="_blank" rel="noreferrer">Come valutare lo sforzo · CDC</a>
+      </details>
+      <small>Il totale comprende il tempo indicativo della pratica con la camera. Video e calibrazione hanno durata libera.</small>
+    </section>}
     {w.ended && <p className="mma-week-note">Le 16 settimane sono finite: chiedimi il piano nuovo, partendo dai tuoi allenamenti salvati.</p>}
     {w.carry && <p className="mma-week-carry"><Target size={15} /><span><b>Dall’ultimo allenamento:</b> {w.carry}</span></p>}
+    {!w.ended && (next >= 0
+      ? <button className="mma-week-go" disabled={weekly.loading && Boolean(physical)} onClick={() => open(w.blocks[next])}><Play size={19} /><span>Apri il coach<small>{next + 1}/{w.blocks.length} · {w.blocks[next].title}</small></span><ArrowRight size={18} /></button>
+      : <p className="mma-week-note">Hai completato tutti i blocchi di questa settimana.</p>)}
     {current && <div className="mma-week-video">
       {videos.length > 1 && <div className="mma-week-tabs">{videos.map((v, i) => <button type="button" key={v.id} className={i === video ? 'active' : ''} aria-pressed={i === video} onClick={() => setVideo(i)}>{v.label}</button>)}</div>}
       <iframe key={current.id} title={`Video: ${w.title}`} src={`https://www.youtube-nocookie.com/embed/${current.id}?rel=0&modestbranding=1&playsinline=1`} allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen loading="lazy" />
@@ -70,14 +104,11 @@ export function MmaWeekCard({ state, now, onOpen }) {
     </div>}
     <ul className="mma-week-tips">{w.tips.map((t) => <li key={t}>{t}</li>)}</ul>
     <p className="mma-today-gym"><Smartphone size={15} />{PHONE_TIP[w.phone]}</p>
-    {next >= 0
-      ? <button className="mma-week-go" onClick={() => { unlockVoice(); onOpen(w.blocks[next]); }}><Camera size={19} /><span>Apri il coach<small>{next + 1}/{w.blocks.length} · {w.blocks[next].title}</small></span><ArrowRight size={18} /></button>
-      : <p className="mma-week-note">Fatto per questa settimana. Il coach ha salvato le tue combo: la prossima settimana riparti da qui.</p>}
     <ol className="mma-today-blocks">{w.blocks.map((b, i) => {
       const Icon = ICON[b.kind] || Flame;
-      return <li key={b.id}><button className={`${w.done[i] ? 'done' : ''} ${i === next ? 'next' : ''}`} onClick={() => { unlockVoice(); onOpen(b); }}>
+      return <li key={b.id}><button disabled={w.ended || (weekly.loading && Boolean(physical))} className={`${w.done[i] ? 'done' : ''} ${i === next ? 'next' : ''}`} onClick={() => open(b)}>
         <span className="mma-today-no">{w.done[i] ? <Check size={15} /> : <Icon size={15} />}</span>
-        <span><b>{b.title}</b><small>{b.minutes} min · {b.why}</small></span>
+        <span><b>{b.title}</b><small>{b.kind === 'combo' ? '≈ ' : ''}{durationLabel(b.minutes * 60)} · {b.why}</small></span>
         <ArrowRight size={15} />
       </button></li>;
     })}</ol>
@@ -119,10 +150,20 @@ export function MmaFighterPath({ state, onToggleGym }) {
 // Riscaldamento e defaticamento guidati a voce, passo per passo; nel respiro 5-5 il cerchio si gonfia e sgonfia
 export function MmaGuided({ block, onDone, onClose }) {
   const archive = useMmaArchive();
-  useEffect(()=>{ if(!archive.session.current)archive.begin(block.title,'guidato'); },[archive.begin,block.title]);
+  const plan = block.conditioning;
+  useEffect(() => {
+    if (archive.session.current) return;
+    const setup = block.exerciseId ? { exerciseId: block.exerciseId, weekKey: block.weekKey } : {};
+    if (plan) Object.assign(setup, { programWeek: plan.week, rounds: plan.rounds, workSec: plan.workSec, restSec: plan.restSec, dose: plan.dose });
+    archive.begin(block.title, 'guidato', setup);
+  }, [archive.begin, block, plan]);
   const steps = block.steps;
-  const [st, setSt] = useState({ i: 0, left: steps[0].sec, end: false });
-  const [paused, setPaused] = useState(false);
+  const [clock, setClock] = useState(initialGuidedClock);
+  const [paused, setPaused] = useState(() => document.hidden);
+  const [effort, setEffort] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const lastTick = useRef(null);
+  useScreenAwake(!paused && !clock.ended);
   // voce sì/no: la stessa scelta del coach con la camera e dei riflessi
   const [voice, setVoice] = useState(() => { try { return localStorage.getItem('shadow_monarch_coach_voice') !== '0'; } catch { return true; } });
   const toggleVoice = () => setVoice((v) => {
@@ -132,38 +173,105 @@ export function MmaGuided({ block, onDone, onClose }) {
   });
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
-  const step = steps[st.i];
-  const elapsed = step.sec - st.left;
+  const step = steps[clock.index];
+  const left = Math.max(0, Math.ceil(step.sec - clock.stepMs / 1000));
+  const elapsed = step.sec - left;
   const breathIn = elapsed % 10 < 5;
+  const phase = step.phase === 'work' ? 'Lavoro ' + step.round + '/' + plan?.rounds
+    : step.phase === 'rest' ? 'Recupero' : 'Preparazione';
 
+  function tick(skip = false) {
+    const now = performance.now(), delta = lastTick.current == null ? 0 : now - lastTick.current;
+    if (lastTick.current != null) lastTick.current = now;
+    setClock(current => advanceGuidedClock(steps, current, delta, skip));
+  }
+  function pause() {
+    if (lastTick.current != null) tick();
+    lastTick.current = null;
+    setPaused(true);
+    window.speechSynthesis?.cancel();
+  }
   useEffect(() => {
-    if (paused || st.end) return undefined;
-    const id = setInterval(() => setSt((p) => (p.left > 1 ? { ...p, left: p.left - 1 }
-      : p.i + 1 < steps.length ? { i: p.i + 1, left: steps[p.i + 1].sec, end: false } : { ...p, left: 0, end: true })), 1000);
-    return () => clearInterval(id);
-  }, [paused, st.end, steps]);
-  useEffect(() => { say(steps[st.i].text, voice); }, [st.i, steps]);
+    if (paused || clock.ended) return;
+    if (document.hidden) { pause(); return; }
+    lastTick.current = performance.now();
+    const id = setInterval(() => tick(), 250);
+    const hide = () => { if (document.hidden) pause(); };
+    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('pagehide', pause);
+    return () => {
+      clearInterval(id); lastTick.current = null;
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('pagehide', pause);
+    };
+  }, [steps, paused, clock.ended]);
+  // Announce only a phase change or a deliberate resume, never every tick.
+  useEffect(() => {
+    if (!paused && !clock.ended) say(plan ? phase + '. ' + left + ' secondi. ' + step.text : step.text, voice);
+  }, [step, paused, clock.ended, voice]);
   // nel respiro: dopo la spiegazione, "dentro" e "fuori" ogni 5 secondi
   useEffect(() => { if (step.breath && !paused && elapsed >= 10 && elapsed % 5 === 0) say(breathIn ? 'Dentro' : 'Fuori', voice); }, [elapsed, step.breath, breathIn, paused, voice]);
   // a fine guida la voce finisce la sua frase anche se la guida si chiude; si zittisce solo chiudendo prima
   const endedRef = useRef(false);
-  useEffect(() => { if (st.end && !endedRef.current) { archive.update({finished:true}); endedRef.current = true; say('Fatto. Bel lavoro.', voice); doneRef.current(); } }, [st.end]);
+  const prepared = Boolean(plan && clock.prepMs >= plan.prepSec * 1000);
+  useEffect(() => {
+    if (!clock.ended || endedRef.current) return;
+    endedRef.current = true;
+    if (plan) {
+      archive.update({ finished: true, finishedAt: Date.now(), prepared, activeMs: Math.round(clock.activeMs), completed: clock.completed });
+      say('Blocco terminato. Quanto sforzo hai sentito?', voice);
+    } else {
+      archive.update({ finished: true }).then(() => doneRef.current());
+      say('Blocco terminato.', voice);
+    }
+  }, [clock.ended]);
   useEffect(() => () => { if (!endedRef.current) window.speechSynthesis?.cancel(); }, []);
 
-  const skip = () => setSt((p) => (p.i + 1 < steps.length ? { i: p.i + 1, left: steps[p.i + 1].sec, end: false } : { ...p, left: 0, end: true }));
+  async function close(saveRating = false) {
+    if (saving) return;
+    if (plan) {
+      setSaving(true);
+      const end = lastTick.current == null ? clock : advanceGuidedClock(steps, clock, performance.now() - lastTick.current);
+      if (!clock.ended) { lastTick.current = null; setClock(end); setPaused(true); }
+      const finished = end.ended || end.activeMs > 0;
+      const saved = await archive.update({ finished, prepared: end.prepMs >= plan.prepSec * 1000,
+        ...(finished && { finishedAt: archive.session.current?.finishedAt ?? Date.now() }),
+        completed: end.completed, activeMs: Math.round(end.activeMs), effort });
+      setSaving(false);
+      if (!saved && saveRating) return;
+      if (saved && end.ended && end.completed === plan.rounds) { onDone(); return; }
+    }
+    onClose();
+  }
   // portale su <body>: sopra la barra di navigazione dell'app (come il player delle combo)
   return createPortal(<div className="mma-guided" role="dialog" aria-modal="true" aria-labelledby="mma-guided-title">
-    <header><small>{block.title.toUpperCase()} · {st.i + 1}/{steps.length}</small><span><button onClick={toggleVoice} aria-pressed={voice} aria-label={voice ? 'Spegni la voce' : 'Accendi la voce'}>{voice ? <Volume2 size={19} /> : <VolumeX size={19} />}</button><button onClick={onClose} aria-label="Chiudi"><X size={20} /></button></span></header>
+    <header><small>{block.title.toUpperCase()} · {plan ? 'SETTIMANA ' + plan.week : (clock.index + 1) + '/' + steps.length}</small><span><button onClick={toggleVoice} aria-pressed={voice} aria-label={voice ? 'Spegni la voce' : 'Accendi la voce'}>{voice ? <Volume2 size={19} /> : <VolumeX size={19} />}</button><button disabled={saving} onClick={() => close()} aria-label="Chiudi"><X size={20} /></button></span></header>
     {archive.error && <p role="alert">{archive.error}</p>}
+    {clock.ended && plan ? <>
+      <h2 id="mma-guided-title">Com’è andata?</h2>
+      <p>{clock.completed}/{plan.rounds} intervalli completati · {durationLabel(clock.activeMs / 1000)} di lavoro.</p>
+      <label className="mma-conditioning-effort">Sforzo percepito
+        <select value={effort ?? ''} onChange={e => setEffort(e.target.value === '' ? null : Number(e.target.value))}>
+          <option value="">Scegli da 0 a 10</option>
+          {Array.from({ length: 11 }, (_, n) => <option key={n} value={n}>{n}/10</option>)}
+        </select>
+      </label>
+      <p>0 indica riposo, 10 il massimo sforzo. Il coach userà la tua risposta per proporti il carico della prossima settimana.</p>
+      {block.baseline && clock.completed === plan.rounds && effort != null && <p>Stessa prova · settimana 10 {block.baseline.effort}/10 · oggi {effort}/10.</p>}
+      <div className="mma-guided-actions"><button disabled={saving} onClick={() => close(true)}>{saving ? 'Salvataggio…' : 'Salva e chiudi'}</button></div>
+    </> : <>
+    {plan && <p className="mma-guided-phase" role="status">{paused ? 'In pausa' : phase} · sforzo previsto {step.phase === 'work' ? plan.effort + '/10' : 'facile'}</p>}
     <h2 id="mma-guided-title">{step.text}</h2>
     {step.breath
       ? <div className={`mma-guided-breath ${breathIn ? 'in' : 'out'}`} aria-live="polite"><Wind size={22} /><b>{breathIn ? 'Dentro' : 'Fuori'}</b><small>{5 - (elapsed % 5)}</small></div>
-      : <strong className="mma-guided-clock" aria-live="off">{Math.floor(st.left / 60)}:{String(st.left % 60).padStart(2, '0')}</strong>}
+      : <strong className="mma-guided-clock" aria-live="off">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</strong>}
     <div className="mma-guided-bar" aria-hidden="true"><span style={{ width: `${(elapsed / step.sec) * 100}%` }} /></div>
-    <ol className="mma-guided-steps">{steps.map((x, i) => <li key={i} className={i < st.i ? 'done' : i === st.i ? 'now' : ''}>{x.text}</li>)}</ol>
+    {plan ? <p>{steps[clock.index + 1] ? 'Poi · ' + (steps[clock.index + 1].phase === 'rest' ? 'Recupero' : steps[clock.index + 1].phase === 'work' ? 'Lavoro' : 'Preparazione') + ' · ' + durationLabel(steps[clock.index + 1].sec) : 'Ultimo intervallo'}</p>
+      : <ol className="mma-guided-steps">{steps.map((x, i) => <li key={i} className={i < clock.index ? 'done' : i === clock.index ? 'now' : ''}>{x.text}</li>)}</ol>}
     <div className="mma-guided-actions">
-      <button onClick={() => setPaused((p) => !p)}>{paused ? <Play size={17} /> : <Pause size={17} />}{paused ? 'Riprendi' : 'Pausa'}</button>
-      <button onClick={skip}><SkipForward size={17} />Avanti</button>
+      <button onClick={() => paused ? setPaused(false) : pause()}>{paused ? <Play size={17} /> : <Pause size={17} />}{paused ? 'Riprendi' : 'Pausa'}</button>
+      <button onClick={() => tick(true)}><SkipForward size={17} />{plan ? 'Salta fase' : 'Avanti'}</button>
     </div>
+    </>}
   </div>, document.body);
 }

@@ -16,6 +16,9 @@ import { dateOfWeekday, durationMinutes, kindForSession, logWorkout, unlogWorkou
 import TrainingLog, { useTrainingLog } from '../components/TrainingLog';
 import { StrengthPanel, ThisWeekCard, WeeksHistory, YearStats } from '../components/WeeksPanel';
 import { PLAN_START, planWeekIndex, weekMonday } from '../utils/planWeeks';
+import { cutTrainingForWeek, previousLift } from '../data/cutTrainingWeek';
+import { weekPlan } from '../../lib/mmaFighterPath.js';
+import useWeeklyConditioning from '../hooks/useWeeklyConditioning';
 import MmaAcademy from '../components/MmaAcademy';
 import FuelTracker from '../components/FuelTracker';
 import { fuelTargets, readFuelGoal, usesFixedMenu, usesMassPlan } from '../utils/fuelPlan';
@@ -65,7 +68,6 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
   // il menu fisso è il piano di Emanuele; chiunque altro (es. Alessandro) conta le calorie da sé
   const [massPlan] = useState(() => { try { return usesMassPlan(localStorage.getItem('shadow_monarch_tg_chat_id')); } catch { return false; } });
   const [fixedMenu] = useState(() => { try { return massPlan || usesFixedMenu(localStorage.getItem('shadow_monarch_tg_chat_id')); } catch { return false; } });
-  const trainingDays = massPlan ? massaTrainingDays : mainDays;
   // il carattere del manga si scarica solo per lui
   useEffect(() => {
     if (!massPlan || document.getElementById('manga-font')) return;
@@ -111,11 +113,47 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
   const bursting = (id) => superBurst?.id === id && mealPrefs[id] === 'super';
   const [missingImages, setMissingImages] = useState({});
   const imageMissing = (src) => setMissingImages((prev) => (prev[src] ? prev : { ...prev, [src]: true }));
-  const [trainingWeek, setTrainingWeek] = useState(() => planWeekIndex(new Date(), massPlan ? MASSA_START : PLAN_START));
+  const [previewWeek, setPreviewWeek] = useState(null);
+  const [calendarDay, setCalendarDay] = useState(getLocalDateKey);
+  useEffect(() => {
+    let timer;
+    function syncDay() {
+      clearTimeout(timer);
+      const now = new Date();
+      setCalendarDay(getLocalDateKey());
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = setTimeout(syncDay, midnight - now + 50);
+    }
+    syncDay();
+    window.addEventListener('pageshow', syncDay);
+    document.addEventListener('visibilitychange', syncDay);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pageshow', syncDay);
+      document.removeEventListener('visibilitychange', syncDay);
+    };
+  }, []);
   const [progressTab, setProgressTab] = useState('settimane');
   const planStart = massPlan ? MASSA_START : PLAN_START;
-  const [day, setDay] = useState(getMondayIndex);
+  const [pickedDay, setDay] = useState(null);
+  const day = pickedDay ?? getMondayIndex();
   const [light, setLight] = useState(false);
+  const currentWeek = planWeekIndex(new Date(), planStart);
+  const trainingWeek = previewWeek ?? currentWeek;
+  const showTrainingWeek = index => setPreviewWeek(index === currentWeek ? null : index);
+  const shownWeek = view === 'program' ? trainingWeek : currentWeek;
+  const mmaWeek = view === 'mma' ? planWeekIndex(new Date(), PLAN_START) : shownWeek;
+  const weekly = useWeeklyConditioning(weekMonday(mmaWeek), mmaWeek >= 9 && (view === 'mma' || (!massPlan && ['today','program'].includes(view))));
+  const trainingDays = useMemo(() => {
+    if (massPlan) return massaTrainingDays;
+    if (shownWeek < 9) return mainDays;
+    const mma = weekPlan({}, weekMonday(shownWeek).getTime(), PLAN_START, weekly.dose);
+    return cutTrainingForWeek(mainDays, mma, view === 'program' && light ? day : -1);
+  }, [massPlan, shownWeek, weekly.dose, view, light, day]);
+  const scheduledDay = trainingDays[day];
+  const lightSelected = scheduledDay.weeklyMma ? weekly.dose === 'light' : light;
+  const shownExercises = scheduledDay.weeklyStrength || scheduledDay.weeklyMma || !light ? scheduledDay.exercises :
+    scheduledDay.exercises?.filter(([, , info]) => info?.light);
   const [weight, setWeight] = useState('');
   const [waist, setWaist] = useState('');
   const [pushups, setPushups] = useState('');
@@ -135,7 +173,7 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
   // Promemoria Telegram serali (lib/cutReminders.js via remind): il server riceve solo
   // due date, e solo quando cambiano. Senza chat_id collegato non parte nulla.
   const lastWeighDate = [...(saved.progress || [])].reverse().find((entry) => entry.weight)?.date || null;
-  const sessionDoneDate = saved.completed?.[`${trainingWeek}-${getMondayIndex()}`] ? getLocalDateKey() : null;
+  const sessionDoneDate = saved.completed?.[`${currentWeek}-${getMondayIndex()}`] ? getLocalDateKey() : null;
   const fuelGoal = readFuelGoal(profile);
   const fuel = fixedMenu ? null : fuelTargets({ sex: profile?.sex, age: profile?.age, heightCm: profile?.heightCm, weightKg: [...(saved.progress || [])].reverse().find((e) => e.weight)?.weight || profile?.currentWeightKg || profile?.startWeightKg, activity: profile?.activity, goal: fuelGoal });
   const targetFor = (index) => (fuel ? fuel.kcal : dayTarget(index, plannedWeeks[week][index].target));
@@ -186,13 +224,13 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
   const dislikedIds = Object.keys(mealPrefs).filter((id) => mealPrefs[id] === 'down' && SWAPPABLE.has(id));
   const sharedDishes = Object.keys(shared.counts).filter(id => SWAPPABLE.has(id) && shared.counts[id] > 0);
   const todayTraining = trainingDays[today];
-  const currentPhase = massPlan ? massaPhaseOf(trainingWeek) : phases[trainingWeek < 7 ? 0 : trainingWeek < 10 ? 1 : trainingWeek === 10 ? 2 : trainingWeek < 13 ? 3 : 4];
+  const currentPhase = massPlan ? massaPhaseOf(shownWeek) : phases[shownWeek < 7 ? 0 : shownWeek < 10 ? 1 : shownWeek === 10 ? 2 : shownWeek < 13 ? 3 : 4];
   const completed = saved.completed || {};
   const progress = saved.progress || [];
   const latest = progress[progress.length - 1];
   const latestWeight = [...progress].reverse().find((entry) => entry.weight)?.weight;
   const latestWaist = [...progress].reverse().find((entry) => entry.waist)?.waist;
-  const todayKey = getLocalDateKey();
+  const todayKey = calendarDay;
   const todayLog = systemLogs.find((log) => log.date === new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' }));
 
   const rewardOnce = (key, amount, message) => {
@@ -211,6 +249,26 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
     else unlogWorkout(entry);
     if (nowDone) rewardOnce(`session-${key}`, XP.session, `${session.short} completata`);
   };
+  function liftField(name) {
+    const number = shownWeek + 1;
+    const prior = scheduledDay.weeklyStrength && previousLift(saved.liftWeeks, number, name);
+    const value = scheduledDay.weeklyStrength ? saved.liftWeeks?.[number]?.[name] : saved.lifts?.[name];
+    return <>
+      {prior && <small className="cut-exercise-cue">Settimana {prior.week} · {prior.value}</small>}
+      {!prior && scheduledDay.weeklyStrength && !value && saved.lifts?.[name] &&
+        <small className="cut-exercise-cue">Ultimo carico annotato · {saved.lifts[name]}</small>}
+      <input className="cut-lift" aria-label={'Carico e ripetizioni · ' + name} placeholder="Carico × ripetizioni, es. 16 kg × 12" value={value || ''}
+        onChange={event => {
+          const text = event.target.value.slice(0, 40);
+          setSaved(prev => {
+            const next = { ...prev };
+            if (!scheduledDay.weeklyStrength || shownWeek === currentWeek) next.lifts = { ...prev.lifts, [name]: text };
+            if (scheduledDay.weeklyStrength) next.liftWeeks = { ...prev.liftWeeks, [number]: { ...prev.liftWeeks?.[number], [name]: text } };
+            return next;
+          });
+        }}/>
+    </>;
+  }
   const saveMeasure = (event) => {
     event.preventDefault();
     const kg = Number(String(weight).replace(',', '.'));
@@ -286,7 +344,7 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
       <section className="cut-section cut-brief"><span className="cut-kicker">LA REGOLA DI OGGI</span><p>{rules[today % rules.length]}</p></section>
     </>}
 
-    {view === 'mma' && <MmaAcademy onNavigate={onNavigate} />}
+    {view === 'mma' && <MmaAcademy onNavigate={onNavigate} weekly={weekly} />}
 
     {view === 'food' && <section className="cut-section">
       <div className="cut-section-title">Dislike condivisi</div>
@@ -320,20 +378,24 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
 
     {view === 'program' && <>
       {massPlan ? <section className="cut-page-head"><span className="cut-kicker">3 SEDUTE • ≈ 45 MIN</span><h1>Allenati<br /><em>per crescere.</em></h1><p>Martedì, giovedì e sabato, sempre tutto il corpo. Martedì e sabato con Emanuele, giovedì per conto tuo.</p></section> : <section className="cut-page-head"><span className="cut-kicker">CALCIO • FORZA • VELOCITÀ</span><h1>Allenati<br /><em>con metodo.</em></h1><p>Il calcio resta fisso lunedì e giovedì. I carichi più impegnativi per le gambe arrivano sabato.</p></section>}
-      <div className="cut-week-picker"><button aria-label="Settimana precedente" onClick={() => setTrainingWeek((n) => Math.max(0, n - 1))}><ChevronLeft size={20} /></button><span>SETTIMANA <strong>{trainingWeek + 1}</strong> / {TRAINING_WEEKS}</span><button aria-label="Settimana successiva" onClick={() => setTrainingWeek((n) => Math.min(TRAINING_WEEKS - 1, n + 1))}><ChevronRight size={20} /></button></div>
+      <div className="cut-week-picker"><button aria-label="Settimana precedente" onClick={() => showTrainingWeek(Math.max(0, trainingWeek - 1))}><ChevronLeft size={20} /></button><span>SETTIMANA <strong>{trainingWeek + 1}</strong> / {TRAINING_WEEKS}</span><button aria-label="Settimana successiva" onClick={() => showTrainingWeek(Math.min(TRAINING_WEEKS - 1, trainingWeek + 1))}><ChevronRight size={20} /></button></div>
       <p className="cut-fine">{massPlan ? 'Scrivi il carico sotto ogni esercizio: più ripetizioni o più peso con la stessa tecnica vuol dire che stai crescendo. Quando arrivi in cima alle ripetizioni in tutte le serie, aumenta.' : 'Finché sei in deficit il muscolo cresce poco per tutti: se braccia e cosce non calano e le ripetizioni salgono, sta funzionando. Scrivi il carico sotto ogni esercizio, così vedi se avanzi.'}</p>
-      <p className="cut-note"><strong>{currentPhase.name}:</strong> {currentPhase.detail}</p>
+      <p className="cut-note"><strong>{currentPhase.name}</strong> · {scheduledDay.coaching || currentPhase.detail}</p>
       <div className="cut-phase-list">{phases.map((phase) => <details key={phase.weeks}><summary><span>SETTIMANE {phase.weeks}</span><b>{phase.name}</b></summary><p>{phase.detail}</p></details>)}</div>
       <div className="cut-day-strip">{dayNames.map((name, index) => <button key={name} className={day === index ? 'active' : ''} onClick={() => setDay(index)}>{name.slice(0, 3)}</button>)}</div>
       <section className={`cut-feature cut-${trainingDays[day].type}`}><div className="cut-feature-icon">{sessionIcon(trainingDays[day].type)}</div><div>{trainingDays[day].duration !== '—' && <small>{trainingDays[day].duration}</small>}<h2>{trainingDays[day].short}</h2><p>{trainingDays[day].detail}</p></div></section>
       {trainingDays[day].focus && <p className="cut-note"><strong>Un solo obiettivo in campo:</strong> {trainingDays[day].focus}</p>}
-      {trainingDays[day].exercises && <><button className={`cut-toggle ${light ? 'active' : ''}`} onClick={() => setLight((n) => !n)}>{light ? 'Versione leggera attiva' : 'Sono stanco: versione leggera'} <RotateCcw size={15} /></button><div className="cut-exercises">{(light ? trainingDays[day].exercises.filter(([, , info]) => info?.light) : trainingDays[day].exercises).map(([name, prescription, info = {}], index, list) => <React.Fragment key={name}>{info.block && info.block !== list[index - 1]?.[2]?.block && <h3 className="cut-block-title">{info.block}</h3>}<div className={`cut-exercise ${exerciseVideo?.name === name ? 'open' : ''}`}><span>{String(index + 1).padStart(2, '0')}</span><div className="cut-exercise-main"><b>{name}</b><small>{light && info.block?.startsWith('Superserie') ? '2 serie facili, 3 ripetizioni di margine' : (trainingWeek < 7 || trainingWeek === 10) && info.block?.startsWith('Superserie') ? prescription.replace(/^3 ×/, '2 ×') : prescription}</small>{info.cue && <small className="cut-exercise-cue">{info.cue}</small>}{info.block?.startsWith('Superserie') && <input className="cut-lift" aria-label={`Ultima volta: ${name}`} placeholder="Ultima volta, es. 16 kg × 12" value={saved.lifts?.[name] || ''} onChange={(e) => { const text = e.target.value.slice(0, 40); setSaved((prev) => ({ ...prev, lifts: { ...prev.lifts, [name]: text } })); }} />}
+      {shownExercises && <><button className={`cut-toggle ${lightSelected ? 'active' : ''}`} aria-pressed={lightSelected}
+        onClick={() => scheduledDay.weeklyMma ? weekly.chooseDose(lightSelected ? 'standard' : 'light') : setLight(n => !n)}>
+        {lightSelected ? 'Versione leggera attiva' : 'Scegli la versione leggera'} <RotateCcw size={15} /></button>
+        {scheduledDay.weeklyMma && trainingWeek === currentWeek && <button className="cut-secondary" onClick={() => onNavigate('mma')}>Apri il coach della settimana <ArrowRight size={16}/></button>}
+        <div className="cut-exercises">{shownExercises.map(([name, prescription, info = {}], index, list) => <React.Fragment key={name}>{info.block && info.block !== list[index - 1]?.[2]?.block && <h3 className="cut-block-title">{info.block}</h3>}<div className={`cut-exercise ${exerciseVideo?.name === name ? 'open' : ''}`}><span>{String(index + 1).padStart(2, '0')}</span><div className="cut-exercise-main"><b>{name}</b><small>{scheduledDay.weeklyStrength ? prescription : light && info.block?.startsWith('Superserie') ? '2 serie facili, 3 ripetizioni di margine' : (trainingWeek < 7 || trainingWeek === 10) && info.block?.startsWith('Superserie') ? prescription.replace(/^3 ×/, '2 ×') : prescription}</small>{info.cue && <small className="cut-exercise-cue">{info.cue}</small>}{info.block?.startsWith('Superserie') && liftField(name)}
         {exerciseVideo?.name === name && (() => { const videos = videosFor(name); const current = videos[exerciseVideo.index] || videos[0]; return <div className="cut-exercise-video">
           {videos.length > 1 && <div className="cut-video-tabs">{videos.map((video, videoIndex) => <button type="button" key={video.id} className={videoIndex === exerciseVideo.index ? 'active' : ''} onClick={() => setExerciseVideo({ name, index: videoIndex })}>{video.label}</button>)}</div>}
           <iframe key={current.id} className="cut-video-frame" title={`Video tecnica: ${name}`} src={`https://www.youtube-nocookie.com/embed/${current.id}?rel=0&modestbranding=1&playsinline=1`} allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen loading="lazy" />
           <small className="cut-video-credit">Video di {current.channel} · YouTube, in inglese</small>
         </div>; })()}
-      </div>{videosFor(name).length > 0 && <button type="button" className="cut-exercise-play" aria-expanded={exerciseVideo?.name === name} aria-label={`${exerciseVideo?.name === name ? 'Chiudi' : 'Guarda'} il video: ${name}`} onClick={() => setExerciseVideo((prev) => (prev?.name === name ? null : { name, index: 0 }))}><PlayCircle size={22} /></button>}</div></React.Fragment>)}</div><p className="cut-fine">{trainingDays[day].type === 'football' ? 'Dolore forte a femorali, inguine, tendine o ginocchio: fermati e dillo all’allenatore. Gambe pesanti o meno di 6 ore di sonno: fai solo i primi due punti. Femorali ancora rigidi dal sabato: scatti sotto l’85%.' : trainingDays[day].type === 'strength' ? 'Superserie: fai il primo esercizio, subito il secondo, poi riposa 75 secondi e ripeti. Negli esplosivi fermati appena rallenti. Tutto il resto: chiudi la serie vicino al limite, con tecnica pulita.' : 'Riposa 60–90 s tra le serie. Ferma la serie quando la tecnica peggiora.'}</p></>}
+      </div>{videosFor(name).length > 0 && <button type="button" className="cut-exercise-play" aria-expanded={exerciseVideo?.name === name} aria-label={`${exerciseVideo?.name === name ? 'Chiudi' : 'Guarda'} il video: ${name}`} onClick={() => setExerciseVideo((prev) => (prev?.name === name ? null : { name, index: 0 }))}><PlayCircle size={22} /></button>}</div></React.Fragment>)}</div><p className="cut-fine">{scheduledDay.weeklyMma ? 'I tempi comprendono i recuperi tra gli intervalli. La pratica con la camera ha una durata indicativa.' : scheduledDay.weeklyStrength ? 'Nelle superserie alterna i due esercizi e recupera 75 secondi dopo la coppia.' : trainingDays[day].type === 'football' ? 'Dolore forte a femorali, inguine, tendine o ginocchio: fermati e dillo all’allenatore. Gambe pesanti o meno di 6 ore di sonno: fai solo i primi due punti. Femorali ancora rigidi dal sabato: scatti sotto l’85%.' : trainingDays[day].type === 'strength' ? 'Superserie: fai il primo esercizio, subito il secondo, poi riposa 75 secondi e ripeti. Negli esplosivi fermati appena rallenti. Tutto il resto: chiudi la serie vicino al limite, con tecnica pulita.' : 'Riposa 60–90 s tra le serie. Ferma la serie quando la tecnica peggiora.'}</p></>}
       {isRestDay(trainingDays[day]) ? <p className="cut-note">Giorno di riposo: niente da segnare. Il recupero fa parte del piano.</p> : <button className={`cut-primary ${completed[`${trainingWeek}-${day}`] ? 'done' : ''}`} onClick={() => completeSession(day)}>{completed[`${trainingWeek}-${day}`] ? <Check size={18} /> : <Plus size={18} />}{completed[`${trainingWeek}-${day}`] ? 'Sessione completata' : <>Segna come completata <span className="cut-xp">+{XP.session} XP</span></>}</button>}
       <section className="cut-section"><div className="cut-section-title"><span>VIDEO TECNICA</span><PlayCircle size={18} /></div><button className="cut-video" onClick={() => setVideoOpen((n) => !n)}><img src="/avatar7.png" alt="" /><span><PlayCircle size={28} /><b>{videoOpen ? 'Nascondi video' : 'Guarda le dimostrazioni'}</b><small>Riscaldamento, squat, trazioni • NHS</small></span></button>{videoOpen && <div className="cut-video-links"><div className="cut-video-tabs">{[['1763945815001', 'Warm-up'], ['1763919389001', 'Squat'], ['1763919425001', 'Trazioni']].map(([id, label]) => <button key={id} className={videoId === id ? 'active' : ''} onClick={() => setVideoId(id)}>{label}</button>)}</div><iframe key={videoId} className="cut-video-frame" title="Dimostrazione tecnica NHS" src={`https://players.brightcove.net/79855382001/EkC1XU82e_default/index.html?videoId=${videoId}`} allow="encrypted-media; fullscreen; picture-in-picture" allowFullScreen loading="lazy" /><a href="https://www.nhs.uk/live-well/exercise/strength-and-flex-exercise-plan-how-to-videos/" target="_blank" rel="noreferrer">Altri video NHS <ArrowRight size={15} /></a></div>}</section>
       <button className="cut-secondary" onClick={() => onNavigate('training')}>Apri il vecchio laboratorio allenamento <ArrowRight size={16} /></button>

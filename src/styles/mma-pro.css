@@ -432,3 +432,25 @@
 .mma-preparation-video iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:8px}
 .mma-preparation-video select{min-width:0;max-width:100%;min-height:44px;background:#172a38;color:#eef8fc}
 .mma-preparation-video a{color:#8ce5dc}
+
+.mma-week-load {
+  margin: 14px 0; padding: 14px; border: 1px solid #335157;
+  border-radius: 12px; background: #101f26; color: #e8f4ef;
+}
+.mma-week-load header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; }
+.mma-week-load header h3 { margin: 0; font: 650 18px var(--font-display); }
+.mma-week-load header span { color: #a7e6d5; font-variant-numeric: tabular-nums; }
+.mma-week-load p { margin: 9px 0; font-size: 14px; line-height: 1.45; }
+.mma-week-load > small, .mma-week-progression small { color: #aac3c2; }
+.mma-week-load button, .mma-week-progression summary { min-height: 44px; }
+.mma-week-load button[aria-pressed="true"] { border-color: #9ce5ce; background: #22483f; color: #e6fff6; font-weight: 700; }
+.mma-week-load :focus-visible { outline: 2px solid #9ce5ce; outline-offset: 3px; }
+.mma-week-progression summary { cursor: pointer; align-content: center; padding: 10px 0; font-weight: 650; }
+.mma-week-progression ol { list-style: none; padding: 0; margin: 0 0 10px; }
+.mma-week-progression li { display: flex; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid #314548; }
+.mma-week-progression li[aria-current] { color: #acedd8; }
+.mma-week-progression li strong { min-width: 22px; font-variant-numeric: tabular-nums; }
+.mma-week-progression li small { display: block; }
+.mma-guided-phase { color: var(--lime); font-weight: 650; }
+.mma-conditioning-effort { display: grid; gap: 6px; }
+.mma-conditioning-effort select { min-height: 46px; border-radius: 8px; padding: 8px; background: #172a38; color: #eef8fc; }

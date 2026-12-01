@@ -1,4 +1,5 @@
 import MmaPreparationVideo from './MmaPreparationVideo';
+import useScreenAwake from '../hooks/useScreenAwake';
 import MmaCameraPreview from './MmaCameraPreview';
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -51,8 +52,12 @@ export default function MmaProCoach({ lesson, onClose }) {
   const teaching = mmaCoaching[lesson.id];
   const [view, setView] = useState('setup'), [mode, setMode] = useState('guided');
   const [stance, setStance] = useState(() => readMmaStore().lastSession?.stance === 'southpaw' ? 'southpaw' : 'orthodox');
-  const [dose, setDose] = useState(() => { const last = readMmaStore().lastSession; return last?.effort >= 8 && Date.now() - Date.parse(last.date) < 172800000 ? 'light' : 'standard'; });
-  const [voice, setVoice] = useState(true), [warmedUp, setWarmedUp] = useState(false);
+  const [dose, setDose] = useState(() => {
+    if (lesson.weeklyDose) return lesson.weeklyDose;
+    const last = readMmaStore().lastSession;
+    return last?.effort >= 8 && Date.now() - Date.parse(last.date) < 172800000 ? 'light' : 'standard';
+  });
+  const [voice, setVoice] = useState(true), [warmedUp, setWarmedUp] = useState(Boolean(lesson.warmedUp));
   const [signal, setSignal] = useState(emptySignal), [clock, setClock] = useState(initialMmaClock);
   const [paused, setPaused] = useState(''), [report, setReport] = useState(null), [saved, setSaved] = useState(true);
   const [checks, setChecks] = useState([]), [effort, setEffort] = useState(null), [exitPrompt, setExitPrompt] = useState(false);
@@ -262,15 +267,7 @@ export default function MmaProCoach({ lesson, onClose }) {
     return () => document.removeEventListener('visibilitychange', visibility);
   }, []);
   useEffect(() => { if (camera.error && camera.status === 'error' && view === 'session') setPaused(camera.error); }, [camera.error, camera.status, view]);
-  useEffect(() => {
-    if (!['session', 'calibrate'].includes(view) || !navigator.wakeLock) return;
-    let active = true, lock;
-    navigator.wakeLock.request('screen').then(value => {
-      if (active) lock = value;
-      else value.release().catch(() => {});
-    }).catch(() => {});
-    return () => { active = false; lock?.release().catch(() => {}); };
-  }, [view, paused]);
+  useScreenAwake(view === 'calibrate' || (view === 'session' && !paused));
   const completeRound = useCallback((number) => {
     const stats = observerRef.current.snapshot(), before = roundStart.current;
     roundLog.current.push(summarizeMmaRound(stats, before, {
@@ -429,7 +426,8 @@ export default function MmaProCoach({ lesson, onClose }) {
             <MmaPreparationVideo lowerBody={lesson.id === 'kick'}/>
             <MmaExperienceComparison />
             <fieldset className="mma-pro-choice"><legend>La tua guardia</legend><div>{[['orthodox','Sinistro avanti','Guardia destra'],['southpaw','Destro avanti','Guardia mancina']].map(([value,label,note]) => <button key={value} aria-pressed={stance === value} onClick={() => setStance(value)}><strong>{label}</strong><small>{note}</small></button>)}</div></fieldset>
-            <fieldset className="mma-pro-choice"><legend>La sessione di oggi</legend><div>{[['standard','Completa',`${lesson.rounds || 3} round tecnici`],['light','Breve','2 × 1 min · recupero 1 min']].map(([value,label,note]) => <button key={value} aria-pressed={dose === value} onClick={() => setDose(value)}><strong>{label}</strong><small>{note}</small></button>)}</div></fieldset>
+            {lesson.weeklyDose ? <p className="mma-pro-note">Seduta {dose === 'light' ? 'leggera' : 'in programma'} · {config.rounds} × {timeText(config.workMs)} · recupero {timeText(config.restMs)}</p> :
+              <fieldset className="mma-pro-choice"><legend>La sessione di oggi</legend><div>{[['standard','Completa',`${lesson.rounds || 3} round tecnici`],['light','Breve','2 × 1 min · recupero 1 min']].map(([value,label,note]) => <button key={value} aria-pressed={dose === value} onClick={() => setDose(value)}><strong>{label}</strong><small>{note}</small></button>)}</div></fieldset>}
             <div className="mma-pro-plan">{Array.from({ length: config.rounds }, (_, i) => <div key={i}><b>0{i+1}</b><span>{mmaRoundPlans[lesson.id]?.[i] || lesson.focus}</span><small>{timeText(config.workMs)}</small></div>)}</div>
             <label className="mma-pro-warmed"><input type="checkbox" checked={warmedUp} onChange={e => setWarmedUp(e.target.checked)} />Ho già fatto riscaldamento</label>
             <p className="mma-pro-note">{warmedUp ? '5 secondi di preparazione, poi il primo round.' : 'Iniziamo con 3 minuti di riscaldamento guidato.'} 60 secondi di recupero fra i round.</p>

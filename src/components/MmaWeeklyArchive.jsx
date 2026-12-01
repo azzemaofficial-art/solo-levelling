@@ -51,7 +51,8 @@ export default function MmaWeeklyArchive() {
       }}>Esporta settimana per la revisione · senza immagini</button>}
       {rows.some(r=>r.feedback && r.verdict!=='confirmed') && <details><summary>Ripetizioni da verificare</summary>{rows.filter(r=>r.feedback && r.verdict!=='confirmed').map(r=><button key={r.id} onClick={()=>{setRep(r);setCurrent(r.session);}}>{r.title} · {r.feedback.joint} · {r.feedback.note || (r.verdict==='disputed' ? 'Lettura contestata' : 'Punto indicato')}</button>)}</details>}
       {group.map(s=><div key={s.id}><button onClick={()=>{setCurrent(current===s.id?null:s.id);setRep(null);}}>{when(s.at)} · {s.title}</button>
-        {s.id===current && <div><p>{s.finished?'Seduta conclusa':'Seduta avviata'}{s.effort!=null?' · Sforzo '+s.effort+'/10':''} · {(choices[s.id]||[]).length} replay</p>
+        {s.id===current && <div><p>{!s.finished ? 'Seduta avviata' : s.exerciseId === 'weekly-conditioning' && s.completed < s.rounds ? 'Blocco parziale' : 'Seduta conclusa'}{s.effort!=null?' · Sforzo '+s.effort+'/10':''} · {(choices[s.id]||[]).length} replay</p>
+          {s.exerciseId === 'weekly-conditioning' && <p>Settimana {s.programWeek} · {s.dose === 'light' ? 'leggera' : 'in programma'} · {s.completed || 0}/{s.rounds} intervalli · {Math.round((s.activeMs || 0) / 1000)} s di lavoro effettivo.</p>}
           {(choices[s.id]||[]).slice().sort((a,b)=>a.first-b.first).map((r,i)=><button key={r.id} onClick={()=>setRep(r)}>Rivedi {i+1} · {r.title}{r.bookmarked && ' · Segnalibro'}</button>)}</div>}</div>)}
       {rep && <MmaFrameReview key={rep.id} rep={rep} onClose={()=>{setRep(null);refresh(n=>n+1);}}/>}
       {rep && <MmaReplayCompare key={'compare-'+rep.id} rep={rep} sessions={list}/>}
