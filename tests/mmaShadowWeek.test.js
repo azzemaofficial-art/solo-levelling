@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { movementAt, weeklyRotationDecisions } from '../lib/mmaRotationReview.js';
+import { movementAt, rotationReferenceFrame, weeklyRotationDecisions } from '../lib/mmaRotationReview.js';
 import { weeklyShadowPlan } from '../lib/mmaShadowWeek.js';
 import { advanceGuidedClock, initialGuidedClock } from '../lib/weeklyConditioning.js';
 import { weekPlan } from '../lib/mmaFighterPath.js';
@@ -22,6 +22,9 @@ test('il replay conserva i byte della foto, riapre le vecchie immagini e lascia 
   assert.equal(replayPhotoBlob(original),original);assert.equal(replayPhotoBlob(await encodeReplayPhoto(null)),null);
   assert.equal(await encodeReplayPhoto({arrayBuffer:()=>Promise.reject(new Error('Foto illeggibile'))}),null);
   assert.deepEqual(feedbackPacket(rep,[{t:0,points:[],photo:encoded}],{...note,frame:0}).frames,[{t:0,points:[]}]);
+  const frames=[{t:0,points:[]},{t:65,points:[],photo:encoded}];
+  assert.equal(rotationReferenceFrame(rep,frames),1);
+  assert.equal(rotationReferenceFrame({...rep,rotationReview:{...note,frame:0,timeMs:0}},frames),0);
 });
 
 test('solo il movimento sotto il fotogramma segnalato identifica il cross dentro una combo',()=>{

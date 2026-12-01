@@ -50,6 +50,7 @@ export function FrameView({ frame, side, rep, point, editing, onPick, highlight,
       </>}{torso && referenceFrame && <TorsoLines frame={referenceFrame} rep={rep} reference/>}
       {torso && <TorsoLines frame={frame} rep={rep}/>}
     </svg>
+    {torso && !frame.photo && <p>Di questo fotogramma è disponibile lo scheletro.</p>}
     {!torso && <><p>{JOINT_NAMES.map((name,i) => <span className={'mma-joint j'+i} key={name}>{name}{' · '+ARM_STATUS[states[i]]} </span>)}</p>
     <p>Angolo del gomito sullo schermo <b>{angle == null ? 'non leggibile' : angle+'°'}</b>{!frame.photo && ' · solo scheletro'}</p>
     {states.includes('overlap') ? <p>I punti destro e sinistro si sovrappongono nell’immagine. L’angolo del gomito resta sospeso.</p> : missing.length > 0 ? <p>Per misurare l’angolo manca un punto leggibile: {missing.join(', ').toLowerCase()}.</p> : weak && <p>Un punto è incerto in questo fotogramma. Scorri per cercare una lettura più chiara.</p>}</>}

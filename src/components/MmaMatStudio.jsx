@@ -22,7 +22,7 @@ export default function MmaMatStudio({ block, onClose }) {
   const [showSource,setShowSource] = useState(false);
   const [marked,setMarked] = useState(null);
   const [voice,setVoice] = useState(()=>{try{return localStorage.getItem('shadow_monarch_coach_voice')!=='0';}catch{return true;}});
-  const runtime = useRef({ clock, last:null, frames:[], seen:0, hintAt:0, starting:false });
+  const runtime = useRef({ clock, last:null, captureFrom:0, frames:[], seen:0, hintAt:0, starting:false });
   const root = useRef(null), rt = runtime.current;
   const step = plan.steps[clock.index];
   const isWork = () => rt.last != null && !rt.clock.ended && plan.steps[rt.clock.index].phase === 'work';
@@ -30,7 +30,7 @@ export default function MmaMatStudio({ block, onClose }) {
     if (performance.now()-t > SYNC.liveAfter) return;
     rt.seen = t;
     const frame = {t,points,aspect};
-    if (isWork()) {
+    if (isWork() && t>=rt.captureFrom) {
       if (rt.frames.length && rt.frames.at(-1).aspect !== aspect) rt.frames = [];
       rt.frames.push(frame);
       while (rt.frames[0].t < t-2000) rt.frames.shift();
@@ -69,7 +69,7 @@ export default function MmaMatStudio({ block, onClose }) {
     if (old.index!==next.index || next.ended) {
       const previous = plan.steps[old.index];
       if (previous.phase==='work') void capture(previous.round,false);
-      rt.frames=[]; rt.seen=now;
+      rt.frames=[]; rt.seen=now; rt.captureFrom=now;
     }
     rt.clock=next; setClock(next);
     if (next.ended) {
@@ -102,7 +102,7 @@ export default function MmaMatStudio({ block, onClose }) {
     archive.begin(plan.title,useCamera?'camera':'guided',{exerciseId:block.exerciseId,weekKey:block.weekKey,programWeek:plan.week,
       rounds:plan.rounds,workSec:plan.sec,restSec:plan.rest,dose:plan.dose,focus:plan.cues[0],
       ...(block.shadow && {lane:plan.lane,reference:plan.reference || null})});
-    rt.last=performance.now(); rt.seen=rt.last; rt.frames=[];
+    rt.last=performance.now(); rt.seen=rt.last; rt.captureFrom=rt.last; rt.frames=[];
     setView('round');
   }
   async function manualReplay() {
@@ -118,7 +118,7 @@ export default function MmaMatStudio({ block, onClose }) {
     if (!useCamera && withCamera) {
       setWithCamera(false); camera.stop(); void archive.update({continuedWithoutCamera:true});
     }
-    rt.frames=[]; rt.last=performance.now(); rt.seen=rt.last; setPause(''); setReview(null); setShowSource(false);
+    rt.frames=[]; rt.last=performance.now(); rt.seen=rt.last; rt.captureFrom=rt.last; setPause(''); setReview(null); setShowSource(false);
   }
   async function close() {
     if (busy) return;
