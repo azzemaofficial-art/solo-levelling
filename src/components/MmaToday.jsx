@@ -1,5 +1,9 @@
 import useMmaArchive from '../hooks/useMmaArchive';
 import useScreenAwake from '../hooks/useScreenAwake';
+import useMmaMatReviews from '../hooks/useMmaMatReviews';
+import MmaFrameReview from './MmaFrameReview';
+import { matPlan, matWeeks } from '../../lib/mmaMatWeek.js';
+import { ROTATION_CAUSES } from '../../lib/mmaRotationReview.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, BookOpen, Camera, Check, Dumbbell, ExternalLink, Flame, Pause, Play, ShieldAlert, SkipForward, Smartphone, Target, Timer, Volume2, VolumeX, Wind, X, Zap } from 'lucide-react';
@@ -26,7 +30,7 @@ const say = (text, on = true) => {
 // iOS fa parlare la voce solo dopo un tocco: la "sblocchiamo" nel tocco che apre il blocco
 const unlockVoice = () => { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis?.speak(u); } catch { /* niente voce */ } };
 
-const ICON = { guided: Flame, reflex: Zap, lesson: BookOpen, combo: Camera, rounds: Timer };
+const ICON = { guided: Flame, reflex: Zap, lesson: BookOpen, combo: Camera, rounds: Timer, mat: Target };
 
 export function MmaTodayCard({ state, now, onOpen, onMinutes, onFreeze }) {
   const plan = planToday(state, { minutes: state.minutes, now });
@@ -53,12 +57,16 @@ export function MmaTodayCard({ state, now, onOpen, onMinutes, onFreeze }) {
 
 // L'MMA del mercoledì: cosa fai questa settimana, il video, e UN pulsante che apre il prossimo blocco nel coach
 export function MmaWeekCard({ state, now, onOpen, weekly }) {
-  const w = weekPlan({ ...state, weeklySessions: weekly.records }, now, undefined, weekly.dose);
+  const reviews = useMmaMatReviews(weekly);
+  const w = weekPlan({ ...state, weeklySessions: weekly.records, matDecision:reviews.previous }, now, undefined, weekly.dose);
+  const [review,setReview] = useState(null);
   const [video, setVideo] = useState(0);
   const videos = videosFor(w.video);
   const current = videos[video] || videos[0];
   const next = w.done.indexOf(false);
   const physical = w.conditioning;
+  const nextMat = w.mat && matPlan(w.week+1,weekly.dose,reviews.current);
+  const matBlock = w.blocks.find(b=>b.kind==='mat');
   const last = weekly.records.filter(row => row.weekKey === weekly.weekKey && row.exerciseId === 'weekly-conditioning' && (row.finished || row.activeMs > 0))
     .sort((a,b) => b.at - a.at)[0];
   const open = block => {
@@ -72,6 +80,25 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
     <div className="mma-today-top"><small>{when} · SETTIMANA {w.week}/{w.total}</small><span>{w.done.filter(Boolean).length}/{w.blocks.length}</span></div>
     <h2 id="mma-week-title">{w.title}</h2>
     <p className="mma-week-goal">{w.goal}</p>
+    {matBlock && <section className="mma-week-mat" aria-label="Esercizio MMA sul tappeto">
+      <small>ROUND SUL TAPPETO</small><h3>{w.mat.title}</h3>
+      <p>{w.mat.rounds} × {w.mat.sec} s · {w.mat.rest} s di recupero</p>
+      <p>{w.mat.cues[0]}</p>
+      {reviews.previous?.reason && <p><b>Dai replay della settimana scorsa</b><br/>{reviews.previous.reason} {ROTATION_CAUSES[reviews.previous.cause]} {w.mat.change}</p>}
+      {reviews.previous?.source?.rotationReview?.note && <p>La tua nota · «{reviews.previous.source.rotationReview.note}»</p>}
+      {reviews.previous?.source && <button className="mma-mat-link" onClick={()=>setReview(reviews.previous.source)}>Apri il replay di riferimento</button>}
+      {!w.ended && <button className="mma-week-go" disabled={weekly.loading || reviews.loading} onClick={()=>open(matBlock)}><Play size={17}/> Apri esercizio MMA <ArrowRight size={16}/></button>}
+      {reviews.unavailable || weekly.unavailable ? <p>Archivio temporaneamente indisponibile. Puoi seguire i round in programma.</p> : null}
+      <details className="mma-week-progression"><summary>Gli esercizi MMA dalla 10 alla 16</summary>
+        <ol>{matWeeks.map(item=>{const p=matPlan(item.week,weekly.dose);return <li key={p.week} aria-current={p.week===w.week?'step':undefined}><strong>{p.week}</strong><span><b>{p.title}</b><small>{p.rounds} × {p.sec} s · recupero {p.rest} s</small></span></li>;})}</ol>
+      </details>
+      {nextMat && <div className="mma-mat-next"><b>Prossima settimana · {nextMat.title}</b>
+        <p>{reviews.loading ? 'Leggo i replay salvati…' : reviews.current?.reason || 'Il tuo riscontro su un replay può cambiare il primo round.'} {nextMat.change}</p>
+        {reviews.current?.kind==='check' && <p>{nextMat.week===16 ? nextMat.setup : nextMat.cues[0]}</p>}
+        {reviews.current?.source && <button className="mma-mat-link" onClick={()=>setReview(reviews.current.source)}>Rivedi il fotogramma usato</button>}
+      </div>}
+      {review && <MmaFrameReview key={review.id} rep={review} initialRotation onClose={()=>setReview(null)}/>}
+    </section>}
     {physical && <section className="mma-week-load" aria-label="Carico settimanale">
       <header><h3>{physical.title}</h3><span>Seduta ≈ {w.minutes} min</span></header>
       <p>{physical.focus}</p>
@@ -84,7 +111,7 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
       {weekly.recommendation.reason && <p>{weekly.recommendation.reason}</p>}
       {weekly.unavailable && <p>Archivio indisponibile. Puoi scegliere il carico per questa seduta.</p>}
       {last && <p>Ultimo blocco di questa settimana · {last.completed}/{last.rounds} intervalli · {durationLabel(last.activeMs / 1000)} di lavoro{last.effort != null && ' · sforzo ' + last.effort + '/10'}.</p>}
-      <details className="mma-week-progression"><summary>Progressione dalla settimana 10 alla 16</summary>
+      <details className="mma-week-progression"><summary>Preparazione fisica dalla settimana 10 alla 16</summary>
         <ol>{conditioningWeeks.map(row => <li key={row.week} aria-current={row.week === w.week ? 'step' : undefined}>
           <strong>{row.week}</strong><span><b>{row.title}</b><small>{row.rounds} × {row.workSec} s · recupero {row.restSec} s · sforzo {row.effort}/10</small></span>
         </li>)}</ol>
@@ -95,7 +122,7 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
     {w.ended && <p className="mma-week-note">Le 16 settimane sono finite: chiedimi il piano nuovo, partendo dai tuoi allenamenti salvati.</p>}
     {w.carry && <p className="mma-week-carry"><Target size={15} /><span><b>Dall’ultimo allenamento:</b> {w.carry}</span></p>}
     {!w.ended && (next >= 0
-      ? <button className="mma-week-go" disabled={weekly.loading && Boolean(physical)} onClick={() => open(w.blocks[next])}><Play size={19} /><span>Apri il coach<small>{next + 1}/{w.blocks.length} · {w.blocks[next].title}</small></span><ArrowRight size={18} /></button>
+      ? <button className="mma-week-go" disabled={(weekly.loading && Boolean(physical)) || (w.blocks[next].mat && reviews.loading)} onClick={() => open(w.blocks[next])}><Play size={19} /><span>Apri il coach<small>{next + 1}/{w.blocks.length} · {w.blocks[next].title}</small></span><ArrowRight size={18} /></button>
       : <p className="mma-week-note">Hai completato tutti i blocchi di questa settimana.</p>)}
     {current && <div className="mma-week-video">
       {videos.length > 1 && <div className="mma-week-tabs">{videos.map((v, i) => <button type="button" key={v.id} className={i === video ? 'active' : ''} aria-pressed={i === video} onClick={() => setVideo(i)}>{v.label}</button>)}</div>}
@@ -106,7 +133,7 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
     <p className="mma-today-gym"><Smartphone size={15} />{PHONE_TIP[w.phone]}</p>
     <ol className="mma-today-blocks">{w.blocks.map((b, i) => {
       const Icon = ICON[b.kind] || Flame;
-      return <li key={b.id}><button disabled={w.ended || (weekly.loading && Boolean(physical))} className={`${w.done[i] ? 'done' : ''} ${i === next ? 'next' : ''}`} onClick={() => open(b)}>
+      return <li key={b.id}><button disabled={w.ended || (weekly.loading && Boolean(physical)) || (b.mat && reviews.loading)} className={`${w.done[i] ? 'done' : ''} ${i === next ? 'next' : ''}`} onClick={() => open(b)}>
         <span className="mma-today-no">{w.done[i] ? <Check size={15} /> : <Icon size={15} />}</span>
         <span><b>{b.title}</b><small>{b.kind === 'combo' ? '≈ ' : ''}{durationLabel(b.minutes * 60)} · {b.why}</small></span>
         <ArrowRight size={15} />

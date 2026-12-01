@@ -4,6 +4,7 @@ import MmaWeeklyArchive from './MmaWeeklyArchive';
 import ProtocolIcon from './ProtocolIcon';
 import { mmaLessons, mmaRoundPlans, mmaStages } from '../data/mmaPath';
 import { readMmaStore } from '../../lib/mmaCoachStorage';
+import { readChatId } from '../../lib/mmaClips.js';
 import { durationMinutes, localDateKey, logWorkout, unlogWorkout } from '../utils/trainingLog';
 import { currentStage, fighterState, freezeToday, markTodayDone, saveFighter, saveReached, toggleGym } from '../../lib/mmaFighterPath';
 import { MmaFighterPath, MmaGuided, MmaTodayCard, MmaWeekCard } from './MmaToday';
@@ -11,6 +12,7 @@ import '../styles/mma-pro.css';
 const MmaProCoach = lazy(() => import('./MmaProCoach'));
 const MmaComboLibrary = lazy(() => import('./MmaComboLibrary'));
 const MmaReflexLab = lazy(() => import('./MmaReflexLab'));
+const MmaMatStudio = lazy(() => import('./MmaMatStudio'));
 
 const KEY = 'shadow_monarch_mma_academy_v1';
 const read = readMmaStore;
@@ -21,6 +23,7 @@ export default function MmaAcademy({ onNavigate, weekly }) {
   const [reflexDrill, setReflexDrill] = useState(null);
   const [comboRequest, setComboRequest] = useState(null);
   const [guided, setGuided] = useState(null);
+  const [mat, setMat] = useState(null);
   const [revision, setRevision] = useState(0);
   const [done, setDone] = useState(() => read().done || {});
   const [lessonId, setLessonId] = useState(() => read().lessonId || 'stance');
@@ -55,7 +58,8 @@ export default function MmaAcademy({ onNavigate, weekly }) {
   const openLive = () => setStudioLesson(lesson);
   // ogni blocco dell'allenamento di oggi apre il suo strumento
   const openBlock = (block) => {
-    if (block.kind === 'reflex') { setReflexDrill(block.drill); setReflexOpen(true); }
+    if (block.kind === 'mat') setMat(block);
+    else if (block.kind === 'reflex') { setReflexDrill(block.drill); setReflexOpen(true); }
     else if (block.kind === 'lesson' || block.kind === 'rounds') {
       const lesson = mmaLessons.find(l => l.id === (block.lesson || 'rounds'));
       if (lesson) {
@@ -73,12 +77,13 @@ export default function MmaAcademy({ onNavigate, weekly }) {
   };
 
   return <>
+    {mat && <Suspense fallback={<p role="status">Apro il round sul tappeto…</p>}><MmaMatStudio block={mat} onClose={()=>{setMat(null);refresh();}}/></Suspense>}
     {studioLesson && <Suspense fallback={<div className="mma-pro" role="status"><div className="mma-pro-shell"><p>Preparo il Coach Studio…</p></div></div>}><MmaProCoach key={`${studioLesson.id}-${studioLesson.rounds}-${studioLesson.roundSeconds}`} lesson={studioLesson} onClose={closeStudio} /></Suspense>}
     {reflexOpen && <Suspense fallback={<div className="mma-pro" role="status"><div className="mma-pro-shell"><p>Preparo il laboratorio riflessi…</p></div></div>}><MmaReflexLab initialDrill={reflexDrill} onClose={() => { setReflexOpen(false); setReflexDrill(null); refresh(); }} /></Suspense>}
     {guided && <MmaGuided block={guided} onDone={() => { markTodayDone(guided.id); setGuided(null); refresh(); }} onClose={() => { setGuided(null); refresh(); }} />}
     <section className="cut-page-head mma-head"><span className="cut-kicker">ACCADEMIA / MMA</span><h1>Impara.<br /><em>Combatti meglio.</em></h1><p>Parti da zero. Una tecnica, un errore da correggere, una sessione alla volta.</p><img src="/avatar7.png" alt="" /></section>
     <MmaWeeklyArchive key={revision} />
-    <MmaWeekCard state={fighter} now={now} onOpen={openBlock} weekly={weekly} />
+    <MmaWeekCard key={readChatId()+'/'+weekly.weekKey} state={fighter} now={now} onOpen={openBlock} weekly={weekly} />
     <Suspense fallback={<p className="cut-fine">Carico le combo…</p>}><MmaComboLibrary request={comboRequest} onClosed={refresh} /></Suspense>
     {/* tutto il resto, chiuso: il mercoledì basta la card sopra (25/11, «il coach è confusionario») */}
     <details className="mma-more"><summary>Allenamento libero e tutto il resto</summary>

@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { weekOf } from '../../lib/mmaReplay.js';
+import { rotationDecision } from '../../lib/mmaRotationReview.js';
 import { EMANUELE_CHAT_ID } from '../../src/utils/fuelPlan.js';
 
 export function weeklyReview(items, week) {
@@ -33,10 +34,24 @@ export function weeklyReview(items, week) {
     verdicts[r.verdict]++;
     if (r.verdict === 'confirmed') for(const key of r.issues) confirmedIssues[key]=(confirmedIssues[key]||0)+1;
   }
-  return {week, sessions:sessions.map(s=>({
+  const torso = new Map();
+  for (const s of sessions) for (const sample of s.counts?.rotationSamples || [])
+    torso.set(sample.id,{id:sample.id,session:s.id,round:sample.round,at:s.at,rotationSample:{usable:sample.usable}});
+  for (const item of notes) {
+    const r = torso.get(item.rep) || {id:item.rep, session:item.session, round:item.round, at:item.at};
+    r.marks = item.marks;
+    if (item.feedback?.rotation) r.rotationReview = item.feedback;
+    else if (item.feedback) (r.notes ||= []).push(item.feedback);
+    torso.set(r.id,r);
+  }
+  const direction = rotationDecision([...torso.values()]);
+  return {week, matNextWeek:{kind:direction.kind, reason:direction.reason, cause:direction.cause, counts:direction.counts, replay:direction.source?.id},
+    sessions:sessions.map(s=>({
       title:s.title,date:new Date(s.at).toISOString(),mode:s.mode,completed:s.completed,effort:s.effort,guard:s.guard,counts:s.counts,
       ...(s.exerciseId === 'weekly-conditioning' && { conditioning: { week:s.programWeek, dose:s.dose, rounds:s.rounds,
         workSec:s.workSec, restSec:s.restSec, actualWorkSec:Math.round((s.activeMs || 0)/1000) } }),
+      ...(s.exerciseId === 'weekly-mma-mat' && { mat:{week:s.programWeek, rounds:s.rounds,workSec:s.workSec,
+        restSec:s.restSec, actualWorkSec:Math.round((s.activeMs || 0)/1000), firstRound:s.focus} }),
     })),
     repetitions:sessions.reduce((n,s)=>n+(s.counts?.reps||0),0), issues:confirmedIssues, automaticIssues, verdicts,
     annotations:notes.map(r=>({session:r.session,rep:r.rep,title:r.title,joints:r.joints,aspect:r.aspect,feedback:r.feedback,

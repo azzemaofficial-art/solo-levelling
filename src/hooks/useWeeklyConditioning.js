@@ -3,6 +3,7 @@ import { sessions } from '../../lib/mmaReplay.js';
 import { readChatId } from '../../lib/mmaClips.js';
 import { weeklyRecommendation } from '../../lib/weeklyConditioning.js';
 import { localDateKey } from '../utils/trainingLog.js';
+const EMPTY_RECORDS = [];
 
 export default function useWeeklyConditioning(monday, enabled) {
   const owner = readChatId();
@@ -20,7 +21,7 @@ export default function useWeeklyConditioning(monday, enabled) {
     }).catch(() => { if (active) setHistory({ owner, rows: [], unavailable: true }); });
     return () => { active = false; };
   }, [enabled, owner, revision]);
-  const records = history?.owner === owner ? history.rows : [];
+  const records = history?.owner === owner ? history.rows : EMPTY_RECORDS;
   const recommendation = weeklyRecommendation(records, monday);
   let choice = selection?.key === key ? selection.value : null;
   try { choice ??= localStorage.getItem(key); } catch { /* The in-memory choice still works. */ }

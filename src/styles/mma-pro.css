@@ -454,3 +454,21 @@
 .mma-guided-phase { color: var(--lime); font-weight: 650; }
 .mma-conditioning-effort { display: grid; gap: 6px; }
 .mma-conditioning-effort select { min-height: 46px; border-radius: 8px; padding: 8px; background: #172a38; color: #eef8fc; }
+
+.mma-week-mat { padding: 18px; margin: 14px 0; border: 1px solid #47736a; background: #112521; border-radius: 12px; color: #e7f6ef; }
+.mma-week-mat > small { color: #95d5bb; letter-spacing: .12em; font: 700 11px var(--font-label); }
+.mma-week-mat > h3 { margin: 6px 0; font: 650 22px/1.2 var(--font-display); }
+.mma-week-mat p { margin: 7px 0 12px; font-size: 14px; line-height: 1.5; }
+.mma-week-mat > .mma-week-go { margin: 12px 0 4px; }
+.mma-mat-next { border-top: 1px solid #38564d; padding-top: 12px; }
+.mma-mat-link { min-height: 44px; padding: 3px 6px; color: #9ee8d7; text-decoration: underline; text-underline-offset: 3px; }
+.mma-rotation-panel { border-block: 1px solid #35515b; padding: 10px 0; }
+.mma-rotation-panel button { min-height: 44px; }
+.mma-mat-studio .mma-pro-shell { max-width: 650px; }
+.mma-mat-studio h1 { margin-top: 20px; }
+.mma-mat-cues { padding-inline-start: 22px; color: #d7e6ea; }
+.mma-mat-cues li { padding: 5px 0; line-height: 1.45; }
+.mma-mat-studio .mma-pro-clock, .mma-mat-studio .mma-pro-controls { margin-top: 14px; }
+.mma-mat-studio .mma-pro-camera { max-height: 48dvh; min-height: 160px; }
+.mma-mat-studio label { display: block; margin-block: 16px; }
+.mma-mat-studio select { color-scheme: dark; min-height: 40px; }

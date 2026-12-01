@@ -1,0 +1,171 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowLeft, Camera, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { advanceGuidedClock, durationLabel, initialGuidedClock } from '../../lib/weeklyConditioning.js';
+import { packFrame } from '../../lib/mmaReplay.js';
+import { torsoProjection } from '../../lib/mmaRotationReview.js';
+import { SYNC } from '../../lib/poseView.js';
+import useMmaArchive from '../hooks/useMmaArchive';
+import useMmaCamera from '../hooks/useMmaCamera';
+import useScreenAwake from '../hooks/useScreenAwake';
+import MmaCameraPreview from './MmaCameraPreview';
+import MmaFrameReview from './MmaFrameReview';
+import MmaPreparationVideo from './MmaPreparationVideo';
+
+export default function MmaMatStudio({ block, onClose }) {
+  const plan = block.mat, archive = useMmaArchive();
+  const [view,setView] = useState('setup'), [withCamera,setWithCamera] = useState(false);
+  const [clock,setClock] = useState(initialGuidedClock), [pause,setPause] = useState('');
+  const [review,setReview] = useState(null), [effort,setEffort] = useState(''), [busy,setBusy] = useState(false);
+  const [visibility,setVisibility] = useState(''), [message,setMessage] = useState('');
+  const [voice,setVoice] = useState(()=>{try{return localStorage.getItem('shadow_monarch_coach_voice')!=='0';}catch{return true;}});
+  const runtime = useRef({ clock, last:null, frames:[], seen:0, hintAt:0, starting:false });
+  const root = useRef(null), rt = runtime.current;
+  const step = plan.steps[clock.index];
+  const isWork = () => rt.last != null && !rt.clock.ended && plan.steps[rt.clock.index].phase === 'work';
+  const camera = useMmaCamera((points,t,aspect) => {
+    if (performance.now()-t > SYNC.liveAfter) return;
+    rt.seen = t;
+    const frame = {t,points,aspect};
+    if (isWork()) {
+      if (rt.frames.length && rt.frames.at(-1).aspect !== aspect) rt.frames = [];
+      rt.frames.push(frame);
+      while (rt.frames[0].t < t-2000) rt.frames.shift();
+    }
+    if (t-rt.hintAt > 220) {
+      rt.hintAt = t;
+      const read = torsoProjection(packFrame(frame,t),aspect);
+      setVisibility(read.state === 'clear' ? 'Le due spalle e le due anche sono distinguibili.' : read.text);
+    }
+  }, {minInterval:65, recordFrame:isWork, canSwap:()=>!isWork()});
+  useScreenAwake(view === 'round' && !pause && !clock.ended);
+  useEffect(()=>{
+    const el = document.activeElement, overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden'; root.current?.focus();
+    return ()=>{document.body.style.overflow=overflow; window.speechSynthesis?.cancel(); el?.focus?.();};
+  },[]);
+  useEffect(()=>{
+    if (!voice || pause || view!=='round' || clock.ended || !window.speechSynthesis) return;
+    const line = new SpeechSynthesisUtterance((step.phase==='work' ? 'Round '+step.round+'. ' : '') + step.text);
+    line.lang='it-IT'; window.speechSynthesis.speak(line);
+    return ()=>window.speechSynthesis.cancel();
+  },[voice,pause,view,step,clock.ended]);
+
+  function capture(number, manual) {
+    const frames = rt.frames.slice();
+    if (!withCamera || !frames.length) return Promise.resolve(null);
+    return archive.capture({ frames, round:number, bookmarked:manual, aspect:frames[0].aspect, mirrored:true, photoAt:camera.photoAt,
+      title:plan.title+' · round '+number, explanation:manual ? 'Finestra fermata durante il round.' : 'Ultimi due secondi disponibili del round.' });
+  }
+  function advance(now) {
+    if (rt.last == null) return;
+    const delta = now-rt.last;
+    if (delta>2000) { rt.last=null; setPause('Il timer ha perso continuità. Riprendi quando sei pronto.'); return; }
+    rt.last=now;
+    const old = rt.clock, next = advanceGuidedClock(plan.steps,old,delta);
+    if (old.index!==next.index || next.ended) {
+      const previous = plan.steps[old.index];
+      if (previous.phase==='work') void capture(previous.round,false);
+      rt.frames=[]; rt.seen=now;
+    }
+    rt.clock=next; setClock(next);
+    if (next.ended) {
+      rt.last=null; camera.stop(); setView('report');
+      archive.update({finished:true, completed:next.completed, activeMs:Math.round(next.activeMs), finishedAt:Date.now()});
+    }
+  }
+  function suspend(text) {
+    if (rt.last==null) return;
+    advance(performance.now()); rt.last=null;
+    if (!rt.clock.ended) setPause(text);
+  }
+  useEffect(()=>{
+    if (view!=='round' || pause || clock.ended) return;
+    const timer=setInterval(()=>{
+      if (document.hidden) { suspend('Allenamento in pausa mentre l’app è in secondo piano.'); return; }
+      if (withCamera && isWork() && performance.now()-rt.seen>2200) { suspend('Il video si è fermato. Controlla l’anteprima.'); return; }
+      advance(performance.now());
+    },200);
+    const hide=()=>{if(document.hidden)suspend('Allenamento in pausa mentre l’app è in secondo piano.');};
+    const pageHide=()=>suspend('Allenamento in pausa mentre l’app è in secondo piano.');
+    document.addEventListener('visibilitychange',hide); window.addEventListener('pagehide',pageHide);
+    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',pageHide);};
+  },[view,pause,clock.ended,withCamera]);
+  function openCamera() { setWithCamera(true); setVisibility(''); camera.start('user'); }
+  function start(useCamera) {
+    if (rt.starting) return;
+    rt.starting=true;
+    if (!useCamera) { camera.stop(); setWithCamera(false); }
+    archive.begin(plan.title,useCamera?'camera':'guided',{exerciseId:block.exerciseId,weekKey:block.weekKey,programWeek:plan.week,
+      rounds:plan.rounds,workSec:plan.sec,restSec:plan.rest,dose:plan.dose,focus:plan.cues[0]});
+    rt.last=performance.now(); rt.seen=rt.last; rt.frames=[];
+    setView('round');
+  }
+  async function manualReplay() {
+    if (!isWork() || !rt.frames.length || busy) return;
+    const round=plan.steps[rt.clock.index].round;
+    const saved=capture(round,true);
+    suspend('Replay in pausa.'); setBusy(true);
+    const rep=await saved;
+    if (rep) setReview(rep); else setMessage('Replay indisponibile per questo tratto.');
+    setBusy(false);
+  }
+  function resume(useCamera) {
+    if (!useCamera && withCamera) {
+      setWithCamera(false); camera.stop(); void archive.update({continuedWithoutCamera:true});
+    }
+    rt.frames=[]; rt.last=performance.now(); rt.seen=rt.last; setPause(''); setReview(null);
+  }
+  async function close() {
+    if (busy) return;
+    if (view==='setup') { onClose(); return; }
+    suspend('In pausa.'); setBusy(true);
+    const c=rt.clock;
+    const saved=await archive.update({finished:true, completed:c.completed, activeMs:Math.round(c.activeMs),
+      finishedAt:archive.session.current?.finishedAt ?? Date.now(), effort:effort===''?null:Number(effort)});
+    setBusy(false);
+    if (saved) onClose();
+  }
+  const left=Math.max(0, Math.ceil(step.sec-clock.stepMs/1000));
+  const cameraPane = withCamera && view!=='report';
+  function toggleVoice() {
+    setVoice(!voice);
+    try { localStorage.setItem('shadow_monarch_coach_voice',voice?'0':'1'); } catch { /* La scelta resta attiva per la seduta. */ }
+  }
+  return createPortal(<div className="mma-pro mma-mat-studio" role="dialog" aria-modal="true" aria-labelledby="mma-mat-title" ref={root} tabIndex={-1} onKeyDown={e=>{if(e.key==='Escape'){if(review)setReview(null);else void close();}}}>
+    <div className="mma-pro-shell">
+      <header className="mma-pro-header"><button className="mma-pro-icon" aria-label="Chiudi esercizio MMA" disabled={busy} onClick={close}><ArrowLeft size={18}/></button><div><small>MMA · SETTIMANA {plan.week}</small></div>
+        <button className="mma-pro-icon" aria-label={voice?'Disattiva voce':'Attiva voce'} aria-pressed={voice} onClick={toggleVoice}>{voice?<Volume2 size={18}/>:<VolumeX size={18}/>}</button></header>
+      <h1 id="mma-mat-title">{plan.title}</h1>
+      {view==='setup' && <><p>{plan.rounds} round da {plan.sec} s · {plan.rest} s di recupero · {durationLabel(plan.totalSec)} sul tappeto.</p>
+        {plan.change && <p className="mma-mat-change">{plan.change}</p>}
+        {plan.setup && <p>{plan.setup}</p>}
+        <ol className="mma-mat-cues">{plan.cues.map((cue,i)=><li key={i}>{cue}</li>)}</ol>
+        {!withCamera && <MmaPreparationVideo lowerBody={plan.week===14}/>}
+        <p>Per il replay appoggia il telefono fermo e inquadra tutto il movimento, dai piedi alle spalle. A fine round il coach conserva gli ultimi due secondi disponibili.</p></>}
+      {cameraPane && <><div className="mma-pro-camera"><MmaCameraPreview camera={camera} mirrored onReconnect={openCamera}/><canvas ref={camera.canvasRef} style={{transform:'scaleX(-1)'}}/></div>
+        <p role="status">{camera.error || (camera.fresh ? visibility || 'Cerco spalle e anche.' : 'Attendo un fotogramma recente.')}</p>
+        {camera.status==='error' && !camera.previewState && <button className="mma-pro-secondary" onClick={openCamera}>Riprova la fotocamera</button>}</>}
+      {view==='setup' && <div className="mma-pro-controls">
+        {!withCamera ? <button className="mma-pro-primary" onClick={openCamera}><Camera size={17}/> Prepara la fotocamera</button> :
+          <button className="mma-pro-primary" disabled={camera.status!=='ready' || !camera.fresh} onClick={()=>start(true)}><Play size={17}/> Inizia con la fotocamera</button>}
+        <button className="mma-pro-secondary" onClick={()=>start(false)}>Inizia senza fotocamera</button>
+      </div>}
+      {view==='round' && <><div className="mma-pro-clock"><small>{pause?'IN PAUSA':step.phase==='rest'?'RECUPERO':'ROUND '+step.round+'/'+plan.rounds}</small><strong>{Math.floor(left/60)}:{String(left%60).padStart(2,'0')}</strong></div>
+        <h2>{step.text}</h2>{pause && <p role="status">{pause}</p>}
+        <div className="mma-pro-controls">{pause ? <><button className="mma-pro-primary" disabled={busy || (withCamera&&!camera.fresh)} onClick={()=>resume(withCamera)}>Riprendi</button>
+          {withCamera && !camera.fresh && <button className="mma-pro-secondary" onClick={()=>resume(false)}>Continua senza fotocamera</button>}</> :
+          <button className="mma-pro-secondary" onClick={()=>suspend('Allenamento in pausa.')}><Pause size={16}/> Pausa</button>}
+          {withCamera && step.phase==='work' && !pause && <button className="mma-pro-secondary" disabled={busy || !rt.frames.length} onClick={manualReplay}>Ferma gli ultimi 2 secondi</button>}
+          {archive.latest && (pause || step.phase==='rest') && <button className="mma-pro-secondary" onClick={()=>{suspend('Replay in pausa.');setReview(archive.latest);}}>Rivedi il round</button>}
+          <button className="mma-pro-text" disabled={busy} onClick={close}>Salva e termina</button>
+        </div></>}
+      {view==='report' && <><h2>Round completati</h2><p>{clock.completed}/{plan.rounds} round · {durationLabel(clock.activeMs/1000)} di lavoro.</p>
+        {archive.latest && <button className="mma-pro-secondary" onClick={()=>setReview(archive.latest)}>Rivedi il round</button>}
+        <label>Sforzo percepito <select value={effort} onChange={e=>setEffort(e.target.value)}><option value="">Scegli da 0 a 10</option>{Array.from({length:11},(_,n)=><option key={n}>{n}</option>)}</select></label>
+        <button className="mma-pro-primary" disabled={busy} onClick={close}>Salva e chiudi</button></>}
+      {review && <MmaFrameReview key={review.id} rep={review} initialRotation onClose={()=>setReview(null)}/>}
+      {(archive.error || message) && <p role="status">{archive.error || message}</p>}
+    </div>
+  </div>,document.body);
+}
