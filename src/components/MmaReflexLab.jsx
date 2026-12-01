@@ -1,3 +1,4 @@
+import MmaCameraPreview from './MmaCameraPreview';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, Lock, RotateCcw, Video, Volume2, VolumeX, Zap } from 'lucide-react';
@@ -287,7 +288,7 @@ export default function MmaReflexLab({ onClose, initialDrill }) {
       <p className="mma-train-note">Per orientarti: in laboratorio un adulto giovane reagisce a una luce in circa 220 ms; con il telefono si aggiungono circa 60 ms, quindi qui 280–300 ms è un buon tempo. Nei combattenti MMA misurati, reazione 266 ms e poi altri 115 ms per il movimento. Il video resta sul telefono; il ritardo della camera è uguale ogni volta, quindi i tuoi progressi sono veri, e se il telefono lo dichiara viene tolto.</p>
     </section> : <>
       <div className="mma-train-stage" onClick={phase === 'bag' && bag.step !== 'ready' ? (e) => bag.tap(e.clientX, e.clientY) : undefined}>
-        <video ref={camera.videoRef} autoPlay muted playsInline style={{ transform: mirrored ? 'scaleX(-1)' : undefined }} onClick={() => camera.videoRef.current?.play()} />
+        <MmaCameraPreview camera={camera} mirrored={mirrored} onReconnect={()=>camera.start(facing)}/>
         <canvas ref={camera.canvasRef} style={{ transform: mirrored ? 'scaleX(-1)' : undefined }} />
         {camera.status !== 'ready' && camera.status !== 'error' && <div className="mma-train-overlay">{camera.status === 'permission' ? 'Consenti l’uso della fotocamera…' : 'Carico il riconoscimento del corpo…'}</div>}
         {camera.status === 'error' && <div className="mma-train-overlay error">{camera.error}<button onClick={start}>Riprova</button></div>}

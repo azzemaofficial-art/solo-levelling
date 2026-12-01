@@ -425,3 +425,10 @@
 .mma-compare-grid figcaption{font-size:.85rem;margin:.5rem 0}
 .mma-compare-grid .mma-frame-image{width:100%;height:auto}
 .mma-week-archive select{max-width:100%}
+.mma-preview-recovery{position:absolute;inset:auto 8px 8px;z-index:15;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border-radius:10px;background:#102431;color:white}
+.mma-preview-recovery button{min-height:44px;background:#baf3df;color:#132521;border:0;border-radius:8px;padding:6px 12px}
+.mma-preparation-video{display:grid;gap:8px;margin:12px 0}
+.mma-preparation-video label{display:grid;gap:4px}
+.mma-preparation-video iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:8px}
+.mma-preparation-video select{min-width:0;max-width:100%;min-height:44px;background:#172a38;color:#eef8fc}
+.mma-preparation-video a{color:#8ce5dc}

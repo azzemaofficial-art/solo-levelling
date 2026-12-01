@@ -19,6 +19,7 @@ export function openBagMic() {
     if (mic.status === 'on' || mic.status === 'asking') mic.status = 'off';
     try { if (node) node.port.onmessage = null; node?.disconnect(); src?.disconnect(); } catch { /* già staccati */ }
     stream?.getTracks().forEach((t) => t.stop());
+    ctx.onstatechange = null;
     ctx.close?.().catch(() => {});
   }
   (async () => {
@@ -45,8 +46,8 @@ export function openBagMic() {
       };
       src.connect(node);
       node.connect(ctx.destination); // l'uscita è silenzio: serve solo perché il nodo giri su ogni browser
-      // iOS sospende l'audio (chiamata, altra app): si riprende appena si può
-      ctx.onstatechange = () => { if (!closed && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); };
+      // If iOS interrupts audio, release the microphone and continue with video.
+      ctx.onstatechange = () => { if (!closed && ctx.state === 'interrupted') stop(); };
       mic.status = 'on';
     } catch (e) {
       stop();

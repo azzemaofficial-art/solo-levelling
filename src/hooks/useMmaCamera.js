@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { watchCameraPreview } from '../../lib/cameraPreview.js';
 import { createFrameSync, createPoseView, SYNC, toImagePoint as mapToImage } from '../../lib/poseView.js';
 const CONNECTIONS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32],[15,19],[16,20]];
 // lato sinistro del corpo turchese, destro viola: capisci subito quale braccio ha visto
 const LITE_ONLY = 'shadow_monarch_pose_lite_only'; // questo telefono non regge il modello full
-export const TAP_TO_PLAY = 'Tocca il video per avviare la fotocamera.';
 // lato lungo dell'immagine passata al modello: MediaPipe la riduce comunque a 256 px intorno al
 // corpo, quindi 640 non perde dettaglio e costa meno della piena risoluzione da copiare e caricare
 const ANALYSIS_SIDE = 640;
@@ -67,8 +67,20 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
   const runtime = useRef({ generation: 0 }), roiRef = useRef(null), statsRef = useRef({});
   const [status, setStatus] = useState('idle'), [error, setError] = useState(''), [profile, setProfile] = useState(null);
   const [fresh,setFresh] = useState(false);
+  const [previewState,setPreviewState] = useState('');
+  const bindPreview = useCallback(() => {
+    const r = runtime.current;
+    r.preview?.close();
+    r.preview = videoRef.current && r.stream ? watchCameraPreview(videoRef.current,r.stream,setPreviewState) : null;
+  }, []);
+  const attachVideo = useCallback(node => {
+    videoRef.current = node;
+    bindPreview();
+  }, [bindPreview]);
+  const resumePreview = useCallback(() => runtime.current.preview?.play(), []);
   const release = useCallback(() => {
     const r = runtime.current; r.generation++; photos.current.clear();
+    r.preview?.close(); r.preview = null;
     cancelAnimationFrame(r.raf); clearTimeout(r.timeout);
     try { if (r.vfc != null) r.vfcVideo?.cancelVideoFrameCallback?.(r.vfc); } catch { /* già fermo */ }
     r.worker?.terminate(); r.stream?.getTracks().forEach(t => t.stop());
@@ -77,25 +89,43 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
     r.worker = null; r.stream = null; r.ring = null; r.vfc = null; r.vfcVideo = null;
     if (videoRef.current) videoRef.current.srcObject = null;
   }, []);
-  const stop = useCallback(() => { release(); setFresh(false); setStatus('idle'); }, [release]);
+  const stop = useCallback(() => { release(); setFresh(false); setPreviewState(''); setStatus('idle'); }, [release]);
   useEffect(() => release, [release]);
   const start = useCallback(async (facing = 'user') => {
-    release(); setFresh(false); setError(''); setStatus('permission');
+    release(); setFresh(false); setPreviewState(''); setProfile(null); setError(''); setStatus('permission');
     const r = runtime.current, generation = r.generation;
     const current = () => runtime.current.generation === generation;
-    const fail = message => { if (!current()) return; release(); setFresh(false); setError(message); setStatus('error'); };
-    if (!navigator.mediaDevices?.getUserMedia || !window.Worker || !window.createImageBitmap) {
+    const fail = message => { if (!current()) return; release(); setPreviewState(''); setFresh(false); setError(message); setStatus('error'); };
+    if (!navigator.mediaDevices?.getUserMedia) {
       fail('Questo browser non supporta il Coach con camera. Puoi usare la guida a round.'); return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } });
       if (!current()) { stream.getTracks().forEach(t => t.stop()); return; }
       r.stream = stream;
+      bindPreview();
       stream.getVideoTracks()[0].addEventListener('ended', () => fail('La fotocamera si è disconnessa. Riaprila per continuare.'));
       setStatus('loading');
-      const worker = new Worker(new URL('../workers/mmaPose.worker.js', import.meta.url));
+      let analyzing = true;
+      function analysisFailed(message) {
+        if (!current() || !analyzing) return;
+        analyzing = false;
+        cancelAnimationFrame(r.raf); clearTimeout(r.timeout);
+        r.worker?.terminate(); r.worker = null;
+        if (r.vfc != null) r.vfcVideo?.cancelVideoFrameCallback?.(r.vfc);
+        const canvas = canvasRef.current;
+        if (canvas) canvas.getContext('2d')?.clearRect(0,0,canvas.width,canvas.height);
+        setFresh(false); setError(message); setStatus('error');
+      }
+      if (!window.Worker || !window.createImageBitmap) {
+        analysisFailed('L’anteprima è attiva. Questo browser non supporta l’analisi.');
+        return;
+      }
+      let worker;
+      try { worker = new Worker(new URL('../workers/mmaPose.worker.js', import.meta.url)); }
+      catch { analysisFailed('L’anteprima è attiva. Impossibile avviare l’analisi.'); return; }
       r.worker = worker;
-      r.timeout = setTimeout(() => fail('Il modello non si è caricato. Controlla la connessione o continua con la guida a round.'), 35000);
+      r.timeout = setTimeout(() => analysisFailed('Il modello non si è caricato. Controlla la connessione o continua con la guida a round.'), 35000);
       let busy = false, busySince = 0, lastSentT = -Infinity, upgradeReady = false, swapping = false;
       const view = createPoseView({staleMs:SYNC.liveAfter}), sync = createFrameSync();
       // nastro degli ultimi fotogrammi della camera (copie a piena risoluzione), per mostrarli in ritardo
@@ -104,7 +134,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
       let syncOn = minInterval < SYNC.maxGap, copyMs = 0, copies = 0;
       let small = null, smallCtx = null, lastVfcAt = 0, lastLoopAt = 0, polling = false, drawnT = null, overlayErr = false, mirrored = false, mirroredAt = -Infinity;
       const stats = statsRef.current = { results: 0, since: performance.now(), wait: 0, delay: 0, synced: false };
-      worker.onerror = () => fail('Il riconoscimento non si è avviato. Riprova oppure usa la guida a round.');
+      worker.onerror = () => analysisFailed('Il riconoscimento non si è avviato. Riprova oppure usa la guida a round.');
 
       // tempo vero del fotogramma: quando è apparso nel video (presentationTime), regolare ogni ~33 ms.
       // Non captureTime: conterebbe anche il ritardo interno della camera, che la diretta ha uguale,
@@ -129,7 +159,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
         if (next !== fresh) { fresh = next; setFresh(next); }
       }
       const trySend = () => {
-        if (!current() || busy || swapping || document.hidden || !latest || latest.sent) return;
+        if (!analyzing || !current() || busy || swapping || document.hidden || !latest || latest.sent) return;
         const now = performance.now();
         // modello preciso scaricato: cambio solo a fotogrammi fermi e in un momento tranquillo
         if (upgradeReady && canSwapRef.current?.()) { upgradeReady = false; swapping = true; busySince = now; worker.postMessage({ type: 'swap' }); return; }
@@ -139,7 +169,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
         f.sent = true; busy = true; busySince = now; lastSentT = f.t;
         const roi = roiRef.current;
         Promise.resolve().then(() => makeBitmap(src, ringW || src.videoWidth, ringH || src.videoHeight)).then((bitmap) => {
-          if (!current()) { bitmap.close(); return; }
+          if (!analyzing || !current()) { bitmap.close(); return; }
           if (recording.current?.()) {
             try {
               preview ||= document.createElement('canvas');
@@ -152,7 +182,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
             } catch { /* Pose frames remain available if image encoding is unavailable. */ }
           }
           worker.postMessage({ type: 'frame', bitmap, time: f.t, aspect: f.aspect, roi }, [bitmap]);
-        }).catch(() => { busy = false; fail('La fotocamera non fornisce immagini leggibili. Riprova.'); });
+        }).catch(() => { busy = false; analysisFailed('La fotocamera non fornisce immagini leggibili. Riprova.'); });
       };
       // nuovo fotogramma della camera
       const capture = (t) => {
@@ -180,7 +210,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
       const watchVideo = (video) => {
         try { if (r.vfc != null) r.vfcVideo?.cancelVideoFrameCallback?.(r.vfc); } catch { /* già fermo */ }
         const cb = (now, meta) => {
-          if (!current() || r.vfcVideo !== video || polling) return;
+          if (!analyzing || !current() || r.vfcVideo !== video || polling) return;
           r.vfc = video.requestVideoFrameCallback(cb); lastVfcAt = performance.now();
           // ritardo interno della camera (scatto → video), se il telefono lo dichiara: serve ai riflessi
           const lag = meta?.presentationTime - meta?.captureTime;
@@ -191,8 +221,8 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
       };
 
       worker.onmessage = ({ data }) => {
-        if (!current()) return;
-        if (data.type === 'error') { fail(data.message); return; }
+        if (!analyzing || !current()) return;
+        if (data.type === 'error') { analysisFailed(data.message); return; }
         if (data.type === 'upgradeReady') upgradeReady = true;
         // il worker torna al lite perché il full è lento: niente fotogrammi finché non ha finito
         if (data.type === 'swapping') { swapping = true; busySince = performance.now(); }
@@ -216,7 +246,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
         }
       };
       function loop() {
-        if (!current()) return;
+        if (!analyzing || !current()) return;
         r.raf = requestAnimationFrame(loop);
         const video = videoRef.current, canvas = canvasRef.current, now = performance.now();
         // fotogrammi nuovi: requestVideoFrameCallback col tempo vero; se manca (o smette di arrivare
@@ -227,8 +257,8 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
         if (video && !polling && typeof video.requestVideoFrameCallback === 'function' && r.vfcVideo !== video) watchVideo(video);
         if (!polling && video && (!r.vfcVideo || (!video.paused && now - lastVfcAt > 1500))) polling = true;
         if (polling && video && video.currentTime !== lastVideoTime) { lastVideoTime = video.currentTime; capture(now); }
-        if (busy && now - busySince > 5000) { fail('Il riconoscimento non risponde. Riprova con la camera o passa alla guida.'); return; }
-        if (swapping) { if (now - busySince > 30000) fail('Il riconoscimento non risponde. Riprova con la camera o passa alla guida.'); }
+        if (busy && now - busySince > 5000) { analysisFailed('Il riconoscimento non risponde. Riprova con la camera o passa alla guida.'); return; }
+        if (swapping) { if (now - busySince > 30000) analysisFailed('Il riconoscimento non risponde. Riprova con la camera o passa alla guida.'); }
         else trySend();
         // lo scheletro si ridisegna a ogni aggiornamento dello schermo, non solo quando il modello risponde
         if (!canvas || !ringW) return;
@@ -265,18 +295,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
     } catch (e) {
       fail(e.name === 'NotAllowedError' ? 'Accesso alla fotocamera non consentito. Abilitalo nel browser oppure usa la guida senza camera.' : e.name === 'NotFoundError' ? 'Nessuna fotocamera disponibile. Puoi allenarti con la guida a round.' : 'Fotocamera occupata o non disponibile. Chiudi le altre app che la usano e riprova.');
     }
-  }, [release, minInterval]);
-  useEffect(() => {
-    const video = videoRef.current, stream = runtime.current.stream;
-    if (!stream || !video) return;
-    // riassegnare lo stesso stream a ogni cambio di stato interrompeva il play() precedente
-    // (AbortError) e lasciava un finto "tocca il video" che metteva in pausa la sessione
-    if (video.srcObject !== stream) video.srcObject = stream;
-    const playing = () => setError((e) => (e === TAP_TO_PLAY ? '' : e));
-    video.addEventListener('playing', playing);
-    if (video.paused) video.play().then(playing).catch((e) => { if (e?.name !== 'AbortError') setError(TAP_TO_PLAY); });
-    return () => video.removeEventListener('playing', playing);
-  }, [status]);
+  }, [release, minInterval, bindPreview]);
   // tocco sullo schermo → punto 0–1 dell'immagine (come i punti dello scheletro), con object-fit e specchio
   const toImagePoint = useCallback((clientX, clientY) => {
     const video = videoRef.current, el = canvasRef.current || video;
@@ -306,5 +325,5 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
     const s = statsRef.current, secs = (performance.now() - (s.since ?? 0)) / 1000;
     return { camFps: runtime.current.stream?.getVideoTracks?.()[0]?.getSettings?.().frameRate ?? null, resultsPerSec: secs > 0 ? s.results / secs : 0, waitMs: Math.round(s.wait || 0), imageDelayMs: Math.round(s.delay || 0), synced: Boolean(s.synced), camLagMs: s.camLag != null ? Math.round(s.camLag) : null };
   }, []);
-  return { videoRef, canvasRef, start, stop, status, error, fresh, profile, toImagePoint, setRoi, grabFrame, getStats, photoAt };
+  return { videoRef, attachVideo, resumePreview, previewState, canvasRef, start, stop, status, error, fresh, profile, toImagePoint, setRoi, grabFrame, getStats, photoAt };
 }

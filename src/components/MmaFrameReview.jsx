@@ -92,6 +92,7 @@ export default function MmaFrameReview({ rep, onClose }) {
     } catch (e) { msg(e.message || 'Salvataggio non riuscito.'); } finally {setBusy(false);}
   }
   const frame=frames?.[i];
+  const sampleGap = i>0 && frame ? frame.t-frames[i-1].t : null;
   return <section className="mma-reference mma-frame-review" aria-label="Revisione della ripetizione">
     <header><h3>{rep.title}</h3><button type="button" onClick={onClose}>Chiudi replay</button></header>
     {frame ? <>
@@ -104,6 +105,7 @@ export default function MmaFrameReview({ rep, onClose }) {
         <button onClick={()=>{if(i===frames.length-1)setI(0);play(!playing);}}>{playing?'Ferma':'Riproduci ½×'}</button>
         <button disabled={i===frames.length-1} onClick={()=>jump(i+1)}>Avanti →</button></div>
       <div className="mma-reference-options">{[['L','Sinistro'],['R','Destro']].map(([s,label])=><button key={s} aria-pressed={s===side} onClick={()=>setSide(s)}>Braccio {label.toLowerCase()}</button>)}</div>
+      {sampleGap!=null && <p>Intervallo dal fotogramma precedente · {sampleGap} ms{sampleGap>150 ? ' · Campionamento discontinuo in questo tratto.' : ''}</p>}
       <h4>Perché il coach è intervenuto</h4>
       {rep.explanation && <p>{rep.explanation}</p>}
       {rep.marks.map((m,n)=><div key={n}><b>{m.label}</b>{m.peak!=null && m.peak>=0 && m.peak<=frames.at(-1).t && <button onClick={()=>{jump(nearestFrame(frames,m.peak)); if(m.side)setSide(m.side);}}>Vai al picco</button>}

@@ -1,3 +1,4 @@
+import MmaCameraPreview from './MmaCameraPreview';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, RotateCcw, SkipForward, Video, Volume2, VolumeX } from 'lucide-react';
@@ -195,7 +196,7 @@ export default function MmaTeach({ onClose, onDone, initialStance }) {
 
     {phase !== 'setup' && phase !== 'done' && <>
       <div className="mma-train-stage">
-        <video ref={camera.videoRef} autoPlay muted playsInline style={{ transform: mirrored ? 'scaleX(-1)' : undefined }} onClick={() => camera.videoRef.current?.play()} />
+        <MmaCameraPreview camera={camera} mirrored={mirrored} onReconnect={()=>camera.start(facing)}/>
         <canvas ref={camera.canvasRef} style={{ transform: mirrored ? 'scaleX(-1)' : undefined }} />
         {camera.status !== 'ready' && camera.status !== 'error' && <div className="mma-train-overlay">{camera.status === 'permission' ? 'Consenti l’uso della fotocamera…' : 'Carico il riconoscimento del corpo…'}</div>}
         {camera.status === 'error' && <div className="mma-train-overlay error">{camera.error}<button onClick={start}>Riprova</button></div>}

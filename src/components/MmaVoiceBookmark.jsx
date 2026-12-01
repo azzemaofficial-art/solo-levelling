@@ -1,17 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 export default function MmaVoiceBookmark({ canMark, onMark }) {
-  const recognition = useRef(null), audio = useRef(null), timer = useRef(null), busy = useRef(false);
+  const recognition = useRef(null), audio = useRef(null), busy = useRef(false);
   const current = useRef(null);
   current.current = { canMark, onMark };
   const [listening,setListening] = useState(false), [status,setStatus] = useState('');
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
   function stop() {
-    clearTimeout(timer.current);
     const rec = recognition.current;
     recognition.current = null;
-    if (rec) { rec.onend = rec.onerror = rec.onresult = null; rec.abort(); }
+    if (rec) { rec.onend = rec.onerror = rec.onresult = null; try { rec.abort(); } catch { /* Il browser ha già chiuso il microfono. */ } }
     const ctx = audio.current;
     audio.current = null;
     ctx?.close().catch(()=>{});
@@ -58,7 +57,9 @@ export default function MmaVoiceBookmark({ canMark, onMark }) {
     rec.onerror = e => { if (e.error !== 'no-speech' && recognition.current === rec) failed(); };
     rec.onend = () => {
       if (recognition.current !== rec) return;
-      timer.current = setTimeout(()=>{ if (recognition.current === rec) { try { rec.start(); } catch { failed(); } } },400);
+      stop();
+      setListening(false);
+      setStatus('Ascolto terminato. Tocca «Attiva il comando» per riaccenderlo, oppure usa il pulsante durante il round.');
     };
     try {
       rec.start(); setListening(true); setStatus('');
