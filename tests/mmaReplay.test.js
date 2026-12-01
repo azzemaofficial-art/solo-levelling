@@ -70,3 +70,28 @@ test('un giudizio tardivo sostituisce il precedente nel rapporto settimanale',()
   const picked=chooseReview([rep,{...rep,id:'b',bookmarked:true},{...rep,id:'c',verdict:'disputed'}]);
   assert.equal(picked.rep.id,'c');
 });
+
+test('la proiezione sovrapposta sospende l’angolo, anche con alta visibilità',()=>{
+  const p = [];
+  for (const [i,x,y] of [[11,.4,.3],[12,.6,.3],[13,.35,.4],[14,.65,.4],[15,.5,.5],[16,.501,.5],[23,.45,.6],[24,.55,.6]]) {
+    p[i] = {x,y,visibility:.99};
+  }
+  const read = () => armAt(packFrame({points:p,t:0},0),'R',1.5);
+  assert.equal(read().states[2],'overlap');
+  assert.equal(read().angle,null);
+  p[16].x=.7;
+  assert.ok(Number.isFinite(read().angle));
+  p[16].visibility=.55;
+  assert.equal(read().angle,null);
+  p[16].x=1.1;
+  assert.equal(read().states[2],'missing');
+});
+
+test('anche una sola interruzione lunga richiede nuovi campioni per la partenza automatica',()=>{
+  const p=Array.from({length:33},(_,i)=>({x:.3+.01*i,y:.5,visibility:1})), history=[];
+  for(let t=0;t<=600;t+=100) framingSample(p,t,history);
+  assert.equal(framingSample(p,970,history),null);
+  for(let t=1070;t<=1670;t+=100) framingSample(p,t,history);
+  p[16].visibility=.55;
+  assert.equal(framingSample(p,1770,history)[5],false);
+});

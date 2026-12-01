@@ -66,6 +66,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
   const photoAt = useCallback(t => photos.current.get(t) || null, []);
   const runtime = useRef({ generation: 0 }), roiRef = useRef(null), statsRef = useRef({});
   const [status, setStatus] = useState('idle'), [error, setError] = useState(''), [profile, setProfile] = useState(null);
+  const [fresh,setFresh] = useState(false);
   const release = useCallback(() => {
     const r = runtime.current; r.generation++; photos.current.clear();
     cancelAnimationFrame(r.raf); clearTimeout(r.timeout);
@@ -76,13 +77,13 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
     r.worker = null; r.stream = null; r.ring = null; r.vfc = null; r.vfcVideo = null;
     if (videoRef.current) videoRef.current.srcObject = null;
   }, []);
-  const stop = useCallback(() => { release(); setStatus('idle'); }, [release]);
+  const stop = useCallback(() => { release(); setFresh(false); setStatus('idle'); }, [release]);
   useEffect(() => release, [release]);
   const start = useCallback(async (facing = 'user') => {
-    release(); setError(''); setStatus('permission');
+    release(); setFresh(false); setError(''); setStatus('permission');
     const r = runtime.current, generation = r.generation;
     const current = () => runtime.current.generation === generation;
-    const fail = message => { if (!current()) return; release(); setError(message); setStatus('error'); };
+    const fail = message => { if (!current()) return; release(); setFresh(false); setError(message); setStatus('error'); };
     if (!navigator.mediaDevices?.getUserMedia || !window.Worker || !window.createImageBitmap) {
       fail('Questo browser non supporta il Coach con camera. Puoi usare la guida a round.'); return;
     }
@@ -96,7 +97,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
       r.worker = worker;
       r.timeout = setTimeout(() => fail('Il modello non si è caricato. Controlla la connessione o continua con la guida a round.'), 35000);
       let busy = false, busySince = 0, lastSentT = -Infinity, upgradeReady = false, swapping = false;
-      const view = createPoseView(), sync = createFrameSync();
+      const view = createPoseView({staleMs:SYNC.liveAfter}), sync = createFrameSync();
       // nastro degli ultimi fotogrammi della camera (copie a piena risoluzione), per mostrarli in ritardo
       const ring = r.ring = [];
       let ringW = 0, ringH = 0, head = -1, latest = null, lastT = -Infinity, lastVideoTime = -1;
@@ -122,7 +123,11 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
         return createImageBitmap(src);
       };
       // manda al modello l'ultimo fotogramma, appena è libero (non aspetta il prossimo aggiornamento dello schermo)
-      let preview;
+      let preview, lastResultTime = -Infinity, fresh = false;
+      function updateFresh(now) {
+        const next = now - lastResultTime <= SYNC.liveAfter;
+        if (next !== fresh) { fresh = next; setFresh(next); }
+      }
       const trySend = () => {
         if (!current() || busy || swapping || document.hidden || !latest || latest.sent) return;
         const now = performance.now();
@@ -200,8 +205,12 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
           busy = false;
           const now = performance.now();
           stats.results += 1; stats.wait += ((now - data.time) - stats.wait) * 0.1;
-          view.push(data.display || data.points, data.time);
-          sync.result(data.time, data.display || data.points, now);
+          lastResultTime = data.time;
+          updateFresh(now);
+          const display = (data.display || data.points)?.map(p =>
+            p && p.visibility >= .4 && p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1 ? p : null);
+          view.push(display, data.time);
+          sync.result(data.time, display, now);
           trySend(); // il modello riparte subito sull'ultimo fotogramma, poi si giudica questo
           onFrameRef.current(data.points, data.time, data.aspect, data.world, { roiThumb: data.roiThumb });
         }
@@ -212,6 +221,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
         const video = videoRef.current, canvas = canvasRef.current, now = performance.now();
         // fotogrammi nuovi: requestVideoFrameCallback col tempo vero; se manca (o smette di arrivare
         // col video in play) si torna a guardare se il video è andato avanti, come prima
+        updateFresh(now);
         if (now - lastLoopAt > 500) lastVfcAt = now; // tornati dallo sfondo: non è un blocco
         lastLoopAt = now;
         if (video && !polling && typeof video.requestVideoFrameCallback === 'function' && r.vfcVideo !== video) watchVideo(video);
@@ -296,5 +306,5 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
     const s = statsRef.current, secs = (performance.now() - (s.since ?? 0)) / 1000;
     return { camFps: runtime.current.stream?.getVideoTracks?.()[0]?.getSettings?.().frameRate ?? null, resultsPerSec: secs > 0 ? s.results / secs : 0, waitMs: Math.round(s.wait || 0), imageDelayMs: Math.round(s.delay || 0), synced: Boolean(s.synced), camLagMs: s.camLag != null ? Math.round(s.camLag) : null };
   }, []);
-  return { videoRef, canvasRef, start, stop, status, error, profile, toImagePoint, setRoi, grabFrame, getStats, photoAt };
+  return { videoRef, canvasRef, start, stop, status, error, fresh, profile, toImagePoint, setRoi, grabFrame, getStats, photoAt };
 }

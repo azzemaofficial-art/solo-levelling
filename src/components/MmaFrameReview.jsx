@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ARM_STATUS } from '../../lib/armVisibility.js';
 import { CLIP_JOINTS } from '../../lib/mmaClips.js';
 import { armAt, feedbackPacket, flushReviews, getFrames, pendingReview, getRep, saveFeedback, queueReview } from '../../lib/mmaReplay.js';
 
@@ -11,8 +12,8 @@ export function FrameView({ frame, side, rep, point, editing, onPick, highlight 
     const url = URL.createObjectURL(frame.photo);
     setPhoto({ blob:frame.photo, url }); return () => URL.revokeObjectURL(url);
   }, [frame]);
-  const { points, angle } = armAt(frame, side, rep.aspect);
-  const weak = points.some(p => p && p[2] < 65);
+  const { points, states, angle } = armAt(frame, side, rep.aspect);
+  const weak = states.includes('weak');
   const missing = JOINT_NAMES.filter((_, n) => !points[n]);
   const url = photo && photo.blob === frame.photo ? photo.url : null;
   const coords = points.map(p => p && [rep.mirrored ? 1000-p[0] : p[0], p[1]/rep.aspect]);
@@ -36,9 +37,9 @@ export function FrameView({ frame, side, rep, point, editing, onPick, highlight 
       {coords.map((p,n) => p && highlight === JOINT_NAMES[n] && <circle key={'focus'+n} cx={p[0]} cy={p[1]} r="23" fill="none" stroke="#fff" strokeWidth="5"/>)}
       {point && <circle cx={rep.mirrored?1000-point[0]:point[0]} cy={point[1]/rep.aspect} r="19" fill="none" stroke="white" strokeDasharray="9 5" strokeWidth="6"/>}
     </svg>
-    <p>{JOINT_NAMES.map((name,i) => <span className={'mma-joint j'+i} key={name}>{name}{!points[i] ? ' · non visibile' : points[i][2] < 65 ? ' · incerto' : ' · visibile'} </span>)}</p>
-    <p>Angolo del gomito sullo schermo <b>{angle == null || weak ? 'non leggibile' : angle+'°'}</b>{!frame.photo && ' · solo scheletro'}</p>
-    {missing.length > 0 ? <p>Per misurare l’angolo manca un punto leggibile: {missing.join(', ').toLowerCase()}.</p> : weak && <p>Un punto è incerto in questo fotogramma. Scorri per cercare una lettura più chiara.</p>}
+    <p>{JOINT_NAMES.map((name,i) => <span className={'mma-joint j'+i} key={name}>{name}{' · '+ARM_STATUS[states[i]]} </span>)}</p>
+    <p>Angolo del gomito sullo schermo <b>{angle == null ? 'non leggibile' : angle+'°'}</b>{!frame.photo && ' · solo scheletro'}</p>
+    {states.includes('overlap') ? <p>I punti destro e sinistro si sovrappongono nell’immagine. L’angolo del gomito resta sospeso.</p> : missing.length > 0 ? <p>Per misurare l’angolo manca un punto leggibile: {missing.join(', ').toLowerCase()}.</p> : weak && <p>Un punto è incerto in questo fotogramma. Scorri per cercare una lettura più chiara.</p>}
   </>;
 }
 

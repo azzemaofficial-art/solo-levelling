@@ -63,3 +63,22 @@ test('filtro del disegno: leviga il tremolio e frena un salto impossibile del bu
   assert.ok(after[11].x - before[11].x < 0.15, `spalla: salto seguito ${(after[11].x - before[11].x).toFixed(2)}`);
   assert.ok(after[15].x - before[15].x > 0.2, `polso: seguito ${(after[15].x - before[15].x).toFixed(2)}`);
 });
+
+test('un polso riapparso riparte dalla posizione misurata dopo un fotogramma vuoto',()=>{
+  const view=createPoseView({staleMs:300});
+  view.push(pose(.2),0); view.frame(10);
+  const covered=pose(.2); covered[16]=null;
+  view.push(covered,40);
+  view.push(pose(.7),80);
+  assert.equal(view.frame(80)[16].x,.7+.016);
+  assert.equal(view.frame(381),null);
+  view.push(pose(.3),450);
+  assert.equal(view.frame(450)[16].x,.3+.016);
+});
+
+test('il filtro grafico evita di trascinare il polso da una posizione coperta',()=>{
+  const filter=createImageFilter(DISPLAY_FILTER);
+  filter.apply(pose(.2),0);
+  filter.apply(pose(.1,.5,.1),33);
+  assert.equal(filter.apply(pose(.7),66)[16].x,.7+.016);
+});
