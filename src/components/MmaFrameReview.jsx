@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ARM_STATUS } from '../../lib/armVisibility.js';
 import { CLIP_JOINTS } from '../../lib/mmaClips.js';
-import { armAt, feedbackPacket, flushReviews, getFrames, getOwnSession, pendingReview, getRep, saveFeedback, queueReview } from '../../lib/mmaReplay.js';
+import { armAt, feedbackPacket, flushReviews, getFrames, getOwnSession, pendingReview, getRep, replayPhotoBlob, saveFeedback, queueReview } from '../../lib/mmaReplay.js';
 
 import { JOINT_NAMES, evidenceFor, firstEvidence, nearestFrame } from '../../lib/mmaReviewFocus.js';
 import { ROTATION_CAUSES, ROTATION_CHOICES, ROTATION_JOINT, ROTATION_MOVEMENTS, movementAt, rotationAnnotations, rotationAt, rotationReferenceFrame } from '../../lib/mmaRotationReview.js';
@@ -18,14 +18,15 @@ function TorsoLines({ frame, rep, reference = false }) {
 export function FrameView({ frame, side, rep, point, editing, onPick, highlight, torso = false, referenceFrame }) {
   const [photo, setPhoto] = useState(null);
   useEffect(() => {
-    if (!frame?.photo) { setPhoto(null); return; }
-    const url = URL.createObjectURL(frame.photo);
-    setPhoto({ blob:frame.photo, url }); return () => URL.revokeObjectURL(url);
+    const blob=replayPhotoBlob(frame?.photo);
+    if (!blob) { setPhoto(null); return; }
+    const url = URL.createObjectURL(blob);
+    setPhoto({ source:frame.photo, url }); return () => URL.revokeObjectURL(url);
   }, [frame]);
   const { points, states, angle } = armAt(frame, side, rep.aspect);
   const weak = states.includes('weak');
   const missing = JOINT_NAMES.filter((_, n) => !points[n]);
-  const url = photo && photo.blob === frame.photo ? photo.url : null;
+  const url = photo && photo.source === frame.photo ? photo.url : null;
   const coords = points.map(p => p && [rep.mirrored ? 1000-p[0] : p[0], p[1]/rep.aspect]);
   return <>
     <svg className="mma-frame-image" viewBox={'0 0 1000 '+1000/rep.aspect} role="img" aria-label={torso ? 'Linee delle spalle e delle anche nel fotogramma' : 'Spalla, gomito e polso osservati nel fotogramma'} onClick={e=>{
@@ -65,8 +66,7 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
   const [torso,showTorso] = useState(initialRotation);
   const [positioned,setPositioned] = useState(false);
   const [overlay,setOverlay] = useState(false);
-  const [cause,setCause] = useState(''), [rotationNote,setRotationNote] = useState('');
-  const [pickedMotion,setPickedMotion] = useState(null), [session,setSession] = useState(null);
+  const [rotationDraft,setRotationDraft] = useState(null), [session,setSession] = useState(null);
   function focusOn(target) {
     if (!target) return;
     setFocus(target); setI(target.index); play(false);
@@ -82,7 +82,7 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
     let active=true;
     Promise.all([getFrames(rep.id),getRep(rep.id),getOwnSession(rep.session)]).then(([data,latest,ownerSession])=>{ if (active) {
       const loaded = data?.saved || [], current = latest || rep;
-      setSession(ownerSession); setPickedMotion(null);
+      setSession(ownerSession); setRotationDraft(null);
       setFrames(loaded); setRow(current); setVerdict(current.verdict || '');
       focusOn(firstEvidence(current, loaded));
       if (current.feedback && loaded[current.feedback.frame]) restore(current.feedback);
@@ -117,19 +117,20 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
   const ratings=rotationAnnotations(row);
   const selectedRating=ratings.find(f=>f.frame===i);
   const shownRating=selectedRating || ratings[0];
-  useEffect(()=>{
-    setCause(selectedRating?.cause || ''); setRotationNote(selectedRating?.note || ''); setPickedMotion(null);
-  },[i,selectedRating]);
+  const draft=rotationDraft?.frame===i ? rotationDraft : selectedRating;
+  const cause=draft?.cause || '', rotationNote=draft?.note || '';
   const sampleGap = i>0 && frame ? frame.t-frames[i-1].t : null;
   const reading = torso && frame ? rotationAt(frames,i,rep.aspect) : null;
   const inferredMotion=movementAt({...row, exerciseId:row.exerciseId || session?.exerciseId, sessionMode:row.sessionMode || session?.mode},frame?.t);
-  const movement=(pickedMotion?.frame===i && pickedMotion.value) || selectedRating?.movement || inferredMotion;
+  const movement=draft?.movement || inferredMotion;
+  function editRotation(change) { setRotationDraft({frame:i,movement,cause,note:rotationNote,...change}); }
   async function rateRotation(choice) {
     play(false); setBusy(true);
     try {
       const feedback = { joint:ROTATION_JOINT, rotation:choice, movement, frame:i, timeMs:frame.t, reading:reading.state, cause, note:rotationNote.trim(),
         ...(reading.state === 'clear' && {fromMs:reading.fromMs, shoulders:reading.shoulders, hips:reading.hips}), updatedAt:Date.now() };
       setRow(await saveFeedback(rep.id,feedback));
+      setRotationDraft(d=>d?.frame===feedback.frame ? null : d);
       msg('Lettura salvata. Il coach la usa per la settimana successiva su questo dispositivo.');
     } catch { msg('Impossibile salvare la lettura. Riprova.'); } finally { setBusy(false); }
   }
@@ -165,10 +166,10 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
         {reading.state === 'clear' ? <><p>Dal fotogramma {reading.start+1} al {i+1} ({reading.fromMs}–{reading.toMs} ms), la larghezza sullo schermo cambia di <b>{reading.shoulders>0?'+':''}{reading.shoulders}% del busto</b> alle spalle e <b>{reading.hips>0?'+':''}{reading.hips}%</b> alle anche. La camera osserva la proiezione da questa posizione.</p>
           <button aria-pressed={overlay} onClick={()=>setOverlay(!overlay)}>Sovrapponi l’inizio del tratto</button>{overlay && <p>Le linee più tenui mostrano il fotogramma {reading.start+1}.</p>}</>
           : <p><b>Confronto sospeso.</b> {reading.text}</p>}
-        <label>Movimento al fotogramma <select value={movement} onChange={e=>setPickedMotion({frame:i,value:e.target.value})}>{Object.entries(ROTATION_MOVEMENTS).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+        <label>Movimento al fotogramma <select value={movement} onChange={e=>editRotation({movement:e.target.value})}>{Object.entries(ROTATION_MOVEMENTS).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
         <details><summary>Aggiungi un dettaglio al feedback</summary>
-          <label>Cosa è successo nella ripresa? <select value={cause} onChange={e=>setCause(e.target.value)}><option value="">Scegli, se lo sai</option>{Object.entries(ROTATION_CAUSES).map(([key,title])=><option key={key} value={key}>{title}</option>)}</select></label>
-          <label>Nota per il coach <textarea maxLength={500} value={rotationNote} onChange={e=>setRotationNote(e.target.value)}/></label>
+          <label>Cosa è successo nella ripresa? <select value={cause} onChange={e=>editRotation({cause:e.target.value})}><option value="">Scegli, se lo sai</option>{Object.entries(ROTATION_CAUSES).map(([key,title])=><option key={key} value={key}>{title}</option>)}</select></label>
+          <label>Nota per il coach <textarea maxLength={500} value={rotationNote} onChange={e=>editRotation({note:e.target.value})}/></label>
         </details>
         <fieldset className="mma-verdict"><legend>Come leggi questo tratto?</legend>{Object.entries(ROTATION_CHOICES).map(([id,label])=><button key={id} disabled={busy} aria-pressed={selectedRating?.rotation===id} onClick={()=>rateRotation(id)}>{label}</button>)}</fieldset>
         {shownRating && <p>Il tuo riscontro al fotogramma {shownRating.frame+1} · {ROTATION_CHOICES[shownRating.rotation]}. <button onClick={()=>jump(shownRating.frame)}>Rivedi il punto</button><button disabled={busy} onClick={sendRotation}>Invia lettura al coach</button></p>}

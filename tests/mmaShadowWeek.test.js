@@ -5,13 +5,24 @@ import { weeklyShadowPlan } from '../lib/mmaShadowWeek.js';
 import { advanceGuidedClock, initialGuidedClock } from '../lib/weeklyConditioning.js';
 import { weekPlan } from '../lib/mmaFighterPath.js';
 import { weeklyReview } from '../scripts/punch-training/revisione-settimanale.mjs';
-import { feedbackPacket, weekOf } from '../lib/mmaReplay.js';
+import { encodeReplayPhoto, feedbackPacket, replayPhotoBlob, weekOf } from '../lib/mmaReplay.js';
 
 const at=+new Date(2026,11,2,12);
 const rep={id:'rep',session:'session',at,sessionAt:at,title:'Sequenza',sessionMode:'combo',round:1,
   marks:[{label:'Jab',start:0,end:75,issues:[]},{label:'Diretto',start:100,end:160,issues:[]}]};
 const note={frame:3,timeMs:140,reading:'clear',rotation:'differs',cause:'covered',updatedAt:at+10};
 const marked={...rep,rotationReview:note};
+
+test('il replay conserva i byte della foto, riapre le vecchie immagini e lascia le foto fuori dal feedback',async()=>{
+  const values=Uint8Array.of(0,255,42), original=new Blob([values],{type:'image/jpeg'});
+  const encoded=await encodeReplayPhoto(original);
+  assert.ok(encoded.bytes instanceof ArrayBuffer);
+  const reopened=replayPhotoBlob(structuredClone(encoded));
+  assert.deepEqual(new Uint8Array(await reopened.arrayBuffer()),values);assert.equal(reopened.type,original.type);
+  assert.equal(replayPhotoBlob(original),original);assert.equal(replayPhotoBlob(await encodeReplayPhoto(null)),null);
+  assert.equal(await encodeReplayPhoto({arrayBuffer:()=>Promise.reject(new Error('Foto illeggibile'))}),null);
+  assert.deepEqual(feedbackPacket(rep,[{t:0,points:[],photo:encoded}],{...note,frame:0}).frames,[{t:0,points:[]}]);
+});
 
 test('solo il movimento sotto il fotogramma segnalato identifica il cross dentro una combo',()=>{
   assert.equal(movementAt(rep,45),'combo');
