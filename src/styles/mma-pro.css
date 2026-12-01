@@ -417,3 +417,11 @@
 .mma-frame-image{display:block;width:100%;max-height:48vh;background:#07101b}
 .mma-joint{margin-right:7px}.mma-joint.j0{color:#7aebd2}.mma-joint.j1{color:#ffc76e}.mma-joint.j2{color:#d5a2ff}
 .mma-frame-review button:disabled{opacity:.45}
+.mma-review-focus,.mma-framing-check{padding:10px 12px;border-left:3px solid #7aebd2;background:#10232b}
+.mma-verdict{margin:12px 0;border:1px solid #3c5666;border-radius:8px}
+.mma-verdict button[aria-pressed=true]{border-color:#7aebd2;color:#7aebd2}
+.mma-compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mma-compare-grid figure{margin:0;min-width:0}
+.mma-compare-grid figcaption{font-size:.85rem;margin:.5rem 0}
+.mma-compare-grid .mma-frame-image{width:100%;height:auto}
+.mma-week-archive select{max-width:100%}

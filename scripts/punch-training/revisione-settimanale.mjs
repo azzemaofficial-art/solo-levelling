@@ -15,10 +15,26 @@ export function weeklyReview(items, week) {
   }
   const entries=[...unique.values()], sessions=entries.filter(r=>r.type==='session');
   const notes=entries.filter(r=>r.type==='annotation');
-  const issues={};
-  for(const s of sessions) for(const [key,n] of Object.entries(s.counts?.issues || {})) issues[key]=(issues[key]||0)+n;
+  const automaticIssues = {}, confirmedIssues = {}, reviews = new Map();
+  function record(id, verdict, revision, issues) {
+    if (!['confirmed','disputed'].includes(verdict)) return;
+    if ((reviews.get(id)?.revision ?? -1) <= revision) reviews.set(id,{verdict,revision,issues});
+  }
+  for(const s of sessions) {
+    for(const [key,n] of Object.entries(s.counts?.issues || {})) automaticIssues[key]=(automaticIssues[key]||0)+n;
+    for(const r of s.counts?.reviewedReps || []) record(r.id,r.verdict,r.revision,r.issues);
+  }
+  for(const note of notes) {
+    const keys = new Set((note.marks || []).flatMap(m => (m.issues || []).map(i=>i.key)));
+    record(note.rep,note.feedback?.verdict,note.feedback?.updatedAt ?? note.revision ?? 0,[...keys]);
+  }
+  const verdicts = {confirmed:0, disputed:0};
+  for(const r of reviews.values()) {
+    verdicts[r.verdict]++;
+    if (r.verdict === 'confirmed') for(const key of r.issues) confirmedIssues[key]=(confirmedIssues[key]||0)+1;
+  }
   return {week, sessions:sessions.map(s=>({title:s.title,date:new Date(s.at).toISOString(),mode:s.mode,completed:s.completed,effort:s.effort,guard:s.guard,counts:s.counts})),
-    repetitions:sessions.reduce((n,s)=>n+(s.counts?.reps||0),0), issues,
+    repetitions:sessions.reduce((n,s)=>n+(s.counts?.reps||0),0), issues:confirmedIssues, automaticIssues, verdicts,
     annotations:notes.map(r=>({session:r.session,rep:r.rep,title:r.title,joints:r.joints,aspect:r.aspect,feedback:r.feedback,
       original:r.marks,explanation:r.explanation,windowStartsAt:r.from,frames:r.frames}))};
 }

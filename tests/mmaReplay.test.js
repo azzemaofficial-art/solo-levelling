@@ -34,3 +34,39 @@ test('la revisione settimanale prende l’ultima versione e il feedback contiene
   assert.equal(out.sessions[0].effort,5);
   assert.equal(out.repetitions,1);
 });
+
+import { chooseReview, firstEvidence, framingSample } from '../lib/mmaReviewFocus.js';
+
+test('il replay distingue un campione osservato da un’intera finestra',()=>{
+  const rep={marks:[{side:'L',start:0,end:90,peak:60,issues:[{key:'guard'}]}]};
+  const frames=[0,30,60,90].map(t=>({t,guard:{R:t!==30}}));
+  const evidence=firstEvidence(rep,frames);
+  assert.deepEqual([evidence.index,evidence.side,evidence.joint],[1,'R','Polso']);
+  assert.match(firstEvidence(rep,frames.map(f=>({t:f.t}))).label,/finestra/);
+  rep.marks[0].issues=[{key:'elbow'}];
+  assert.equal(firstEvidence(rep,frames).index,2);
+  rep.marks[0].peak=400;
+  assert.equal(firstEvidence(rep,frames),null);
+});
+
+test('la calibrazione usa più campioni e nota un polso che sparisce',()=>{
+  const p=Array.from({length:33},()=>({x:.5,y:.5,visibility:1})), history=[];
+  assert.equal(framingSample(p,0,history),null);
+  p[16].visibility=.1;
+  for(let t=100;t<700;t+=100) framingSample(p,t,history);
+  assert.deepEqual(framingSample(p,700,history),[true,true,true,true,true,false]);
+  assert.equal(framingSample(p,2500,history),null);
+});
+
+test('un giudizio tardivo sostituisce il precedente nel rapporto settimanale',()=>{
+  const at=new Date(2026,11,1).getTime(), rep={id:'r',marks:[{issues:[{key:'elbow'}]}],count:4,verdict:'confirmed',verdictAt:2};
+  const counts=reviewCounts([rep]);
+  assert.equal(counts.confirmedIssues.elbow,1);
+  const items=[{id:'s',at,type:'session',counts},{id:'a',at,type:'annotation',rep:'r',revision:4,feedback:{verdict:'disputed'},marks:rep.marks}];
+  const out=weeklyReview(items,weekOf(at));
+  assert.deepEqual(out.verdicts,{confirmed:0,disputed:1});
+  assert.deepEqual(out.issues,{});
+  assert.equal(out.automaticIssues.elbow,1);
+  const picked=chooseReview([rep,{...rep,id:'b',bookmarked:true},{...rep,id:'c',verdict:'disputed'}]);
+  assert.equal(picked.rep.id,'c');
+});

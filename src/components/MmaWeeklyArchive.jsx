@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { exportWeek, flushReviews, repetitions, reviewCounts, sessions, weekOf } from '../../lib/mmaReplay';
 import { readMmaStore } from '../../lib/mmaCoachStorage';
 import { mmaLessons } from '../data/mmaPath';
+import MmaReplayCompare from './MmaReplayCompare';
 import MmaFrameReview from './MmaFrameReview';
 
 const when = at => new Date(at).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -31,15 +32,16 @@ export default function MmaWeeklyArchive() {
     return ()=>{active=false;};
   },[open,week,revision]);
   const group=list.filter(s=>weekOf(s.at)===week), rows=Object.values(choices).flat();
-  const counts=reviewCounts(rows), issues=Object.entries(counts.issues).sort((a,b)=>b[1]-a[1]);
+  const counts=reviewCounts(rows), issues=Object.entries(counts.confirmedIssues).sort((a,b)=>b[1]-a[1]);
   return <details className="mma-reference mma-week-archive" onToggle={e=>show(e.currentTarget.open)}>
     <summary>Archivio allenamenti e revisione settimanale</summary>
     {open && <>
       <label>Settimana dal <select value={week} onChange={e=>{setWeek(e.target.value);setCurrent(null);setRep(null);setChoices({});}}>
         {[...new Set([weekOf(Date.now()),week,...list.map(s=>weekOf(s.at))])].sort().reverse().map(w=><option key={w}>{w}</option>)}</select></label>
       <p>{group.length} allenamenti · {counts.reps} replay · {counts.corrections} ripetizioni con correzioni · {counts.annotated} con una tua nota</p>
+      {rows.length>0 && <p>Letture delle ripetizioni · {counts.verdicts.confirmed} confermate · {counts.verdicts.disputed} contestate · {counts.verdicts.unreviewed} senza giudizio</p>}
       {counts.visibility.samples>0 && <p>Nei gesti con braccio identificato, su {counts.visibility.samples} osservazioni: spalla visibile {counts.visibility.shoulder}, gomito {counts.visibility.elbow}, polso {counts.visibility.wrist}.</p>}
-      {issues.length>0 && <p>Correzioni più frequenti · {issues.slice(0,3).map(([key,n])=>(issueNames[key] || key)+' ('+n+')').join(' · ')}</p>}
+      {issues.length>0 && <p>Correzioni nelle letture confermate · {issues.slice(0,3).map(([key,n])=>(issueNames[key] || key)+' ('+n+')').join(' · ')}</p>}
       {group.length>0 && <button onClick={async()=>{
         try {
           const data=await exportWeek(group), url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
@@ -47,11 +49,12 @@ export default function MmaWeeklyArchive() {
           setTimeout(()=>URL.revokeObjectURL(url),30000);
         } catch {setError('Esportazione non riuscita. Riprova.');}
       }}>Esporta settimana per la revisione · senza immagini</button>}
-      {counts.annotated>0 && <details><summary>Ripetizioni da verificare</summary>{rows.filter(r=>r.feedback).map(r=><button key={r.id} onClick={()=>{setRep(r);setCurrent(r.session);}}>{r.title} · {r.feedback.joint} · {r.feedback.note}</button>)}</details>}
+      {rows.some(r=>r.feedback && r.verdict!=='confirmed') && <details><summary>Ripetizioni da verificare</summary>{rows.filter(r=>r.feedback && r.verdict!=='confirmed').map(r=><button key={r.id} onClick={()=>{setRep(r);setCurrent(r.session);}}>{r.title} · {r.feedback.joint} · {r.feedback.note || (r.verdict==='disputed' ? 'Lettura contestata' : 'Punto indicato')}</button>)}</details>}
       {group.map(s=><div key={s.id}><button onClick={()=>{setCurrent(current===s.id?null:s.id);setRep(null);}}>{when(s.at)} · {s.title}</button>
         {s.id===current && <div><p>{s.finished?'Seduta conclusa':'Seduta avviata'}{s.effort!=null?' · Sforzo '+s.effort+'/10':''} · {(choices[s.id]||[]).length} replay</p>
-          {(choices[s.id]||[]).slice().sort((a,b)=>a.first-b.first).map((r,i)=><button key={r.id} onClick={()=>setRep(r)}>Rivedi {i+1} · {r.title}</button>)}</div>}</div>)}
+          {(choices[s.id]||[]).slice().sort((a,b)=>a.first-b.first).map((r,i)=><button key={r.id} onClick={()=>setRep(r)}>Rivedi {i+1} · {r.title}{r.bookmarked && ' · Segnalibro'}</button>)}</div>}</div>)}
       {rep && <MmaFrameReview key={rep.id} rep={rep} onClose={()=>{setRep(null);refresh(n=>n+1);}}/>}
+      {rep && <MmaReplayCompare key={'compare-'+rep.id} rep={rep} sessions={list}/>}
       {error && <p role="alert">{error}</p>}
     </>}
   </details>;

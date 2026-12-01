@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, GraduationCap, Pause, Play, RotateCcw, ThumbsDown, ThumbsUp, Video, Volume2, VolumeX, X } from 'lucide-react';
 import useMmaArchive from '../hooks/useMmaArchive';
+import MmaSessionReview from './MmaSessionReview';
 import MmaFrameReview from './MmaFrameReview';
 import useMmaCamera from '../hooks/useMmaCamera';
 import MmaFigure, { useSkeletonPlayer } from './MmaFigure';
@@ -290,7 +291,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
   useEffect(() => {
     if (phase !== 'countdown') return undefined;
     if (count === 0) {
-      if (!archive.session.current || archive.session.current.finished) archive.begin(combo.name,'combo');
+      if (!archive.session.current || archive.session.current.finished) archive.begin(combo.name,'combo',{exerciseId:combo.id, cameraView:phone || null});
       judgeRef.current.abort(); // un gesto rimasto a metà dalla ripetizione prima non conta
       repRef.current = { start: performance.now(), lastActive: 0, lastLive: 0 };
       setLabel(null);
@@ -463,6 +464,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
 
       {phase === 'summary' && <section className="mma-train-summary">
         <small>FINE SERIE</small>
+        <MmaSessionReview sessionId={archive.session.current?.id} latest={archive.latest} revision={replay?.frameReview?.id} onOpen={r=>setReplay({frameReview:r,moves:[]})}/>
         <h3>Media {avg}/100</h3>
         <div className="mma-train-bars">{results.map((r, i) => <i key={i} style={{ height: `${Math.max(8, r.total)}%` }} className={`grade-${r.grade}`} title={`${i + 1}: ${r.total}`} />)}</div>
         {bagHits && <p>Colpi a segno sul sacco: <b>{bagHits.hits} su {bagHits.total}</b>.</p>}

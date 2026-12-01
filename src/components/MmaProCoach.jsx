@@ -11,6 +11,9 @@ import { createComboJudge, rateGesture, strikeIdFor, visibleGestures } from '../
 import { CAMERA_CUES, loadPath, savePath, studioCameraTrial } from '../../lib/mmaSecretPath';
 import { MmaExperienceComparison, MmaEffortReview } from './MmaExperienceComparison';
 import useMmaArchive from '../hooks/useMmaArchive';
+import MmaVoiceBookmark from './MmaVoiceBookmark';
+import MmaSessionReview from './MmaSessionReview';
+import { framingSample, JOINT_NAMES } from '../../lib/mmaReviewFocus.js';
 import MmaFrameReview from './MmaFrameReview';
 import MmaSecretFocus from './MmaSecretFocus';
 import MmaStrikeHud from './MmaStrikeHud';
@@ -33,6 +36,7 @@ export default function MmaProCoach({ lesson, onClose }) {
   const archive = useMmaArchive();
   const [reviewing, setReviewing] = useState(null);
   const reviewCam = useRef(null), frameAspect = useRef(1), mirrorRef = useRef(true);
+  const framingHistory = useRef([]), workSince = useRef(0);
   const teaching = mmaCoaching[lesson.id];
   const [view, setView] = useState('setup'), [mode, setMode] = useState('guided');
   const [stance, setStance] = useState(() => readMmaStore().lastSession?.stance === 'southpaw' ? 'southpaw' : 'orthodox');
@@ -175,7 +179,10 @@ export default function MmaProCoach({ lesson, onClose }) {
       pose.bothGuard = pose.arms.L.guard && pose.arms.R.guard;
     }
     const next = observerRef.current.update(points, at, { aspect, active: working, pose });
-    if (state.view === 'calibrate') next.calibration = readinessRef.current.progress;
+    if (state.view === 'calibrate') {
+      next.calibration = readinessRef.current.progress;
+      next.framing = framingSample(points, at, framingHistory.current);
+    }
     next.hint = read.hint; next.ready = read.ok;
     lastFrame.current = performance.now();
     if (performance.now() - lastUI.current > 150) { lastUI.current = performance.now(); setSignal(next); }
@@ -184,7 +191,7 @@ export default function MmaProCoach({ lesson, onClose }) {
     if (state.view === 'session' && state.paused === LOST_PAUSE && lostRef.current.paused) {
       if (read.visible) {
         lostRef.current.back ??= at;
-        if (at - lostRef.current.back > 1000) { lostRef.current = { paused: false, back: null }; judge?.abort(); setPaused(''); speak('Ti rivedo. Riprendiamo.', true); }
+        if (at - lostRef.current.back > 1000) { workSince.current = performance.now(); lostRef.current = { paused: false, back: null }; judge?.abort(); setPaused(''); speak('Ti rivedo. Riprendiamo.', true); }
       } else lostRef.current.back = null;
     }
     if (working && next.cue !== 'ready' && next.cue !== 'framing' && next.cue !== 'guard' && performance.now() - cueSpoken.current.at > 6500 && performance.now() - tipRef.current.at > 2500) {
@@ -261,7 +268,10 @@ export default function MmaProCoach({ lesson, onClose }) {
       if (current.phase === 'work') activeMs.current += Math.min(delta, current.remaining);
       const next = advanceMmaClock(current, delta, config);
       if (current.phase === 'work' && next.phase !== 'work') { completeRound(current.round); observerRef.current.resetGesture(); }
-      if (current.phase !== 'work' && next.phase === 'work') roundStart.current = observerRef.current.snapshot();
+      if (current.phase !== 'work' && next.phase === 'work') {
+        workSince.current = now;
+        roundStart.current = observerRef.current.snapshot();
+      }
       clockRef.current = next; setClock(next);
       if (next.phase === 'done') finish();
     }, 100);
@@ -283,11 +293,12 @@ export default function MmaProCoach({ lesson, onClose }) {
   useEffect(() => { if (view === 'session' && warmupIndex > 0 && !paused) speak(warmupCues[warmupIndex], true); }, [warmupIndex, view, paused, speak]);
   // pronto in guardia → si parte da solo (niente corsa al telefono per toccare "Inizia")
   useEffect(() => {
-    if (view !== 'calibrate' || !signal.calibrated || camera.status !== 'ready' || autoStartRef.current) return;
+    if (view !== 'calibrate' || !signal.calibrated || !signal.framing?.every(Boolean) || camera.status !== 'ready' || autoStartRef.current) return;
     autoStartRef.current = true;
     begin('camera');
   });
   const freshTracking = () => {
+    framingHistory.current = [];
     observerRef.current = createMmaObserver({ lessonId: lesson.id, lead: stance === 'southpaw' ? 'R' : 'L', external: true });
     saveSpeed(meterRef.current?.session());
     const scale = readTorsoInfo();
@@ -301,7 +312,7 @@ export default function MmaProCoach({ lesson, onClose }) {
     freshTracking(); setMode('camera'); setView('calibrate'); speak('Appoggia il telefono, allontanati e mettiti in guardia. Parto da solo appena ti vedo.', true); camera.start(facing);
   };
   const begin = chosenMode => {
-    archive.begin(lesson.title, chosenMode); setReviewing(null);
+    archive.begin(lesson.title, chosenMode, {exerciseId:lesson.id, cameraView:lesson.phone || null}); setReviewing(null);
     setEffort(null); setChecks([]);
     if (chosenMode === 'guided') { camera.stop(); observerRef.current = createMmaObserver({ lessonId: lesson.id }); }
     lostRef.current = { paused: false, back: null };
@@ -314,11 +325,24 @@ export default function MmaProCoach({ lesson, onClose }) {
     lostRef.current = {paused:false,back:null}; judgeRef.current?.abort();
     observerRef.current.resetGesture(); setPaused('Replay in pausa.'); window.speechSynthesis?.cancel();
   };
+  async function saveWindow(bookmarked) {
+    if (live.current.paused || clockRef.current.phase !== 'work') return null;
+    const judge = judgeRef.current;
+    const now = performance.now(), start = Math.max(now - 2000, workSince.current);
+    const frames = judge?.frames().filter(f => f.t >= start) || [];
+    if (!frames.length) return null;
+    const end = frames.at(-1).t;
+    const gestures = visibleGestures([], judge.gestures().filter(g => g.start >= frames[0].t && g.end <= end && g.limb === 'arm'))
+      .map(g => ({g, label:MOVES[strikeIdFor(g)]?.name || 'Movimento del braccio', issues:rateGesture(g)?.issues || []}));
+    return archive.capture({frames, bookmarked, gestures, round:clockRef.current.round, photoAt:camera.photoAt,
+      aspect:frameAspect.current, mirrored:mirrorRef.current, title:'Sequenza scelta da te',
+      explanation:gestures.length ? 'Gesti riconosciuti nella finestra scelta.' : 'In questa finestra il coach non ha riconosciuto un gesto completo.'});
+  }
   const togglePause = () => {
     setReviewing(null);
     observerRef.current.resetGesture(); judgeRef.current?.abort(); lostRef.current = { paused: false, back: null };
     if (!paused) { setPaused('Prenditi il tempo che serve.'); window.speechSynthesis?.cancel(); }
-    else { setPaused(''); speak('Riprendi con controllo.', true); }
+    else { workSince.current = performance.now(); setPaused(''); speak('Riprendi con controllo.', true); }
   };
   const updateReflection = (nextChecks, nextEffort) => {
     setChecks(nextChecks); setEffort(nextEffort);
@@ -344,6 +368,7 @@ export default function MmaProCoach({ lesson, onClose }) {
         {report.feetCoverage != null && <p>Entrambe le caviglie visibili per il {report.feetCoverage}% del tempo osservato.</p>}
         {report.roundLog.length > 0 && <section className="mma-pro-card"><h3>Round per round</h3>{report.roundLog.map(row => <div className="mma-pro-round-result" key={row.round}><b>0{row.round}</b><span>{report.mode === 'camera' ? `${timeText(row.observedMs)} osservati` : 'Pratica guidata'}</span>{punchLesson && report.mode === 'camera' && <span>{row.jab} jab · {row.cross} cross</span>}{row.focus && <span>{row.focus}</span>}<Check size={15} /></div>)}</section>}
         <section className="mma-pro-card"><span className="mma-pro-eyebrow">LA TUA VALUTAZIONE</span><h3>Cosa sei riuscito a controllare?</h3><p>Questi aspetti completano ciò che la camera può vedere.</p><div className="mma-pro-checks">{teaching.checklist.map((text, index) => <label key={text}><input type="checkbox" checked={checks.includes(index)} onChange={() => updateReflection(checks.includes(index) ? checks.filter(i => i !== index) : [...checks,index], effort)} /><span>{text}</span></label>)}</div></section>
+        <MmaSessionReview sessionId={report.archiveId} latest={archive.latest} revision={reviewing?.id} onOpen={setReviewing}/>
         {archive.latest && <button className="mma-pro-secondary" onClick={()=>setReviewing(archive.latest)}>Rivedi ultima ripetizione</button>}
         {reviewing && <MmaFrameReview key={reviewing.id} rep={reviewing} onClose={()=>setReviewing(null)} />}
         <MmaEffortReview report={report} prior={previousComparableSession(report, history, 'effort')} onChange={n => updateReflection(checks, n)} />
@@ -352,11 +377,12 @@ export default function MmaProCoach({ lesson, onClose }) {
         <button className="mma-pro-primary" onClick={close}>Torna al percorso <ArrowRight size={17} /></button>
       </div> : <div className="mma-pro-workspace">
         <section className="mma-pro-visual">
-          {mode === 'camera' && view !== 'setup' ? <div className="mma-pro-camera">{view === 'session' && <MmaStrikeHud hit={hit} source={scaleSource} />}<video ref={camera.videoRef} autoPlay muted playsInline style={{ transform: facing === 'user' ? 'scaleX(-1)' : undefined }} onClick={() => camera.videoRef.current?.play()} /><canvas ref={camera.canvasRef} style={{ transform: facing === 'user' ? 'scaleX(-1)' : undefined }} />{view === 'session' && strike && <div key={strike.n} className={`mma-live-label ${strike.score == null ? 'unclear' : strike.tip ? 'fix' : ''}`}>{strike.score == null ? '?' : strike.name}</div>}{view === 'session' && guardAlert && <div className="mma-guard-alert">{guardAlert}</div>}<div className={`mma-pro-tracking ${readyCamera && signal.pose.visible ? 'good' : ''}`}><i />{camera.status === 'permission' ? 'Attendo il permesso camera' : camera.status === 'loading' ? 'Carico il riconoscimento…' : !readyCamera ? 'Camera non disponibile' : signal.pose.full ? 'Corpo intero visibile' : signal.pose.visible ? 'Busto visibile · piedi fuori quadro' : 'Cerca un’inquadratura completa'}{readyCamera && camera.profile && <em className="mma-pro-precision">{camera.profile.model === 'full' ? '3D · precisione alta' : '3D · standard'}</em>}</div>{view === 'calibrate' && <div className="mma-pro-calibration"><Focus size={30} /><strong>{signal.calibrated ? 'Ti vedo. Si parte!' : signal.hint || 'Mettiti in guardia davanti al telefono.'}</strong><p>{signal.calibrated ? 'La sessione parte da sola.' : 'Tieni il telefono fermo all’altezza del petto e inquadra anche i piedi. Mantieni la posizione indicata per questa lezione.'}</p><div role="progressbar" aria-label="Preparazione inquadratura" aria-valuenow={Math.round(signal.calibration * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${signal.calibration * 100}%` }} /></div></div>}</div> : <MmaTechnique kind={teaching.demo} steps={teaching.steps} stance={stance} compact={view === 'session'} />}
+          {mode === 'camera' && view !== 'setup' ? <div className="mma-pro-camera">{view === 'session' && <MmaStrikeHud hit={hit} source={scaleSource} />}<video ref={camera.videoRef} autoPlay muted playsInline style={{ transform: facing === 'user' ? 'scaleX(-1)' : undefined }} onClick={() => camera.videoRef.current?.play()} /><canvas ref={camera.canvasRef} style={{ transform: facing === 'user' ? 'scaleX(-1)' : undefined }} />{view === 'session' && strike && <div key={strike.n} className={`mma-live-label ${strike.score == null ? 'unclear' : strike.tip ? 'fix' : ''}`}>{strike.score == null ? '?' : strike.name}</div>}{view === 'session' && guardAlert && <div className="mma-guard-alert">{guardAlert}</div>}<div className={`mma-pro-tracking ${readyCamera && signal.pose.visible ? 'good' : ''}`}><i />{camera.status === 'permission' ? 'Attendo il permesso camera' : camera.status === 'loading' ? 'Carico il riconoscimento…' : !readyCamera ? 'Camera non disponibile' : signal.pose.full ? 'Corpo intero visibile' : signal.pose.visible ? 'Busto visibile · piedi fuori quadro' : 'Cerca un’inquadratura completa'}{readyCamera && camera.profile && <em className="mma-pro-precision">{camera.profile.model === 'full' ? '3D · precisione alta' : '3D · standard'}</em>}</div>{view === 'calibrate' && <div className="mma-pro-calibration"><Focus size={30} /><strong>{signal.calibrated ? (signal.framing?.every(Boolean) ? 'Ti vedo. Si parte!' : 'Controlla i punti visibili') : signal.hint || 'Mettiti in guardia davanti al telefono.'}</strong><p>{signal.calibrated ? 'Partenza automatica con entrambi i bracci leggibili.' : 'Tieni il telefono fermo all’altezza del petto e inquadra anche i piedi. Mantieni la posizione indicata per questa lezione.'}</p><div role="progressbar" aria-label="Preparazione inquadratura" aria-valuenow={Math.round(signal.calibration * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${signal.calibration * 100}%` }} /></div></div>}</div> : <MmaTechnique kind={teaching.demo} steps={teaching.steps} stance={stance} compact={view === 'session'} />}
           {view === 'session' && <div className={`mma-pro-correction ${paused ? 'paused' : ''}`} role="status"><small>{paused ? 'PAUSA' : mode === 'guided' ? 'FOCUS' : 'IL COACH OSSERVA'}</small><strong>{activeCue}</strong>{mode === 'camera' && punchLesson && <span>{signal.stats.jab || 0} jab · {signal.stats.cross || 0} cross{lesson.id === 'one-two' ? ` · ${signal.stats.combos || 0} sequenze 1–2` : ''}</span>}{mode === 'camera' && strike && <div className={`mma-pro-strike ${strike.tip ? 'fix' : 'clean'}`} key={strike.n} aria-live="polite"><b>{strike.name}</b><i>{strike.score}</i><small>{strike.tip || 'Movimento registrato'}</small></div>}</div>}
           {view !== 'session' && <div className="mma-pro-observation"><ShieldCheck size={18} /><div><strong>Cosa osserviamo</strong><p>{teaching.measured}</p></div></div>}
         </section>
         <aside className="mma-pro-controls">
+          {!teaching.guidedOnly && (view === 'setup' || mode === 'camera') && <MmaVoiceBookmark canMark={view==='session' && clock.phase==='work' && !paused} onMark={()=>saveWindow(true)}/>}
           {view === 'setup' && <>
             <section><span className="mma-pro-eyebrow">L’OBIETTIVO DI OGGI</span><h2>{teaching.objective}</h2></section>
             <MmaExperienceComparison />
@@ -374,9 +400,16 @@ export default function MmaProCoach({ lesson, onClose }) {
           </>}
           {view === 'calibrate' && <>
             <span className="mma-pro-eyebrow">PRIMA DI COMINCIARE</span><h2>Metti il coach nella posizione giusta.</h2><MmaCameraSetup stance={stance} compact /><ol className="mma-pro-placement"><li>Telefono fermo, all’altezza del petto, <b>{lesson.phone === 'front' ? 'davanti a te' : 'di lato'}</b>, a 2 metri.</li><li><b>Colpisci davanti a te, non verso il telefono</b>: il pugno che arriva dritto alla camera non si vede.</li><li>Luce davanti a te, niente controluce.</li><li>Di profilo puoi leggere il gomito in gradi e la variazione della distanza tra le anche in percentuale del busto.</li></ol>
+            <section className="mma-framing-check"><h3>Controllo dei due bracci</h3>
+              {signal.framing ? ['Sinistro','Destro'].map((side,n)=>{
+                const missing=JOINT_NAMES.filter((_,i)=>!signal.framing[n*3+i]);
+                return <p key={side}>{side} · {missing.length ? 'Lettura intermittente: '+missing.join(', ').toLowerCase() : 'Tre punti visibili'}</p>;
+              }) : <p>Attendo una breve sequenza di fotogrammi.</p>}
+              {signal.framing?.includes(false) && <p>Sposta leggermente il telefono per separare i due bracci nell’immagine.</p>}
+            </section>
             {camera.error && <p role="alert" className="mma-pro-error">{camera.error}</p>}
             <button className="mma-pro-primary" disabled={!signal.calibrated || !readyCamera} onClick={() => begin('camera')}>Inizia la sessione <Play size={16} /></button>
-            <p className="mma-pro-note">Non serve toccare: appena ti vedo in guardia per un secondo, la sessione parte da sola.</p>
+            <p className="mma-pro-note">Con entrambi i bracci leggibili si parte in automatico. A calibrazione completata puoi anche avviare il round con i punti disponibili.</p>
             <div className="mma-pro-inline-actions"><button onClick={() => { freshTracking(); camera.start(facing); }}>Riprova camera</button><button onClick={() => { const next = facing === 'user' ? 'environment' : 'user'; setFacing(next); freshTracking(); camera.start(next); }}>Cambia camera</button></div>
             <button className="mma-pro-secondary" onClick={() => begin('guided')}>Continua senza fotocamera</button><button className="mma-pro-text" onClick={() => { camera.stop(); setView('setup'); }}>Modifica la sessione</button>
           </>}
@@ -384,15 +417,12 @@ export default function MmaProCoach({ lesson, onClose }) {
             {mode === 'camera' && <>
               <button className="mma-pro-secondary" disabled={!archive.latest} onClick={()=>{togglePauseForReview();setReviewing(archive.latest);}}>Ferma e rivedi la ripetizione</button>
               <button className="mma-pro-secondary" onClick={async ()=>{
-                const all=judgeRef.current?.frames() || [], end=all.at(-1)?.t;
-                if(!all.length)return;
+                const saving = saveWindow(false);
                 togglePauseForReview();
-                const gestures=visibleGestures([],judgeRef.current.gestures().filter(g=>g.start>=end-2000 && g.end<=end && g.limb==='arm'))
-                  .map(g=>({g,label:MOVES[strikeIdFor(g)]?.name || 'Movimento del braccio',issues:rateGesture(g)?.issues || []}));
-                const r=await archive.capture({frames:all.filter(f=>f.t>=end-2000),photoAt:camera.photoAt,aspect:frameAspect.current,mirrored:mirrorRef.current,title:'Sequenza scelta da te',
-                  round:clockRef.current.round,gestures,explanation:gestures.length?'Gesti riconosciuti nella finestra scelta.':'In questa finestra il coach non ha riconosciuto un gesto completo.'});
+                const r = await saving;
                 if(r)setReviewing(r);
-              }} disabled={clock.phase!=='work' || !judgeRef.current?.frames().length}>Ferma gli ultimi 2 secondi</button>
+              }} disabled={Boolean(paused) || clock.phase!=='work' || !judgeRef.current?.frames().length}>Ferma gli ultimi 2 secondi</button>
+              {clock.phase==='rest' && <MmaSessionReview sessionId={archive.session.current?.id} latest={archive.latest} round={clock.completed} onOpen={r=>{togglePauseForReview();setReviewing(r);}}/>}
               {reviewing && <MmaFrameReview key={reviewing.id} rep={reviewing} onClose={()=>setReviewing(null)}/>}
             </>}
             <div className="mma-pro-round-dots">{Array.from({ length: config.rounds },(_, i) => <span className={i < clock.completed ? 'done' : i + 1 === clock.round ? 'current' : ''} key={i}>{i < clock.completed ? <Check size={12} /> : String(i + 1).padStart(2,'0')}</span>)}<small>{clock.completed}/{config.rounds} COMPLETATI</small></div>

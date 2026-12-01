@@ -20,9 +20,9 @@ export default function useMmaArchive() {
     }
     putSession(row).catch(() => setError('Memoria locale indisponibile. Salvataggio della seduta non riuscito.'));
   }, []);
-  const begin = useCallback((title, mode) => {
+  const begin = useCallback((title, mode, setup = {}) => {
     setLatest(null); setError('');
-    saveSession(newSession(title, mode));
+    saveSession({...newSession(title, mode), ...setup});
   }, [saveSession]);
   const update = useCallback(fields => {
     if (session.current) saveSession({ ...session.current, ...fields, updatedAt: Date.now() });
