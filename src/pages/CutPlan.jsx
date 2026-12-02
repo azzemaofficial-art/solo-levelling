@@ -4,10 +4,13 @@ import ProtocolIcon from '../components/ProtocolIcon';
 import { dayNames, evidence, mealWeeks, nutritionRules, phases as mainPhases, recipes, swapGroup, swapPools, trainingDays as mainDays } from '../data/cutPlan';
 import { massaDishes, massaWeeks } from '../data/menuMassa';
 import { massaEvidence, massaPhaseOf, massaPhases, massaRules, massaTrainingDays, massaWeekIndex, MASSA_START } from '../data/massaPlan';
-import { alternativesFor, applyMealPrefs, applyMenu16, pickKey, recipeFor, togglePref, weekPrep, weekShopping } from '../utils/mealPrefs';
+import { alternativesFor, applyMealPrefs, applyMenu16, familyMassMenu, pickKey, recipeFor, togglePref, weekPrep, weekShopping } from '../utils/mealPrefs';
 import { menu16Dishes, menu16Weeks } from '../data/menu16';
 import LikedRecipeReview, { SuperBurst } from '../components/LikedRecipeReview';
 import { queueDislike, useSharedDislikes } from '../utils/sharedDislikes';
+import useFamilyMenu from '../hooks/useFamilyMenu';
+import FamilyMenuControls from '../components/FamilyMenuControls';
+import { familyOpened, landingKey } from '../utils/familyMenuLink';
 import MealAlternatives from '../components/MealAlternatives';
 import { unicaGuideId, videosFor } from '../data/exerciseVideos';
 import { dayTargetFor, formatKg, useCutProfile } from '../utils/cutProfile';
@@ -15,7 +18,7 @@ import { CUT_PLAN_KEY, CUT_SYNC_EVENT, CUT_XP } from '../utils/cutSync';
 import { dateOfWeekday, durationMinutes, kindForSession, logWorkout, unlogWorkout } from '../utils/trainingLog';
 import TrainingLog, { useTrainingLog } from '../components/TrainingLog';
 import { StrengthPanel, ThisWeekCard, WeeksHistory, YearStats } from '../components/WeeksPanel';
-import { PLAN_START, planWeekIndex, weekMonday } from '../utils/planWeeks';
+import { PLAN_START, planWeekIndex, weekMonday, weekRangeLabel } from '../utils/planWeeks';
 import { cutTrainingForWeek, previousLift } from '../data/cutTrainingWeek';
 import { weekPlan } from '../../lib/mmaFighterPath.js';
 import useWeeklyConditioning from '../hooks/useWeeklyConditioning';
@@ -28,6 +31,7 @@ import WeightTrend from '../components/WeightTrend';
 import '../styles/cut-plan.css';
 
 const KEY = CUT_PLAN_KEY;
+const EMPTY_CHOICES = {};
 // piatti su cui si può mettere 👍 / 👎 (i pasti fissi no): src/utils/mealPrefs.js
 const NEW_DISHES = [...menu16Dishes, ...massaDishes].filter((dish) => dish.family);
 const SWAPPABLE = new Set([...Object.values(swapPools).flat().map((dish) => dish.id), ...NEW_DISHES.map((dish) => dish.id)]);
@@ -69,6 +73,7 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
   const personalPlan = usesFixedMenu(chatId);
   const massPlan = usesMassPlan(chatId);
   const fixedMenu = personalPlan || massPlan;
+  const family = useFamilyMenu(chatId, fixedMenu);
   // il carattere del manga si scarica solo per lui
   useEffect(() => {
     if (!massPlan || document.getElementById('manga-font')) return;
@@ -76,35 +81,49 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
     document.head.appendChild(link);
   }, [massPlan]);
   const phases = massPlan ? massaPhases : mainPhases;
-  const oldWeeks = massPlan ? 0 : OLD_WEEKS;
-  const totalWeeks = massPlan ? massaWeeks.length : TOTAL_WEEKS;
+  const personalMassMenu = massPlan && !family.reader;
+  const oldWeeks = personalMassMenu ? 0 : OLD_WEEKS;
+  const totalWeeks = personalMassMenu ? massaWeeks.length : TOTAL_WEEKS;
   // le dosi massa sono già sue: niente riproporzione sul metabolismo
   const dayTarget = (index, base) => (massPlan ? base : dayTargetFor(profile, index, base));
   const trainingLog = useTrainingLog();
   const [profileForm, setProfileForm] = useState(() => emptyProfileForm(profile));
   const [profileError, setProfileError] = useState('');
   const [saved, setSaved] = useState(readSaved);
-  const [week, setWeek] = useState(() => (massPlan ? massaWeekIndex() : Math.min(TOTAL_WEEKS - 1, Math.max(0, Number(readSaved().week || 0)))));
+  const [selectedWeek, setWeek] = useState(() => family.reader ? planWeekIndex() : massPlan ? massaWeekIndex() :
+    Math.min(TOTAL_WEEKS - 1, Math.max(0, Number(readSaved().week || 0))));
+  const week = Math.min(totalWeeks - 1, selectedWeek);
   // foto delle ricette nuove non ancora caricate: al loro posto un’icona
   // 👍 / 👎 sui piatti: salvati nel piano; un 👎 sostituisce quel piatto in tutte le settimane
-  const mealPrefs = saved.mealPrefs || {};
+  const localMenu = family.reader ? EMPTY_CHOICES : saved;
+  const mealPrefs = family.data?.prefs || localMenu.mealPrefs || EMPTY_CHOICES;
+  const mealPicks = family.data?.picks || localMenu.mealPicks || EMPTY_CHOICES;
   const shared = useSharedDislikes(fixedMenu || view === 'food');
   const [reviewIds, setReviewIds] = useState([]);
-  const plannedWeeks = useMemo(() => (massPlan ? applyMenu16(saved.mealPrefs || {}, saved.mealPicks || {}, massaWeeks, 0) : [...applyMealPrefs(mealWeeks, saved.mealPrefs || {}), ...applyMenu16(saved.mealPrefs || {}, saved.mealPicks || {})]), [massPlan, saved.mealPrefs, saved.mealPicks]);
+  const plannedWeeks = useMemo(() => {
+    if (massPlan && !family.reader) return applyMenu16(mealPrefs, mealPicks, massaWeeks, 0);
+    const later = massPlan ? familyMassMenu(massaWeeks, mealPrefs, mealPicks, saved.mealPrefs, saved.mealPicks) : applyMenu16(mealPrefs, mealPicks);
+    return [...applyMealPrefs(mealWeeks, mealPrefs), ...later];
+  }, [massPlan, family.reader, mealPrefs, mealPicks, saved.mealPrefs, saved.mealPicks]);
   const people = saved.people || 1;
   const [altSlot, setAltSlot] = useState(null);
   const setMealPick = (slot, id) => {
+    if (family.reader) return;
     const key = pickKey(week, day, slot.label);
+    family.change('s:' + key, id || '');
     setSaved((prev) => { const picks = { ...prev.mealPicks }; if (id) picks[key] = id; else delete picks[key]; return { ...prev, mealPicks: picks }; });
     setAltSlot(null);
   };
   const [superBurst, setSuperBurst] = useState(null); // { id, n }: l'ultimo super like, per l'animazione
   const setMealPref = (id, value) => {
+    if (family.reader) return;
     const wasDown = mealPrefs[id] === 'down';
     const willBeDown = value === 'down' && !wasDown;
     if (wasDown !== willBeDown) queueDislike(id, willBeDown);
     if (value === 'super' && mealPrefs[id] !== 'super') setSuperBurst({ id, n: Date.now() });
-    setSaved((prev) => ({ ...prev, mealPrefs: togglePref(prev.mealPrefs, id, value) }));
+    const prefs = togglePref(mealPrefs, id, value);
+    family.change('v:' + id, prefs[id] || '');
+    setSaved((prev) => ({ ...prev, mealPrefs: prefs }));
   };
   const bursting = (id) => superBurst?.id === id && mealPrefs[id] === 'super';
   const [missingImages, setMissingImages] = useState({});
@@ -132,6 +151,27 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
   const [progressTab, setProgressTab] = useState('settimane');
   const planStart = massPlan ? MASSA_START : PLAN_START;
   const [pickedDay, setDay] = useState(null);
+  useEffect(() => {
+    if (view !== 'food' || !fixedMenu) return;
+    function openWeek() {
+      const key = landingKey(chatId);
+      const landing = sessionStorage.getItem(key);
+      if (!landing) return;
+      sessionStorage.removeItem(key);
+      const invite = JSON.parse(landing);
+      if (invite.date === getLocalDateKey() && invite.week >= 1 && invite.week <= TOTAL_WEEKS && invite.day >= 1 && invite.day <= 7 &&
+          Number.isInteger(invite.week) && Number.isInteger(invite.day)) {
+        setWeek(invite.week - 1);
+        setDay(invite.day - 1);
+      } else {
+        setWeek(planWeekIndex());
+        setDay(null);
+      }
+    }
+    openWeek();
+    window.addEventListener(familyOpened, openWeek);
+    return () => window.removeEventListener(familyOpened, openWeek);
+  }, [chatId, fixedMenu, massPlan, view]);
   const day = pickedDay ?? getMondayIndex();
   const [light, setLight] = useState(false);
   const currentWeek = planWeekIndex(new Date(), planStart);
@@ -155,7 +195,14 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
   const [pushups, setPushups] = useState('');
   const [pullups, setPullups] = useState('');
   const [load, setLoad] = useState('');
-  const [selectedRecipe, setSelectedRecipe] = useState(null);
+  const [openedRecipe, setSelectedRecipe] = useState(null);
+  let selectedRecipe = openedRecipe;
+  if (family.reader && openedRecipe?.slotLabel) {
+    const slot = family.data && plannedWeeks[week][day].slots.find(s => s.label === openedRecipe.slotLabel);
+    const recipe = slot && recipeFor(slot.meal);
+    selectedRecipe = recipe ? { ...recipe, id: slot.id, image: missingImages[slot.image] ? null : slot.image,
+      tag: `${slot.label} • ${recipe.time}` } : null;
+  }
   const [videoOpen, setVideoOpen] = useState(false);
   const [exerciseVideo, setExerciseVideo] = useState(null); // { name, index }
   useEffect(() => {
@@ -165,7 +212,7 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
     return () => window.removeEventListener('keydown', onKey);
   }, [selectedRecipe]);
   const [videoId, setVideoId] = useState('1763945815001');
-  useEffect(() => { localStorage.setItem(KEY, JSON.stringify({ ...saved, week, trainingWeek })); }, [saved, week, trainingWeek]);
+  useEffect(() => { localStorage.setItem(KEY, JSON.stringify({ ...saved, ...(!family.reader && { week }), trainingWeek })); }, [saved, week, trainingWeek, family.reader]);
   // Promemoria Telegram serali (lib/cutReminders.js via remind): il server riceve solo
   // due date, e solo quando cambiano. Senza chat_id collegato non parte nulla.
   const lastWeighDate = [...(saved.progress || [])].reverse().find((entry) => entry.weight)?.date || null;
@@ -173,7 +220,8 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
   const fuelGoal = readFuelGoal(profile);
   const fuel = fixedMenu ? null : fuelTargets({ sex: profile?.sex, age: profile?.age, heightCm: profile?.heightCm, weightKg: [...(saved.progress || [])].reverse().find((e) => e.weight)?.weight || profile?.currentWeightKg || profile?.startWeightKg, activity: profile?.activity, goal: fuelGoal });
   const targetFor = (index) => (fuel ? fuel.kcal : dayTarget(index, plannedWeeks[week][index].target));
-  const kcalTargetsKey = [0, 1, 2, 3, 4, 5, 6].map(targetFor).join(',');
+  const kcalTargetsKey = family.reader && massPlan ? massaWeeks[massaWeekIndex()].map(d => d.target).join(',') :
+    [0, 1, 2, 3, 4, 5, 6].map(targetFor).join(',');
   // Spunte arrivate da Telegram (utils/cutSync): rileggi lo stato salvato.
   useEffect(() => {
     const onSync = () => setSaved(readSaved());
@@ -181,6 +229,7 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
     return () => window.removeEventListener(CUT_SYNC_EVENT, onSync);
   }, []);
   useEffect(() => {
+    if (family.reader && personalPlan) return;
     let chatId = '';
     try { chatId = localStorage.getItem('shadow_monarch_tg_chat_id') || ''; } catch { /* storage bloccato */ }
     if (!/^\d+$/.test(chatId)) return undefined;
@@ -191,7 +240,7 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
       }).catch(() => { /* offline: si riallinea al prossimo cambio */ });
     }, 1500);
     return () => clearTimeout(timer);
-  }, [saved.creatineDate, sessionDoneDate, lastWeighDate, kcalTargetsKey]);
+  }, [saved.creatineDate, sessionDoneDate, lastWeighDate, kcalTargetsKey, family.reader, personalPlan]);
   const today = getMondayIndex();
   const selectedMeal = plannedWeeks[week][day];
   const mealSlots = selectedMeal.slots.map((slot) => [slot.label, slot.meal]);
@@ -203,11 +252,12 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
   const openMeal = (label, meal, id) => {
     const recipe = recipeFor(meal);
     if (!recipe) return;
-    setSelectedRecipe({ ...recipe, id, image: slotImage(label), tag: `${label} • ${recipe.time}` });
+    setSelectedRecipe({ ...recipe, id, slotLabel: label, image: slotImage(label), tag: `${label} • ${recipe.time}` });
   };
   const peoplePicker = <div className="cut-people" role="group" aria-label="Persone a tavola"><span>PER QUANTE PERSONE</span>{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} className={people === n ? 'active' : ''} aria-pressed={people === n} onClick={() => setSaved((prev) => ({ ...prev, people: n }))}>{n}</button>)}</div>;
   // pollici: piccoli sulla scheda del pasto, grandi nella ricetta
-  const thumbs = (id, big = false) => (
+  const thumbs = (id, big = false) => family.reader ? (mealPrefs[id] &&
+    <small className="cut-fine">{({ up: '👍 Mi piace', super: '⭐ Super Like', down: '👎 Non mi piace' })[mealPrefs[id]]} · Emanuele</small>) : (
     <div className={big ? 'cut-thumbs cut-thumbs-big' : 'cut-thumbs'} role="group" aria-label="Ti piace questo piatto?">
       <button type="button" className={mealPrefs[id] === 'up' ? 'on up' : ''} aria-pressed={mealPrefs[id] === 'up'} aria-label="Mi piace" onClick={() => setMealPref(id, 'up')}><ThumbsUp size={big ? 17 : 15} />{big && ' Mi piace'}</button>
       <button type="button" className={`${mealPrefs[id] === 'super' ? 'on super' : ''} ${bursting(id) ? 'pop' : ''}`} aria-pressed={mealPrefs[id] === 'super'} aria-label="Super like: me lo mangio sempre volentieri" onClick={() => setMealPref(id, 'super')}><Star size={big ? 17 : 15} />{big && ' Super like'}{bursting(id) && <SuperBurst key={superBurst.n} />}</button>
@@ -346,6 +396,8 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
 
     {view === 'mma' && <MmaAcademy onNavigate={onNavigate} weekly={weekly} />}
 
+    {view === 'food' && fixedMenu && <FamilyMenuControls family={family} chatId={chatId} canPublish={personalPlan}
+      onStart={() => family.start(mealPrefs, mealPicks)} week={week} day={day} date={todayKey} />}
     {view === 'food' && <section className="cut-section">
       <div className="cut-section-title">Dislike condivisi</div>
       {shared.error && <p role="status">Sincronizzazione in attesa. Riprovo appena possibile.</p>}
@@ -354,15 +406,16 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
         : !shared.error && <p className="cut-fine">I dislike sui piatti compariranno qui per tutti.</p>}
     </section>}
     {view === 'food' && !fixedMenu && <FuelTracker profile={profile} saveProfile={saveProfile} weightKg={latestWeight} systemLogs={systemLogs} onLogFood={onFoodEvent} onUndoFood={onFoodEvent} onTargets={onFuelTargets} />}
-    {view === 'food' && fixedMenu && <>
+    {view === 'food' && fixedMenu && (!family.reader || family.data) && <>
       {massPlan ? <section className="cut-page-head"><span className="cut-kicker">{totalWeeks * 7} GIORNI • {totalWeeks} SETTIMANE</span><h1>Mangia.<br /><em>Cresci.</em></h1><p>Gli stessi piatti di Emanuele negli stessi giorni, con le dosi per mettere massa. Un piatto non ti piace? Cambialo tra le alternative: calorie e proteine restano in regola.</p></section> : <section className="cut-page-head"><span className="cut-kicker">{TOTAL_WEEKS * 7} GIORNI • {TOTAL_WEEKS} SETTIMANE</span><h1>Mangia bene.<br /><em>Con gusto.</em></h1><p>Cucina da tutto il mondo, pesce almeno 3 volte a settimana, dolci con la tua whey al cioccolato-wafer e alternative per ogni piatto. McDonald’s, pizza e cocktail restano fino alla settimana 14. Dal 28/12 il supercut: meno cereali e condimenti, stesse proteine.</p></section>}
       <div className="cut-week-picker"><button aria-label="Settimana precedente" onClick={() => setWeek((n) => Math.max(0, n - 1))}><ChevronLeft size={20} /></button><span>SETTIMANA <strong>{week + 1}</strong> / {totalWeeks}</span><button aria-label="Settimana successiva" onClick={() => setWeek((n) => Math.min(totalWeeks - 1, n + 1))}><ChevronRight size={20} /></button></div>
+      {family.reader && <p className="cut-fine">{weekRangeLabel(week)} · {massPlan && week >= OLD_WEEKS ? `Porzioni di Alessandro · settimana ${week - OLD_WEEKS + 1} del piano massa` : 'Porzioni di Emanuele'}</p>}
       <div className="cut-day-strip">{dayNames.map((name, index) => <button key={name} className={day === index ? 'active' : ''} onClick={() => setDay(index)}>{name.slice(0, 3)}</button>)}</div>
       <section className="cut-meal-head"><span>{selectedMeal.day}</span><strong>obiettivo ≈ {dayTarget(day, selectedMeal.target).toLocaleString('it-IT')} kcal</strong></section>
       <div className="cut-plan-totals"><span><small>NEL PIANO</small><b>≈ {planTotals.kcal.toLocaleString('it-IT')} kcal</b></span><span className={planTotals.protein < (massPlan ? 122 : 140) ? 'low' : ''}><small>PROTEINE</small><b>≈ {planTotals.protein} g</b></span><span className={planTotals.fiber < 25 ? 'low' : ''}><small>FIBRE</small><b>≈ {planTotals.fiber} g</b></span></div>
       {!massPlan && planTotals.protein < 140 && <p className="cut-note">Proteine un po’ basse oggi: aggiungi uno shake con la tua whey al cioccolato-wafer (30 g ≈ +23 g).</p>}
 
-      {selectedMeal.slots.map((slot, index) => { const { id, label, meal, swappedFrom, swapReason } = slot; const recipe = recipeFor(meal); const canRate = Boolean(week < oldWeeks ? swapGroup(day, index) : slot.family); const alternatives = alternativesFor(slot, mealPrefs); return <div className={`cut-meal-row cut-meal-${index}`} key={label}><button type="button" className="cut-meal" onClick={() => openMeal(label, meal, id)} aria-label={`Ricetta: ${recipe?.title || label}`}>{slotImage(label) ? <img className="cut-meal-image" src={slotImage(label)} alt="" loading="lazy" onError={() => imageMissing(slotImage(label))} /> : <span className="cut-meal-image cut-meal-icon" aria-hidden="true"><ProtocolIcon name={/calcio/i.test(label) ? 'football' : 'food'} size={34} /></span>}<div className="cut-meal-copy"><span>0{index + 1} / {label}</span><p>{meal}</p>{swappedFrom && <small className="cut-meal-swap">{swapReason === 'scelta' ? `Scelto da te al posto di ${recipeFor(swappedFrom)?.title || swappedFrom}` : swapReason === 'gusto' ? `👎 al posto di ${recipeFor(swappedFrom)?.title || swappedFrom}` : `al posto di ${recipeFor(swappedFrom)?.title || swappedFrom}: tiene la settimana in equilibrio`}</small>}{recipe && <em className="cut-meal-macros">≈ {recipe.kcal} kcal · {recipe.protein} g proteine{recipe.tags?.includes('sera prima') ? ' · 🌙 sera prima' : ''} · <b>Ricetta</b></em>}</div><ArrowRight size={16} className="cut-meal-go" /></button>{canRate && thumbs(id)}{alternatives.length > 0 && <button type="button" className="cut-alt-open" onClick={() => setAltSlot(slot)}><Shuffle size={13} aria-hidden="true" /> {alternatives.length} alternative con gli stessi valori</button>}</div>; })}
+      {selectedMeal.slots.map((slot, index) => { const { id, label, meal, swappedFrom, swapReason } = slot; const recipe = recipeFor(meal); const canRate = Boolean(week < oldWeeks ? swapGroup(day, index) : slot.family); const alternatives = family.reader ? [] : alternativesFor(slot, mealPrefs); return <div className={`cut-meal-row cut-meal-${index}`} key={label}><button type="button" className="cut-meal" onClick={() => openMeal(label, meal, id)} aria-label={`Ricetta: ${recipe?.title || label}`}>{slotImage(label) ? <img className="cut-meal-image" src={slotImage(label)} alt="" loading="lazy" onError={() => imageMissing(slotImage(label))} /> : <span className="cut-meal-image cut-meal-icon" aria-hidden="true"><ProtocolIcon name={/calcio/i.test(label) ? 'football' : 'food'} size={34} /></span>}<div className="cut-meal-copy"><span>0{index + 1} / {label}</span><p>{meal}</p>{swappedFrom && <small className="cut-meal-swap">{swapReason === 'scelta' ? `Scelto da ${family.reader ? 'Emanuele' : 'te'} al posto di ${recipeFor(swappedFrom)?.title || swappedFrom}` : swapReason === 'gusto' ? `👎 al posto di ${recipeFor(swappedFrom)?.title || swappedFrom}` : `al posto di ${recipeFor(swappedFrom)?.title || swappedFrom}: tiene la settimana in equilibrio`}</small>}{recipe && <em className="cut-meal-macros">≈ {recipe.kcal} kcal · {recipe.protein} g proteine{recipe.tags?.includes('sera prima') ? ' · 🌙 sera prima' : ''} · <b>Ricetta</b></em>}</div><ArrowRight size={16} className="cut-meal-go" /></button>{canRate && thumbs(id)}{alternatives.length > 0 && <button type="button" className="cut-alt-open" onClick={() => setAltSlot(slot)}><Shuffle size={13} aria-hidden="true" /> {alternatives.length} alternative con gli stessi valori</button>}</div>; })}
       {selectedMeal.note && <p className="cut-note">{selectedMeal.note}</p>}
       {week >= oldWeeks && <section className="cut-section cut-week-tools">
         {peoplePicker}
@@ -372,10 +425,15 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
       <p className="cut-fine">Le calorie del giorno sono una stima. Quantità e prodotti reali possono cambiare molto il totale: usa il diario per calibrare le porzioni.</p>
       <button className="cut-primary" onClick={() => onNavigate('system')}>Registra ciò che hai mangiato <ArrowRight size={17} /></button>
       {!massPlan && <section className="cut-section"><div className="cut-section-title"><span>FIT PORN / RICETTE</span><BookOpen size={16} /></div><div className="cut-recipes">{recipes.filter((recipe) => mealPrefs[recipe.id] !== 'down').map((recipe) => <button className="cut-recipe" key={recipe.title} onClick={() => setSelectedRecipe(recipe)}>{missingImages[recipe.image] ? <i className="cut-recipe-icon" aria-hidden="true"><ProtocolIcon name="food" size={30} /></i> : <img src={recipe.image} alt="" onError={() => imageMissing(recipe.image)} />}<span><small>{recipe.tag}</small><b>{recipe.title}</b></span><ArrowRight size={17} /></button>)}</div></section>}
-      <section className="cut-section cut-tastes">
+      {family.reader ? <section className="cut-section cut-tastes" aria-label="Gusti di Emanuele">
+        <div className="cut-section-title"><span>GUSTI DI EMANUELE</span><ThumbsUp size={16} /></div>
+        {[[superIds, '⭐ Super Like'], [likedIds, '👍 Mi piace'], [dislikedIds, '👎 Non mi piace']].map(([ids, label]) => ids.length > 0 &&
+          <div className="cut-taste-group" key={label}><small>{label}</small><div>{ids.map(id => <span className="cut-taste" key={id}>{DISH_TITLE[id]}</span>)}</div></div>)}
+        {!superIds.length && !likedIds.length && !dislikedIds.length && <p className="cut-fine">Ancora nessun voto.</p>}
+      </section> : <section className="cut-section cut-tastes">
         <div className="cut-section-title"><span>I TUOI GUSTI</span>
           {likedIds.length > 0 ? <button type="button" onClick={() => setReviewIds(likedIds)}>Rivedi i Mi piace <Star size={15} /></button> : <ThumbsUp size={16} />}
-        </div>{superIds.length || likedIds.length || dislikedIds.length ? <><p className="cut-fine">⭐ e 👍 non vengono mai tolti e sono i primi sostituti (prima i ⭐). 👎 escono da tutte le settimane: al loro posto entra un piatto simile che tiene calorie, proteine, fibre, pesce e legumi in regola. Tocca ⭐ accanto a un 👍 per dargli il super like; tocca un piatto per togliere il voto.</p>{[[superIds, 'super', '⭐ Super like'], [likedIds, 'up', '👍 Ti piacciono'], [dislikedIds, 'down', '👎 Non ti piacciono']].map(([ids, value, title]) => ids.length > 0 && <div className="cut-taste-group" key={value}><small>{title} · {ids.length}</small><div>{ids.map((id) => <span key={id} className="cut-taste-item"><button type="button" className={`cut-taste ${value} ${bursting(id) ? 'pop' : ''}`} onClick={() => setMealPref(id, value)} aria-label={`Togli il voto da ${DISH_TITLE[id]}`}>{value === 'super' && '⭐ '}{DISH_TITLE[id]} <span aria-hidden="true">×</span>{bursting(id) && <SuperBurst key={superBurst.n} />}</button>{value === 'up' && <button type="button" className="cut-taste-star" onClick={() => setMealPref(id, 'super')} aria-label={`Super like a ${DISH_TITLE[id]}`}><Star size={14} /></button>}</span>)}</div></div>)}</> : <p className="cut-fine">Metti 👍 o 👎 sui piatti del menu: li ricordo qui. Un 👎 sostituisce quel piatto in tutte le settimane con uno simile, senza uscire dalla dieta.</p>}</section>
+        </div>{superIds.length || likedIds.length || dislikedIds.length ? <><p className="cut-fine">⭐ e 👍 non vengono mai tolti e sono i primi sostituti (prima i ⭐). 👎 escono da tutte le settimane: al loro posto entra un piatto simile che tiene calorie, proteine, fibre, pesce e legumi in regola. Tocca ⭐ accanto a un 👍 per dargli il super like; tocca un piatto per togliere il voto.</p>{[[superIds, 'super', '⭐ Super like'], [likedIds, 'up', '👍 Ti piacciono'], [dislikedIds, 'down', '👎 Non ti piacciono']].map(([ids, value, title]) => ids.length > 0 && <div className="cut-taste-group" key={value}><small>{title} · {ids.length}</small><div>{ids.map((id) => <span key={id} className="cut-taste-item"><button type="button" className={`cut-taste ${value} ${bursting(id) ? 'pop' : ''}`} onClick={() => setMealPref(id, value)} aria-label={`Togli il voto da ${DISH_TITLE[id]}`}>{value === 'super' && '⭐ '}{DISH_TITLE[id]} <span aria-hidden="true">×</span>{bursting(id) && <SuperBurst key={superBurst.n} />}</button>{value === 'up' && <button type="button" className="cut-taste-star" onClick={() => setMealPref(id, 'super')} aria-label={`Super like a ${DISH_TITLE[id]}`}><Star size={14} /></button>}</span>)}</div></div>)}</> : <p className="cut-fine">Metti 👍 o 👎 sui piatti del menu: li ricordo qui. Un 👎 sostituisce quel piatto in tutte le settimane con uno simile, senza uscire dalla dieta.</p>}</section>}
       <section className="cut-section"><div className="cut-section-title"><span>COME USARE IL PIANO</span></div>{rules.map((rule) => <p className="cut-rule" key={rule}>{rule}</p>)}</section>
     </>}
 

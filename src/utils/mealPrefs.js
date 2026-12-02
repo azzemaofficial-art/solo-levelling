@@ -5,7 +5,7 @@
 // verdura ≥ 400 g; ogni settimana pesce ≥ 3 con il salmone, carne rossa ≤ 3, affettati ≤ 2,
 // legumi in almeno 3 giorni, patate dolci ≤ 1, pollo al forno ≤ 1, almeno 3 colazioni dolci.
 // 👍 = il piatto non viene mai tolto ed è il primo candidato quando serve un sostituto.
-// Le preferenze stanno nel piano salvato sul telefono (CUT_PLAN_KEY → mealPrefs).
+// Il piano personale conserva i voti sul telefono. I lettori del menu di famiglia usano le scelte condivise.
 import { dayTargets, swapGroup, swapPools } from '../data/cutPlan.js';
 import { mealRecipes } from '../data/mealRecipes.js';
 import { menu16Dishes, menu16Weeks } from '../data/menu16.js';
@@ -160,6 +160,27 @@ export function applyMenu16(prefs = {}, picks = {}, weeks = menu16Weeks, firstWe
       }),
     }));
   });
+}
+
+// La settimana 1 di Alessandro corrisponde alla 7 di Emanuele. Dosi e pasti
+// aggiuntivi vengono dal piano massa, la scelta della ricetta dal menu di Emanuele.
+export function familyMassMenu(massWeeks, prefs, picks, personalPrefs = {}, personalPicks = {}) {
+  const source = applyMenu16(prefs, picks);
+  const personal = applyMenu16(personalPrefs, personalPicks, massWeeks, 0);
+  return massWeeks.map((week, w) => week.map((day, d) => ({
+    ...day,
+    slots: day.slots.map((slot, i) => {
+      if (slot.family === 'extra') return personal[w][d].slots[i];
+      if (!slot.family) return slot;
+      const selected = source[w][d].slots.find(s => s.plannedId === slot.id &&
+        s.label.split(' · ')[0] === slot.label.split(' · ')[0]);
+      if (!selected) return slot;
+      const dish = dishOf(selected.id, slot.phase);
+      if (!dish) return slot;
+      return { ...slot, id: dish.id, meal: dish.meal, image: dish.image,
+        plannedId: slot.id, swappedFrom: slot.meal, swapReason: selected.swapReason };
+    }),
+  })));
 }
 
 const dishesOf = (week) => week.flatMap((d) => d.slots.map((s) => BY_MEAL[s.meal]).filter((x) => x?.dose));

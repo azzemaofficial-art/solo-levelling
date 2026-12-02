@@ -4,6 +4,8 @@ import ProtocolIcon from './components/ProtocolIcon';
 import { Menu as MenuIcon, X as CloseIcon } from 'lucide-react';
 import DragonSky, { summonChase, summonDragon } from './components/DragonSky';
 import { applyCutRemote } from './utils/cutSync';
+import { parseFamilyLink, openFamilyLink, readConnection } from './utils/familyMenuLink';
+import { usesFixedMenu, usesMassPlan } from './utils/fuelPlan';
 import { playSfx } from './utils/sfx';
 import { formatAiErrorDetail, requestSystemAI, subscribeAiStatus } from './utils/aiClient';
 import { runStorageMigrations } from './utils/storageMigrations';
@@ -68,7 +70,21 @@ function App() {
       return fallback;
     }
   };
-  const [activePage, setActivePage] = useState('cut');
+  const [activePage, setActivePage] = useState(() => parseFamilyLink(location.href) ? 'food' : 'cut');
+  useEffect(() => {
+    function openMenu() {
+      const invite = parseFamilyLink(location.href);
+      if (!invite) return;
+      const chatId = localStorage.getItem('shadow_monarch_tg_chat_id');
+      if (!usesFixedMenu(chatId) && !usesMassPlan(chatId)) return;
+      openFamilyLink(chatId, invite);
+      history.replaceState(history.state, '', location.pathname + location.search);
+      setActivePage('food');
+    }
+    openMenu();
+    window.addEventListener('hashchange', openMenu);
+    return () => window.removeEventListener('hashchange', openMenu);
+  }, []);
   const pageScrollRef = React.useRef(null);
   // Su telefono il bottone menu galleggia sopra i contenuti: si nasconde quando scorri
   // in giù e ricompare appena scorri in su (come nelle app native).
@@ -565,6 +581,8 @@ useEffect(() => { localStorage.setItem('shadow_monarch_macros', JSON.stringify(m
     let polling = false;
     const claim = () => {
       if (polling) return;
+      const family = readConnection(chatId);
+      if (usesFixedMenu(chatId) && family?.view && !family.edit) return;
       polling = true;
       // POST: il claim svuota la coda (DEL), non deve essere un GET innescabile da prefetch
       fetch(`/api/telegram/claim-import?chat_id=${chatId}`, { method: 'POST' })

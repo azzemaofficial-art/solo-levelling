@@ -2,6 +2,7 @@
 // 5 job separati chiamano questo endpoint agli orari: 08:00 12:00 16:00 19:00 21:00 UTC
 // Invia il promemoria del momento giusto + un nudge scientifico che ruota ogni giorno.
 import { sharedMealDislikes } from '../../lib/mealDislikes.js';
+import { sharedFamilyMenu } from '../../lib/familyMenu.js';
 import { safeEqual } from '../../lib/secrets.js';
 import { saveCutState, sendCutReminders } from '../../lib/cutReminders.js';
 
@@ -43,6 +44,7 @@ const SLOTS = {
 
 export default async function handler(req, res) {
   if (req.query?.task === 'meal-dislikes') return sharedMealDislikes(req, res);
+  if (req.query?.task === 'family-menu') return sharedFamilyMenu(req, res);
   // POST dall'app: stato del Protocollo Cut per il promemoria serale (vedi lib/cutReminders.js).
   if (req.method === 'POST') return saveCutState(req, res);
 
