@@ -1,5 +1,3 @@
-// The home station arrived on Wednesday of week 10. Its first strength session
-// is Saturday. Older sessions keep their own exercises and load history.
 const warmup = ['Camminata sul tapis roulant', '6 min', { block:'Riscaldamento', light:true,
   cue:'Parti in piano a passo comodo. Dopo due minuti accelera gradualmente finché riesci ancora a parlare per frasi intere.' }];
 const setup = ['Regolazioni della Unica e serie di prova', '4 min', { block:'Preparazione alla forza', light:true,
@@ -8,7 +6,7 @@ const finish = ['Camminata finale sul tapis roulant', '6 min', { block:'Defatica
   cue:'Cammina a ritmo facile. Rallenta negli ultimi due minuti e scendi quando il nastro è fermo.', deloadMinutes:9 }];
 
 const upper = {
-  duration:'≈ 42 min', baselineWeek:12,
+  duration:'≈ 42 min', baselineWeek:10,
   detail:'Unica e tapis roulant. Dopo il calcio dai priorità a petto e schiena. La leg extension è un richiamo leggero per le gambe.',
   exercises:[warmup,setup,
     ['Chest press alla Unica', '3 × 8–12', {block:'Forza',light:true,trackLoad:true,
@@ -42,11 +40,11 @@ const lower = {
 export function unicaStrengthSession(week, day) {
   if (week<10 || week>16) return null;
   if (day===5) return lower;
-  return day===1 && week>10 ? upper : null;
+  return day===1 ? upper : null;
 }
 
 export const unicaProgression = {
-  10:'Prima seduta sulla Unica. Fai una serie di prova leggera prima del primo esercizio alla macchina. Scegli un carico con cui avresti ancora 2–3 ripetizioni e annotalo insieme alla regolazione.',
+  10:'Prima settimana sulla Unica. Fai una serie di prova leggera prima del primo esercizio alla macchina. Scegli un carico con cui avresti ancora 2–3 ripetizioni e annotalo insieme alla regolazione.',
   11:'Scarico. Fai al massimo due serie per esercizio e lascia circa tre ripetizioni di margine. Sulle stazioni nuove prova prima la regolazione con un carico leggero.',
   12:'Riprendi le serie indicate. Registra il carico e le ripetizioni del primo giro con due ripetizioni di margine, così avrai un riferimento personale.',
   13:'Conserva carico e regolazione. Se la serie è fluida, aggiungi una ripetizione restando nell’intervallo indicato.',

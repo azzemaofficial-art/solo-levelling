@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { ArrowRight, Check, Moon, X } from 'lucide-react';
-import { WORKOUT_KINDS, durationMinutes, localDateKey } from '../utils/trainingLog';
+import { WORKOUT_KINDS, durationMinutes, localDateKey, plannedWorkoutDate } from '../utils/trainingLog';
 import { PLAN_WEEKS, estimateStrength, weekDates, weekRangeLabel } from '../utils/planWeeks';
 
 const LETTERS = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
 const isRest = (s) => s.duration === '—';
 const doneIn = (log, dates) => log.filter((e) => dates.includes(e.date));
+const shortDate = (date) => new Date(`${date}T12:00:00`).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
 
 // Home: a che settimana siamo, i 7 giorni (fatto / oggi / saltato) e l'avviso della sera prima.
 export function ThisWeekCard({ log, days, week, start, onOpen }) {
@@ -16,13 +17,14 @@ export function ThisWeekCard({ log, days, week, start, onOpen }) {
   const done = doneIn(log, dates);
   const counted = (s) => !isRest(s) && s.type !== 'optional';
   const planned = days.filter(counted).length;
-  const doneSessions = days.filter((s, i) => counted(s) && log.some((e) => e.date === dates[i])).length;
+  const workoutsByDay = dates.map(date => log.filter(entry => plannedWorkoutDate(entry) === date));
+  const doneSessions = days.filter((s, i) => counted(s) && workoutsByDay[i].length).length;
   const minutes = done.reduce((n, e) => n + (e.minutes || 0), 0);
   const tomorrow = days[(todayIndex + 1) % 7];
   const prepTonight = (durationMinutes(tomorrow.duration) || 0) >= 35 && counted(tomorrow);
-  const stateOf = (s, i) => (log.some((e) => e.date === dates[i]) ? 'done' : isRest(s) ? 'rest' : dates[i] < today && s.type !== 'optional' ? 'missed' : 'todo');
+  const stateOf = (s, i) => (workoutsByDay[i].length ? 'done' : isRest(s) ? 'rest' : dates[i] < today && s.type !== 'optional' ? 'missed' : 'todo');
   const picked = days[pick]; const pickedState = stateOf(picked, pick);
-  const pickedItems = log.filter((e) => e.date === dates[pick]);
+  const pickedItems = workoutsByDay[pick];
   return <section className="cut-section">
     <div className="cut-section-title"><span>LA TUA SETTIMANA</span><button onClick={onOpen}>Storico <ArrowRight size={15} /></button></div>
     <div className="wk-card">
@@ -40,7 +42,7 @@ export function ThisWeekCard({ log, days, week, start, onOpen }) {
       <div className={`wk-detail ${pickedState}`}>
         <small>{dates[pick] === today ? 'OGGI' : picked.day.toUpperCase()}{picked.duration !== '—' ? ` · ${picked.duration}` : ''}</small>
         <b>{picked.short}</b>
-        <p>{pickedItems.length ? `Fatto: ${pickedItems.map((e) => `${e.title}${e.minutes ? ` (${e.minutes} min)` : ''}`).join(', ')}` : pickedState === 'missed' ? 'Non segnato. Si recupera venerdì.' : pickedState === 'rest' ? 'Riposo: fa parte del piano.' : 'Da fare.'}</p>
+        <p>{pickedItems.length ? `Fatto: ${pickedItems.map((e) => `${e.title}${e.minutes ? ` (${e.minutes} min)` : ''}${e.scheduledDate ? ` · ${shortDate(e.date)}` : ''}`).join(', ')}` : pickedState === 'missed' ? 'Non segnato. Si recupera venerdì.' : pickedState === 'rest' ? 'Riposo: fa parte del piano.' : 'Da fare.'}</p>
       </div>
     </div>
     {prepTonight && <div className="wk-alert"><span><Moon size={18} /></span><div><small>STASERA, PER DOMANI</small><b>{tomorrow.short} · {tomorrow.duration}</b><p>Seduta lunga: prepara borsa e acqua stasera e vai a letto in orario. Domani parti subito.</p></div></div>}
@@ -71,7 +73,7 @@ export function WeeksHistory({ log, start, currentWeek }) {
     <div className="wk-bars" role="list">{weeks.map(({ w, items }) => <button type="button" role="listitem" key={w} className={`${w === open ? 'sel' : ''} ${w === currentWeek ? 'cur' : ''} ${w > currentWeek ? 'future' : ''}`} onClick={() => setOpen(w)} aria-label={`Settimana ${w + 1}: ${items.length} allenamenti`}>
       <i style={{ height: `${Math.max(4, (items.length / max) * 100)}%` }} /><small>{w + 1}</small></button>)}</div>
     <p className="cut-fine"><b>Settimana {open + 1}</b> · {weekRangeLabel(open, start)} · {sel.items.length} allenamenti, {sel.mins} min{open === currentWeek ? ' · questa è la settimana in corso' : ''}</p>
-    {sel.items.length ? <ul className="wk-list">{sel.items.slice().reverse().map((e) => <li key={e.id} style={{ '--tone': (WORKOUT_KINDS[e.kind] || WORKOUT_KINDS.other).color }}><b>{e.title}</b><small>{new Date(`${e.date}T12:00:00`).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' })}{e.minutes ? ` · ${e.minutes} min` : ''}</small></li>)}</ul> : <p className="cut-fine">Nessun allenamento segnato in questa settimana.</p>}
+    {sel.items.length ? <ul className="wk-list">{sel.items.slice().reverse().map((e) => <li key={e.id} style={{ '--tone': (WORKOUT_KINDS[e.kind] || WORKOUT_KINDS.other).color }}><b>{e.title}</b><small>{shortDate(e.date)}{e.minutes ? ` · ${e.minutes} min` : ''}</small></li>)}</ul> : <p className="cut-fine">Nessun allenamento segnato in questa settimana.</p>}
   </section>;
 }
 

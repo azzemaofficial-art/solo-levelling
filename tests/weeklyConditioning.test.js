@@ -84,15 +84,19 @@ test('il riepilogo settimanale distingue i secondi di lavoro reale dalla dose pr
   assert.equal(report.completed,1);
 });
 
-test('Unica personale dalla prima seduta futura, con scarico, storico e dimostrazioni per esercizio',()=>{
+test('Unica personale dal martedì della settimana 10, con scarico, storico e dimostrazioni per esercizio',()=>{
   const plan=(week,light=-1,personal=true)=>cutTrainingForWeek(trainingDays,weekPlan({},+weekMonday(week-1)),light,personal);
-  assert.equal(unicaStrengthForDate('2026-12-01'),null);
-  assert.deepEqual(plan(10)[1],plan(10,-1,false)[1]);
+  assert.equal(unicaStrengthForDate('2026-11-24'),null);
+  const firstTuesday = unicaStrengthForDate('2026-12-01');
+  assert.equal(firstTuesday.weekIndex,9);
+  assert.equal(firstTuesday.duration,'≈ 42 min');
+  assert.deepEqual(firstTuesday.exercises,plan(10)[1].exercises);
+  assert.ok(trainingText('2026-12-01',{},EMANUELE_CHAT_ID).includes('Chest press alla Unica'));
   assert.equal(unicaStrengthForDate('2026-12-05').weekIndex,9);
   for (const week of [10,11,12,16]) {
     const days=plan(week),other=plan(week,-1,false);
     for (const index of [0,2,3,4,6]) assert.deepEqual(days[index],other[index]);
-    for (const index of week===10 ? [5] : [1,5]) {
+    for (const index of [1,5]) {
       const full=days[index],light=plan(week,index)[index];
       assert.equal(full.unica,true);assert.ok(!other[index].unica);
       assert.match(full.duration,/^≈ 4[0-5] min$/);
@@ -105,13 +109,13 @@ test('Unica personale dalla prima seduta futura, con scarico, storico e dimostra
       }
     }
   }
-  const loads={10:{chest:'vecchio'},12:{chest:'20 kg × 10'},15:{chest:'25 kg × 8'}};
-  assert.equal(previousLift(loads,16,'chest',plan(16)[1].baselineWeek).week,12);
+  const loads={10:{chest:'15 kg × 10'},12:{chest:'20 kg × 10'},15:{chest:'25 kg × 8'}};
+  assert.deepEqual(previousLift(loads,16,'chest',plan(16)[1].baselineWeek),{week:10,value:'15 kg × 10'});
 });
 
 test('i promemoria già attivi mostrano la stessa seduta Unica soltanto al profilo interessato',()=>{
   const day=unicaStrengthForDate('2026-12-08'), state={};
-  assert.equal(day.baselineWeek,12);
+  assert.equal(day.baselineWeek,10);
   assert.ok(morningText(state,'2026-12-08',EMANUELE_CHAT_ID).includes(day.duration));
   for (const [name,dose] of day.exercises)
     assert.ok(trainingText('2026-12-08',state,EMANUELE_CHAT_ID).includes(name+' — '+dose));

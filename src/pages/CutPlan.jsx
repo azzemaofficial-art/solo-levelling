@@ -32,7 +32,6 @@ const KEY = CUT_PLAN_KEY;
 const NEW_DISHES = [...menu16Dishes, ...massaDishes].filter((dish) => dish.family);
 const SWAPPABLE = new Set([...Object.values(swapPools).flat().map((dish) => dish.id), ...NEW_DISHES.map((dish) => dish.id)]);
 const DISH_TITLE = { ...Object.fromEntries(Object.values(swapPools).flat().map((dish) => [dish.id, recipeFor(dish.meal)?.title || dish.meal])), ...Object.fromEntries(NEW_DISHES.map((dish) => [dish.id, dish.title])) };
-let reviewShownThisVisit = false;
 const OLD_WEEKS = mealWeeks.length;
 const TOTAL_WEEKS = OLD_WEEKS + menu16Weeks.length;
 const TRAINING_WEEKS = 16;
@@ -91,11 +90,6 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
   const mealPrefs = saved.mealPrefs || {};
   const shared = useSharedDislikes(fixedMenu || view === 'food');
   const [reviewIds, setReviewIds] = useState([]);
-  useEffect(() => {
-    if (!fixedMenu || reviewShownThisVisit) return;
-    reviewShownThisVisit = true;
-    setReviewIds(Object.keys(readSaved().mealPrefs || {}).filter(id => SWAPPABLE.has(id) && mealPrefs[id] === 'up'));
-  }, [fixedMenu]);
   const plannedWeeks = useMemo(() => (massPlan ? applyMenu16(saved.mealPrefs || {}, saved.mealPicks || {}, massaWeeks, 0) : [...applyMealPrefs(mealWeeks, saved.mealPrefs || {}), ...applyMenu16(saved.mealPrefs || {}, saved.mealPicks || {})]), [massPlan, saved.mealPrefs, saved.mealPicks]);
   const people = saved.people || 1;
   const [altSlot, setAltSlot] = useState(null);
@@ -228,6 +222,10 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
   const todayTraining = trainingDays[today];
   const currentPhase = massPlan ? massaPhaseOf(shownWeek) : phases[shownWeek < 7 ? 0 : shownWeek < 10 ? 1 : shownWeek === 10 ? 2 : shownWeek < 13 ? 3 : 4];
   const completed = saved.completed || {};
+  const sessionKey = `${trainingWeek}-${day}`;
+  const scheduledDate = dateOfWeekday(day, weekMonday(trainingWeek, planStart));
+  const canMakeUpToday = scheduledDay.unica && !completed[sessionKey] &&
+    scheduledDate < calendarDay && scheduledDate === dateOfWeekday(day);
   const progress = saved.progress || [];
   const latest = progress[progress.length - 1];
   const latestWeight = [...progress].reverse().find((entry) => entry.weight)?.weight;
@@ -240,16 +238,16 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
     setSaved((prev) => ({ ...prev, xpAwarded: { ...(prev.xpAwarded || {}), [key]: true } }));
     onGainXp?.(amount, message);
   };
-  const completeSession = (index) => {
-    const key = `${trainingWeek}-${index}`;
-    const nowDone = !completed[key];
-    setSaved((prev) => ({ ...prev, completed: { ...(prev.completed || {}), [key]: !prev.completed?.[key] } }));
-    // diario: data reale di quel giorno nella settimana in corso
-    const session = trainingDays[index];
-    const entry = { date: dateOfWeekday(index, weekMonday(trainingWeek, planStart)), kind: kindForSession(session.type), title: session.short };
-    if (nowDone) logWorkout({ ...entry, minutes: session.scheduledMinutes ?? durationMinutes(session.duration) });
-    else unlogWorkout(entry);
-    if (nowDone) rewardOnce(`session-${key}`, XP.session, `${session.short} completata`);
+  const completeSession = (performedDate = scheduledDate) => {
+    const nowDone = !completed[sessionKey];
+    setSaved((prev) => ({ ...prev, completed: { ...prev.completed, [sessionKey]: nowDone } }));
+    const entry = { kind: kindForSession(scheduledDay.type), title: scheduledDay.short };
+    if (nowDone) {
+      logWorkout({ ...entry, date: performedDate, scheduledDate, minutes: scheduledDay.scheduledMinutes ?? durationMinutes(scheduledDay.duration) });
+      rewardOnce(`session-${sessionKey}`, XP.session, `${scheduledDay.short} completata`);
+    } else {
+      unlogWorkout({ ...entry, date: scheduledDate });
+    }
   };
   function liftField(name) {
     const number = shownWeek + 1;
@@ -374,7 +372,10 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
       <p className="cut-fine">Le calorie del giorno sono una stima. Quantità e prodotti reali possono cambiare molto il totale: usa il diario per calibrare le porzioni.</p>
       <button className="cut-primary" onClick={() => onNavigate('system')}>Registra ciò che hai mangiato <ArrowRight size={17} /></button>
       {!massPlan && <section className="cut-section"><div className="cut-section-title"><span>FIT PORN / RICETTE</span><BookOpen size={16} /></div><div className="cut-recipes">{recipes.filter((recipe) => mealPrefs[recipe.id] !== 'down').map((recipe) => <button className="cut-recipe" key={recipe.title} onClick={() => setSelectedRecipe(recipe)}>{missingImages[recipe.image] ? <i className="cut-recipe-icon" aria-hidden="true"><ProtocolIcon name="food" size={30} /></i> : <img src={recipe.image} alt="" onError={() => imageMissing(recipe.image)} />}<span><small>{recipe.tag}</small><b>{recipe.title}</b></span><ArrowRight size={17} /></button>)}</div></section>}
-      <section className="cut-section cut-tastes"><div className="cut-section-title"><span>I TUOI GUSTI</span><ThumbsUp size={16} /></div>{superIds.length || likedIds.length || dislikedIds.length ? <><p className="cut-fine">⭐ e 👍 non vengono mai tolti e sono i primi sostituti (prima i ⭐). 👎 escono da tutte le settimane: al loro posto entra un piatto simile che tiene calorie, proteine, fibre, pesce e legumi in regola. Tocca ⭐ accanto a un 👍 per dargli il super like; tocca un piatto per togliere il voto.</p>{[[superIds, 'super', '⭐ Super like'], [likedIds, 'up', '👍 Ti piacciono'], [dislikedIds, 'down', '👎 Non ti piacciono']].map(([ids, value, title]) => ids.length > 0 && <div className="cut-taste-group" key={value}><small>{title} · {ids.length}</small><div>{ids.map((id) => <span key={id} className="cut-taste-item"><button type="button" className={`cut-taste ${value} ${bursting(id) ? 'pop' : ''}`} onClick={() => setMealPref(id, value)} aria-label={`Togli il voto da ${DISH_TITLE[id]}`}>{value === 'super' && '⭐ '}{DISH_TITLE[id]} <span aria-hidden="true">×</span>{bursting(id) && <SuperBurst key={superBurst.n} />}</button>{value === 'up' && <button type="button" className="cut-taste-star" onClick={() => setMealPref(id, 'super')} aria-label={`Super like a ${DISH_TITLE[id]}`}><Star size={14} /></button>}</span>)}</div></div>)}</> : <p className="cut-fine">Metti 👍 o 👎 sui piatti del menu: li ricordo qui. Un 👎 sostituisce quel piatto in tutte le settimane con uno simile, senza uscire dalla dieta.</p>}</section>
+      <section className="cut-section cut-tastes">
+        <div className="cut-section-title"><span>I TUOI GUSTI</span>
+          {likedIds.length > 0 ? <button type="button" onClick={() => setReviewIds(likedIds)}>Rivedi i Mi piace <Star size={15} /></button> : <ThumbsUp size={16} />}
+        </div>{superIds.length || likedIds.length || dislikedIds.length ? <><p className="cut-fine">⭐ e 👍 non vengono mai tolti e sono i primi sostituti (prima i ⭐). 👎 escono da tutte le settimane: al loro posto entra un piatto simile che tiene calorie, proteine, fibre, pesce e legumi in regola. Tocca ⭐ accanto a un 👍 per dargli il super like; tocca un piatto per togliere il voto.</p>{[[superIds, 'super', '⭐ Super like'], [likedIds, 'up', '👍 Ti piacciono'], [dislikedIds, 'down', '👎 Non ti piacciono']].map(([ids, value, title]) => ids.length > 0 && <div className="cut-taste-group" key={value}><small>{title} · {ids.length}</small><div>{ids.map((id) => <span key={id} className="cut-taste-item"><button type="button" className={`cut-taste ${value} ${bursting(id) ? 'pop' : ''}`} onClick={() => setMealPref(id, value)} aria-label={`Togli il voto da ${DISH_TITLE[id]}`}>{value === 'super' && '⭐ '}{DISH_TITLE[id]} <span aria-hidden="true">×</span>{bursting(id) && <SuperBurst key={superBurst.n} />}</button>{value === 'up' && <button type="button" className="cut-taste-star" onClick={() => setMealPref(id, 'super')} aria-label={`Super like a ${DISH_TITLE[id]}`}><Star size={14} /></button>}</span>)}</div></div>)}</> : <p className="cut-fine">Metti 👍 o 👎 sui piatti del menu: li ricordo qui. Un 👎 sostituisce quel piatto in tutte le settimane con uno simile, senza uscire dalla dieta.</p>}</section>
       <section className="cut-section"><div className="cut-section-title"><span>COME USARE IL PIANO</span></div>{rules.map((rule) => <p className="cut-rule" key={rule}>{rule}</p>)}</section>
     </>}
 
@@ -398,7 +399,12 @@ export default function CutPlan({ view = 'today', onNavigate, systemLogs = [], o
           <small className="cut-video-credit">Video di {current.channel} · YouTube, in inglese{scheduledDay.unica && <> · <a href={`https://www.youtube.com/watch?v=${current.id}${current.start ? `&t=${current.start}s` : ''}`} target="_blank" rel="noreferrer">{current.start ? 'Apri il capitolo su YouTube' : 'Apri su YouTube'}</a></>}</small>
         </div>; })()}
       </div>{videosFor(name).length > 0 && <button type="button" className="cut-exercise-play" aria-expanded={exerciseVideo?.name === name} aria-label={`${exerciseVideo?.name === name ? 'Chiudi' : 'Guarda'} il video: ${name}`} onClick={() => setExerciseVideo((prev) => (prev?.name === name ? null : { name, index: 0 }))}><PlayCircle size={22} /></button>}</div></React.Fragment>)}</div><p className="cut-fine">{scheduledDay.weeklyMma ? 'Il timer include i recuperi tra i round. Se metti in pausa per rivedere un fotogramma, il conteggio si ferma.' : scheduledDay.unica ? 'Completa le serie di ogni esercizio prima di cambiare postazione. Recupera 90–120 s nel blocco Forza e circa 60 s nei complementari.' : scheduledDay.weeklyStrength ? 'Nelle superserie alterna i due esercizi e recupera 75 secondi dopo la coppia.' : trainingDays[day].type === 'football' ? 'Dolore forte a femorali, inguine, tendine o ginocchio: fermati e dillo all’allenatore. Gambe pesanti o meno di 6 ore di sonno: fai solo i primi due punti. Femorali ancora rigidi dal sabato: scatti sotto l’85%.' : trainingDays[day].type === 'strength' ? 'Superserie: fai il primo esercizio, subito il secondo, poi riposa 75 secondi e ripeti. Negli esplosivi fermati appena rallenti. Tutto il resto: chiudi la serie vicino al limite, con tecnica pulita.' : 'Riposa 60–90 s tra le serie. Ferma la serie quando la tecnica peggiora.'}</p></>}
-      {isRestDay(trainingDays[day]) ? <p className="cut-note">Giorno di riposo: niente da segnare. Il recupero fa parte del piano.</p> : <button className={`cut-primary ${completed[`${trainingWeek}-${day}`] ? 'done' : ''}`} onClick={() => completeSession(day)}>{completed[`${trainingWeek}-${day}`] ? <Check size={18} /> : <Plus size={18} />}{completed[`${trainingWeek}-${day}`] ? 'Sessione completata' : <>Segna come completata <span className="cut-xp">+{XP.session} XP</span></>}</button>}
+      {isRestDay(scheduledDay) ? <p className="cut-note">Giorno di riposo: niente da segnare. Il recupero fa parte del piano.</p> : <>
+        <button className={`cut-primary ${completed[sessionKey] ? 'done' : ''}`} onClick={() => completeSession(canMakeUpToday ? calendarDay : scheduledDate)}>
+          {completed[sessionKey] ? <><Check size={18} />Sessione completata</> : <><Plus size={18} />{canMakeUpToday ? 'Segna come fatta oggi' : 'Segna come completata'} <span className="cut-xp">+{XP.session} XP</span></>}
+        </button>
+        {canMakeUpToday && <button className="cut-secondary" onClick={() => completeSession()}>L’ho fatta {dayNames[day].toLowerCase()} {Number(scheduledDate.slice(-2))}</button>}
+      </>}
       {scheduledDay.unica ? <section className="cut-section">
         <div className="cut-section-title"><span>GUIDA TECHNOGYM</span><PlayCircle size={18} /></div>
         <a className="cut-source" href={`https://www.youtube.com/watch?v=${unicaGuideId}`} target="_blank" rel="noreferrer">Guarda tutte le postazioni della Unica su YouTube <ArrowRight size={15} /></a>

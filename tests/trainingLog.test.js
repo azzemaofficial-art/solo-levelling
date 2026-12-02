@@ -26,6 +26,22 @@ test('diario: togliere la spunta toglie la voce, delete per id', () => {
   assert.equal(log.readTrainingLog().length, 0);
 });
 
+test('il recupero di martedì si registra mercoledì, mantiene la propria spunta e resta distinto dalla MMA', () => {
+  store.clear();
+  const tuesday = '2026-12-01', wednesday = '2026-12-02';
+  const strength = { kind: 'strength', title: 'Forza A' };
+  log.logWorkout({ ...strength, date: wednesday, scheduledDate: tuesday, minutes: 42 });
+  assert.equal(log.logWorkout({ ...strength, date: tuesday, source: 'telegram' }), false);
+  log.logWorkout({ kind: 'mma', title: 'MMA', date: wednesday });
+  const entries = log.readTrainingLog();
+  assert.equal(entries.length, 2);
+  assert.ok(entries.every(entry => entry.date === wednesday));
+  assert.equal(log.plannedWorkoutDate(entries.find(entry => entry.kind === 'strength')), tuesday);
+  assert.equal(log.plannedWorkoutDate(entries.find(entry => entry.kind === 'mma')), wednesday);
+  log.unlogWorkout({ ...strength, date: tuesday });
+  assert.deepEqual(log.readTrainingLog().map(entry => entry.title), ['MMA']);
+});
+
 test('diario: data del giorno nella settimana corrente (lunedì = 0)', () => {
   const sunday = new Date('2026-09-27T10:00:00');
   assert.equal(log.dateOfWeekday(0, sunday), '2026-09-21');

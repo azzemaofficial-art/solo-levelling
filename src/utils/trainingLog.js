@@ -40,12 +40,15 @@ function write(list) {
   return sorted;
 }
 
-const sameWorkout = (a, b) => a.date === b.date && a.kind === b.kind && a.title === b.title;
+export const plannedWorkoutDate = (entry) => entry.scheduledDate || entry.date;
+const sameWorkout = (a, b) => a.kind === b.kind && a.title === b.title &&
+  (a.date === b.date || plannedWorkoutDate(a) === plannedWorkoutDate(b));
 
 // Aggiunge (una sola volta per stesso giorno/tipo/nome). Ritorna true se è nuova.
-export function logWorkout({ date = localDateKey(), kind = 'other', title, minutes = null, source = 'app', note = '' }) {
+export function logWorkout({ date = localDateKey(), scheduledDate, kind = 'other', title, minutes = null, source = 'app', note = '' }) {
   if (!DATE_RE.test(date) || !title) return false;
   const entry = { id: `${date}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, date, ts: new Date().toISOString(), kind: WORKOUT_KINDS[kind] ? kind : 'other', title: String(title).slice(0, 80), minutes: Number(minutes) > 0 ? Math.min(600, Math.round(Number(minutes))) : null, source, note: String(note || '').slice(0, 140) };
+  if (scheduledDate !== date && DATE_RE.test(scheduledDate)) entry.scheduledDate = scheduledDate;
   const list = readTrainingLog();
   if (list.some((e) => sameWorkout(e, entry))) return false;
   write([entry, ...list]);
