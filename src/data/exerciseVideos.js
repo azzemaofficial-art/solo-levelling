@@ -3,11 +3,27 @@
 // Scelti per fonte (enti di formazione, fisioterapisti, coach) e chiarezza, non per
 // popolarità. I video sono in inglese: la dimostrazione conta più del parlato.
 const V = (id, channel, label = 'Tecnica') => ({ id, channel, label });
+// Chapters in Technogym's demonstration on the actual Unica station.
+export const unicaGuideId = 'S1jNQ8qqG4Q';
+const unica = (start) => [{ ...V(unicaGuideId, 'Technogym'), start }];
+const treadmill = [V('HxsFneJFM2c', 'PureGym', 'Uso del tapis roulant')];
 
 const chinNegative = V('3w8Pnbl70SQ', 'Calixpert', 'Negative');
 const pogo = V('RscEOoPvJr4', 'Parisi Speed School', 'Pogo');
 
 export const exerciseVideos = {
+  'Regolazioni della Unica e serie di prova': [V('4z3gP8b_4Ek', 'Technogym', 'Regolazioni')],
+  'Chest press alla Unica': unica(287),
+  'Pectoral fly alla Unica': unica(369),
+  'Lat pulldown alla Unica': unica(147),
+  'Rematore alla Unica, presa stretta': unica(793),
+  'Curl bicipiti alla Unica': unica(445),
+  'Leg extension alla Unica': unica(581),
+  'Estensione anca alla Unica con cavigliera': unica(649),
+  'Camminata sul tapis roulant': treadmill,
+  'Camminata finale sul tapis roulant': treadmill,
+  'Squat con un manubrio al petto': [V('nfX7IFK9UNI', 'NASM')],
+  'Plank laterale': [V('44ND4bOB-T0', 'NASM', 'Gambe distese'), V('1zpH0V32Vb8', 'START Physical Therapy', 'Sulle ginocchia')],
   // Calcio (verificati 2026-11-05)
   'Marcia e oscillazioni gambe': [V('RSJIp7e7fyY', 'FIFA 11+', 'Corsa di riscaldamento')],
   'World’s greatest stretch e affondo laterale': [V('-CiWQ2IvY34', 'Squat University', 'Stretch'), V('0jmD_WDBkVs', 'Parisi Speed School', 'Affondo laterale')],

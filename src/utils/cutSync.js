@@ -2,6 +2,8 @@
 // lib/cutReminders.js) e ritirate dall'app tramite la coda tg_queue.
 // Stesse chiavi XP della pagina: un premio già preso in app non si ripaga.
 import { trainingDays } from '../data/cutPlan.js';
+import { unicaStrengthForDate } from '../data/cutTrainingWeek.js';
+import { usesFixedMenu } from './fuelPlan.js';
 import { durationMinutes, kindForSession, logWorkout } from './trainingLog.js';
 export const CUT_PLAN_KEY = 'shadow_monarch_cut_plan_v1';
 export const CUT_SYNC_EVENT = 'shadow_cut_sync';
@@ -13,8 +15,11 @@ const mondayIndex = (isoDate) => (new Date(`${isoDate}T12:00:00`).getDay() + 6) 
 export function applyCutRemote(payload, grantXp) {
   const date = payload?.date;
   if (!DATE_RE.test(date || '')) return;
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(CUT_PLAN_KEY) || '{}'); } catch { /* piano corrotto: si riparte */ }
+  let saved = {}, chatId = null;
+  try {
+    chatId = localStorage.getItem('shadow_monarch_tg_chat_id');
+    saved = JSON.parse(localStorage.getItem(CUT_PLAN_KEY) || '{}');
+  } catch { /* piano corrotto: si riparte */ }
 
   let xpKey;
   let amount;
@@ -23,10 +28,12 @@ export function applyCutRemote(payload, grantXp) {
     if (!saved.creatineDate || date > saved.creatineDate) saved.creatineDate = date;
     xpKey = `creatine-${date}`; amount = CUT_XP.creatine; label = 'Creatina (da Telegram)';
   } else if (payload.type === 'cut_session') {
-    const slot = `${Number(saved.trainingWeek) || 0}-${mondayIndex(date)}`;
+    const equipment = usesFixedMenu(chatId) && unicaStrengthForDate(date);
+    const week = equipment ? equipment.weekIndex : Number(saved.trainingWeek) || 0;
+    const slot = `${week}-${mondayIndex(date)}`;
     saved.completed = { ...(saved.completed || {}), [slot]: true };
     xpKey = `session-${slot}`; amount = CUT_XP.session; label = 'Allenamento (da Telegram)';
-    const session = trainingDays[mondayIndex(date)];
+    const session = equipment || trainingDays[mondayIndex(date)];
     logWorkout({ date, kind: kindForSession(session.type), title: session.short, minutes: durationMinutes(session.duration), source: 'telegram' });
   } else {
     return;

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { EMANUELE_CHAT_ID } from '../src/utils/fuelPlan.js';
+import { TRAINING_LOG_KEY } from '../src/utils/trainingLog.js';
 
 // localStorage/window minimi per applyCutRemote
 const store = new Map();
@@ -36,6 +38,19 @@ test('cutSync: premio già preso in app non si ripaga', () => {
   const paid = [];
   applyCutRemote({ type: 'cut_creatine', date: '2026-09-29' }, (xp) => paid.push(xp));
   assert.deepEqual(paid, []);
+});
+
+test('cutSync: la spunta della Unica usa la data e i minuti della scheda anche dopo aver sfogliato una settimana diversa',()=>{
+  store.clear();
+  store.set('shadow_monarch_tg_chat_id',EMANUELE_CHAT_ID);
+  store.set(CUT_PLAN_KEY,JSON.stringify({trainingWeek:14}));
+  const paid=[];
+  for (let i=0;i<2;i++) applyCutRemote({type:'cut_session',date:'2026-12-05'},xp=>paid.push(xp));
+  assert.equal(read().completed['9-5'],true);
+  assert.equal(read().completed['14-5'],undefined);
+  assert.deepEqual(paid,[40]);
+  const log=JSON.parse(store.get(TRAINING_LOG_KEY));
+  assert.equal(log.length,1);assert.equal(log[0].minutes,44);
 });
 
 test('cutSync: payload sconosciuto o data invalida → nessun effetto', () => {
