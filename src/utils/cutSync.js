@@ -2,7 +2,7 @@
 // lib/cutReminders.js) e ritirate dall'app tramite la coda tg_queue.
 // Stesse chiavi XP della pagina: un premio già preso in app non si ripaga.
 import { trainingDays } from '../data/cutPlan.js';
-import { unicaStrengthForDate } from '../data/cutTrainingWeek.js';
+import { personalSessionForDate } from '../data/cutTrainingWeek.js';
 import { usesFixedMenu } from './fuelPlan.js';
 import { durationMinutes, kindForSession, logWorkout } from './trainingLog.js';
 export const CUT_PLAN_KEY = 'shadow_monarch_cut_plan_v1';
@@ -28,13 +28,13 @@ export function applyCutRemote(payload, grantXp) {
     if (!saved.creatineDate || date > saved.creatineDate) saved.creatineDate = date;
     xpKey = `creatine-${date}`; amount = CUT_XP.creatine; label = 'Creatina (da Telegram)';
   } else if (payload.type === 'cut_session') {
-    const equipment = usesFixedMenu(chatId) && unicaStrengthForDate(date);
-    const week = equipment ? equipment.weekIndex : Number(saved.trainingWeek) || 0;
-    const slot = `${week}-${mondayIndex(date)}`;
+    const planned = usesFixedMenu(chatId) && personalSessionForDate(date);
+    const week = planned?.weekIndex ?? (Number(saved.trainingWeek) || 0);
+    const slot = planned?.fridayDate ? 'mma-friday-' + date : `${week}-${mondayIndex(date)}`;
     saved.completed = { ...(saved.completed || {}), [slot]: true };
     xpKey = `session-${slot}`; amount = CUT_XP.session; label = 'Allenamento (da Telegram)';
-    const session = equipment || trainingDays[mondayIndex(date)];
-    logWorkout({ date, kind: kindForSession(session.type), title: session.short, minutes: durationMinutes(session.duration), source: 'telegram' });
+    const session = planned || trainingDays[mondayIndex(date)];
+    logWorkout({ date, kind: kindForSession(session.type), title: session.short, minutes: session.scheduledMinutes ?? durationMinutes(session.duration), source: 'telegram' });
   } else {
     return;
   }

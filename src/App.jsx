@@ -71,6 +71,7 @@ function App() {
     }
   };
   const [activePage, setActivePage] = useState(() => parseFamilyLink(location.href) ? 'food' : 'cut');
+  const [mmaDay, setMmaDay] = useState(null);
   useEffect(() => {
     function openMenu() {
       const invite = parseFamilyLink(location.href);
@@ -961,7 +962,8 @@ useEffect(() => { localStorage.setItem('shadow_monarch_macros', JSON.stringify(m
       return { ...prev, streak: nextStreak, lastLoginDate: todayStr };
     });
   }, []);
-  const handleTabChange = (nextPage) => {
+  const handleTabChange = (nextPage, options) => {
+    if (nextPage === 'mma') setMmaDay(options?.mmaDay ?? null);
     if (nextPage === activePage) {
       setMenuOpen(false);
       return;
@@ -1813,7 +1815,7 @@ useEffect(() => { localStorage.setItem('shadow_monarch_macros', JSON.stringify(m
               transition={shouldReduceFx ? { duration: 0.14, ease: 'linear' } : { duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
               className={`min-h-full page-shell page-shell-${activePage}`}
             >
-            {['cut', 'food', 'program', 'mma', 'progress'].includes(activePage) && <CutPlan view={activePage === 'cut' ? 'today' : activePage} onNavigate={handleTabChange} systemLogs={systemLogs} onGainXp={grantCutXp} onFoodEvent={applyTgImport} onFuelTargets={applyFuelTargets} />}
+            {['cut', 'food', 'program', 'mma', 'progress'].includes(activePage) && <CutPlan view={activePage === 'cut' ? 'today' : activePage} mmaDay={mmaDay} onNavigate={handleTabChange} systemLogs={systemLogs} onGainXp={grantCutXp} onFoodEvent={applyTgImport} onFuelTargets={applyFuelTargets} />}
             {activePage === 'system' && (
               <SystemHub
                 systemLogs={systemLogs}

@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { weekOf } from '../../lib/mmaReplay.js';
+import { FRIDAY_ID } from '../../lib/mmaFriday.js';
 import { weeklyRotationDecisions } from '../../lib/mmaRotationReview.js';
 import { EMANUELE_CHAT_ID } from '../../src/utils/fuelPlan.js';
 
@@ -46,11 +47,14 @@ export function weeklyReview(items, week) {
     if (item.feedback) (r.notes ||= []).push(item.feedback);
     torso.set(r.id,r);
   }
-  const decisions=weeklyRotationDecisions([...torso.values()]);
+  const decisions=weeklyRotationDecisions([...torso.values()].filter(r=>r.exerciseId !== FRIDAY_ID));
   const summarize=d=>({kind:d.kind,reason:d.reason,cause:d.cause,counts:d.counts,replay:d.source?.id,reference:d.reference});
   return {week, matNextWeek:summarize(decisions.mat),shadowNextWeek:{single:summarize(decisions.single),combo:summarize(decisions.combo)},
     sessions:sessions.map(s=>({
       title:s.title,date:new Date(s.at).toISOString(),mode:s.mode,completed:s.completed,effort:s.effort,guard:s.guard,counts:s.counts,
+      ...(s.exerciseId === FRIDAY_ID && {friday:{week:s.programWeek, date:s.scheduledDate, dose:s.dose, complete:s.routineComplete,
+        rounds:s.rounds, workSec:s.workSec, restSec:s.restSec, actualWorkSec:Math.round((s.activeMs || 0)/1000),
+        visibleFrames:s.visibleFrames, observedFrames:s.observedFrames}}),
       ...(s.exerciseId === 'weekly-conditioning' && { conditioning: { week:s.programWeek, dose:s.dose, rounds:s.rounds,
         workSec:s.workSec, restSec:s.restSec, actualWorkSec:Math.round((s.activeMs || 0)/1000) } }),
       ...(s.exerciseId === 'weekly-mma-mat' && { mat:{week:s.programWeek, rounds:s.rounds,workSec:s.workSec,

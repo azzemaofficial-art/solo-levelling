@@ -1,4 +1,5 @@
 import { durationLabel } from '../../lib/weeklyConditioning.js';
+import { fridayDateFor, fridayPlan, fridayTrainingDay } from '../../lib/mmaFriday.js';
 import { durationMinutes } from '../utils/trainingLog.js';
 import { planWeekIndex } from '../utils/planWeeks.js';
 import { trainingDays } from './cutPlan.js';
@@ -40,9 +41,10 @@ function strengthDay(day, week, light, equipment) {
 }
 
 // Wednesday's calendar is built from the same blocks that the Academy actually opens.
-export function cutTrainingForWeek(days, mma, lightDay = -1, withUnica = false) {
+export function cutTrainingForWeek(days, mma, lightDay = -1, withUnica = false, friday = null) {
   if (!mma?.conditioning) return days;
   return days.map((day, i) => {
+    if (i === 4 && friday) return fridayTrainingDay(friday);
     if (i === 1 || i === 5) {
       const session = withUnica && unicaStrengthSession(mma.week, i);
       return strengthDay(day, mma.week, i === lightDay, session);
@@ -59,6 +61,12 @@ export function unicaStrengthForDate(isoDate) {
   const index = (date.getDay()+6)%7, weekIndex = planWeekIndex(date);
   const equipment = unicaStrengthSession(weekIndex+1,index);
   return equipment ? {...strengthDay(trainingDays[index],weekIndex+1,false,equipment), weekIndex} : null;
+}
+
+export function personalSessionForDate(isoDate) {
+  const date = new Date(isoDate + 'T12:00:00');
+  if (date.getDay() === 5 && fridayDateFor(date)) return fridayTrainingDay(fridayPlan(isoDate));
+  return unicaStrengthForDate(isoDate);
 }
 
 export function previousLift(liftWeeks, week, name, baselineWeek = 10) {

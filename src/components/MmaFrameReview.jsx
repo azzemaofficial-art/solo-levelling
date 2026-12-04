@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ARM_STATUS } from '../../lib/armVisibility.js';
 import { CLIP_JOINTS } from '../../lib/mmaClips.js';
+import { FRIDAY_ID, fridayFootReading } from '../../lib/mmaFriday.js';
 import { armAt, feedbackPacket, flushReviews, getFrames, getOwnSession, pendingReview, getRep, replayPhotoBlob, saveFeedback, queueReview } from '../../lib/mmaReplay.js';
 
 import { JOINT_NAMES, evidenceFor, firstEvidence, nearestFrame } from '../../lib/mmaReviewFocus.js';
@@ -15,7 +16,22 @@ function TorsoLines({ frame, rep, reference = false }) {
   })}</g>;
 }
 
-export function FrameView({ frame, side, rep, point, editing, onPick, highlight, torso = false, referenceFrame }) {
+function FootLines({ frame, rep }) {
+  const xy = id => {
+    const p = frame.points[CLIP_JOINTS.indexOf(id)];
+    return p && p[2] >= 65 && p[0] > 0 && p[0] < 1000 && p[1] > 0 && p[1] < 1000
+      ? [rep.mirrored ? 1000 - p[0] : p[0], p[1] / rep.aspect] : null;
+  };
+  return [[23,25,27],[24,26,28]].map((ids, side) => {
+    const points = ids.map(xy);
+    return <g key={ids[0]} stroke={side ? '#b8a4ff' : '#6de2d3'} strokeWidth="5">
+      {points.slice(1).map((p,i) => p && points[i] && <line key={i} x1={points[i][0]} y1={points[i][1]} x2={p[0]} y2={p[1]}/>)}
+      {points.map((p,i) => p && <circle key={ids[i]} cx={p[0]} cy={p[1]} r="8" fill="white"/>)}
+    </g>;
+  });
+}
+
+export function FrameView({ frame, side, rep, point, editing, onPick, highlight, torso = false, feet = false, referenceFrame }) {
   const [photo, setPhoto] = useState(null);
   useEffect(() => {
     const blob=replayPhotoBlob(frame?.photo);
@@ -29,7 +45,7 @@ export function FrameView({ frame, side, rep, point, editing, onPick, highlight,
   const url = photo && photo.source === frame.photo ? photo.url : null;
   const coords = points.map(p => p && [rep.mirrored ? 1000-p[0] : p[0], p[1]/rep.aspect]);
   return <>
-    <svg className="mma-frame-image" viewBox={'0 0 1000 '+1000/rep.aspect} role="img" aria-label={torso ? 'Linee delle spalle e delle anche nel fotogramma' : 'Spalla, gomito e polso osservati nel fotogramma'} onClick={e=>{
+    <svg className="mma-frame-image" viewBox={'0 0 1000 '+1000/rep.aspect} role="img" aria-label={feet ? 'Anche, ginocchia e caviglie nel fotogramma' : torso ? 'Linee delle spalle e delle anche nel fotogramma' : 'Spalla, gomito e polso osservati nel fotogramma'} onClick={e=>{
         if(!editing)return;
         const svg=e.currentTarget, matrix=svg.getScreenCTM();
         if(!matrix)return;
@@ -43,28 +59,31 @@ export function FrameView({ frame, side, rep, point, editing, onPick, highlight,
         if(![p,q].every(v=>v && v[2]>=40 && v[0]>0 && v[0]<1000 && v[1]>0 && v[1]<1000))return null;
         return <line key={a+'-'+b} x1={rep.mirrored?1000-p[0]:p[0]} y1={p[1]/rep.aspect} x2={rep.mirrored?1000-q[0]:q[0]} y2={q[1]/rep.aspect} stroke="#566b80" strokeWidth="5"/>;
       })}
-      {!torso && <>{[0,1].map(i => coords[i] && coords[i+1] && <line key={i} x1={coords[i][0]} y1={coords[i][1]} x2={coords[i+1][0]} y2={coords[i+1][1]} stroke="#eafbff" strokeWidth="5" />)}
+      {feet && <FootLines frame={frame} rep={rep}/>}
+      {!torso && !feet && <>{[0,1].map(i => coords[i] && coords[i+1] && <line key={i} x1={coords[i][0]} y1={coords[i][1]} x2={coords[i+1][0]} y2={coords[i+1][1]} stroke="#eafbff" strokeWidth="5" />)}
       {coords.map((p,i) => p && <circle key={i} cx={p[0]} cy={p[1]} r="13" stroke="#102330" strokeWidth="4" fill={['#7aebd2','#ffc76e','#d5a2ff'][i]}/>)}
       {coords.map((p,n) => p && highlight === JOINT_NAMES[n] && <circle key={'focus'+n} cx={p[0]} cy={p[1]} r="23" fill="none" stroke="#fff" strokeWidth="5"/>)}
       {point && <circle cx={rep.mirrored?1000-point[0]:point[0]} cy={point[1]/rep.aspect} r="19" fill="none" stroke="white" strokeDasharray="9 5" strokeWidth="6"/>}
       </>}{torso && referenceFrame && <TorsoLines frame={referenceFrame} rep={rep} reference/>}
       {torso && <TorsoLines frame={frame} rep={rep}/>}
     </svg>
-    {torso && !frame.photo && <p>Di questo fotogramma è disponibile lo scheletro.</p>}
-    {!torso && <><p>{JOINT_NAMES.map((name,i) => <span className={'mma-joint j'+i} key={name}>{name}{' · '+ARM_STATUS[states[i]]} </span>)}</p>
+    {(torso || feet) && !frame.photo && <p>Di questo fotogramma è disponibile lo scheletro.</p>}
+    {feet && <p>{fridayFootReading(frame).text}</p>}
+    {!torso && !feet && <><p>{JOINT_NAMES.map((name,i) => <span className={'mma-joint j'+i} key={name}>{name}{' · '+ARM_STATUS[states[i]]} </span>)}</p>
     <p>Angolo del gomito sullo schermo <b>{angle == null ? 'non leggibile' : angle+'°'}</b>{!frame.photo && ' · solo scheletro'}</p>
     {states.includes('overlap') ? <p>I punti destro e sinistro si sovrappongono nell’immagine. L’angolo del gomito resta sospeso.</p> : missing.length > 0 ? <p>Per misurare l’angolo manca un punto leggibile: {missing.join(', ').toLowerCase()}.</p> : weak && <p>Un punto è incerto in questo fotogramma. Scorri per cercare una lettura più chiara.</p>}</>}
   </>;
 }
 
 export default function MmaFrameReview({ rep, onClose, initialRotation = false, initialFeedback }) {
+  const feet = rep.exerciseId === FRIDAY_ID;
   const [frames,setFrames] = useState(null), [i,setI] = useState(rep.feedback?.frame ?? 0);
   const [side,setSide] = useState(rep.feedback?.side || rep.marks[0]?.side || 'R');
   const [playing,play] = useState(false), [message,msg] = useState(''), [busy,setBusy] = useState(false);
   const [note,setNote] = useState(rep.feedback?.note || ''), [joint,setJoint] = useState(rep.feedback?.joint || 'Gomito');
   const [row,setRow] = useState(rep), [editing,setEditing]=useState(false), [picked,setPicked]=useState(null);
   const [focus,setFocus] = useState(null), [verdict,setVerdict] = useState('');
-  const [torso,showTorso] = useState(initialRotation);
+  const [torso,showTorso] = useState(initialRotation && !feet);
   const [positioned,setPositioned] = useState(false);
   const [overlay,setOverlay] = useState(false);
   const [rotationDraft,setRotationDraft] = useState(null), [session,setSession] = useState(null);
@@ -87,7 +106,7 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
       setFrames(loaded); setRow(current); setVerdict(current.verdict || '');
       focusOn(firstEvidence(current, loaded));
       if (current.feedback && loaded[current.feedback.frame]) restore(current.feedback);
-      if (initialRotation && loaded.length) {
+      if (initialRotation && !feet && loaded.length) {
         const pinned=initialFeedback && loaded[initialFeedback.frame]?.t===initialFeedback.timeMs;
         setI(pinned ? initialFeedback.frame : rotationReferenceFrame(current,loaded));
       }
@@ -101,9 +120,14 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
     return ()=>clearTimeout(timer);
   },[playing,i,frames]);
   function jump(n) { play(false); setI(n); setPositioned(true); }
+  useEffect(() => {
+    if (!feet) return;
+    const annotation = row.notes?.find(f => f.frame === i && f.joint === 'Appoggi');
+    setVerdict(annotation?.verdict || ''); setNote(annotation?.note || '');
+  }, [feet, i, row]);
   async function annotate(send) {
     play(false); setBusy(true);
-    const feedback={frame:i,timeMs:frames[i].t,side,joint,verdict,note:note.trim(),point,updatedAt:Date.now()};
+    const feedback={frame:i,timeMs:frames[i].t,side:feet?'both':side,joint:feet?'Appoggi':joint,verdict,note:note.trim(),point,updatedAt:Date.now()};
     try {
       const next=await saveFeedback(row.id,feedback); setRow(next); msg('Correzione salvata sul dispositivo.');
       if (send) {
@@ -148,18 +172,18 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
     <header><h3>{rep.title}</h3><button type="button" onClick={onClose}>Chiudi replay</button></header>
     {frame ? <>
       {focus && i === focus.index && (!focus.side || side === focus.side) && <p className="mma-review-focus"><b>{focus.label}</b> · {focus.issue.text}</p>}
-      <div className="mma-reference-options" role="group" aria-label="Vista del replay">
+      {!feet && <div className="mma-reference-options" role="group" aria-label="Vista del replay">
         <button aria-pressed={!torso} onClick={()=>showTorso(false)}>Braccio</button>
         <button aria-pressed={torso} onClick={()=>{showTorso(true);setEditing(false);play(false);if (!torso && !positioned) setI(rotationReferenceFrame(row,frames));}}>Rotazione del busto</button>
-      </div>
-      <FrameView torso={torso} referenceFrame={overlay && reading?.state==='clear' ? frames[reading.start] : null} highlight={focus?.index===i && side===focus?.side ? focus.joint : null} frame={frame} side={side} rep={rep} point={point} editing={editing && !torso} onPick={p=>{setPicked({i,side,joint,point:p});setEditing(false);msg('Posizione indicata. Salva la correzione.');}}/>
+      </div>}
+      <FrameView feet={feet} torso={torso} referenceFrame={overlay && reading?.state==='clear' ? frames[reading.start] : null} highlight={focus?.index===i && side===focus?.side ? focus.joint : null} frame={frame} side={side} rep={rep} point={point} editing={editing && !torso} onPick={p=>{setPicked({i,side,joint,point:p});setEditing(false);msg('Posizione indicata. Salva la correzione.');}}/>
       <label>Fotogramma {i+1} di {frames.length} · {frame.t} ms
         <input aria-label="Fotogramma" type="range" min="0" max={frames.length-1} value={i} onChange={e=>jump(Number(e.target.value))}/>
       </label>
       <div className="mma-reference-options"><button disabled={!i} onClick={()=>jump(i-1)}>← Indietro</button>
         <button onClick={()=>{setPositioned(true);if(i===frames.length-1)setI(0);play(!playing);}}>{playing?'Ferma':'Riproduci ½×'}</button>
         <button disabled={i===frames.length-1} onClick={()=>jump(i+1)}>Avanti →</button></div>
-      {!torso && <div className="mma-reference-options">{[['L','Sinistro'],['R','Destro']].map(([s,label])=><button key={s} aria-pressed={s===side} onClick={()=>setSide(s)}>Braccio {label.toLowerCase()}</button>)}</div>}
+      {!torso && !feet && <div className="mma-reference-options">{[['L','Sinistro'],['R','Destro']].map(([s,label])=><button key={s} aria-pressed={s===side} onClick={()=>setSide(s)}>Braccio {label.toLowerCase()}</button>)}</div>}
       {sampleGap!=null && <p>Intervallo dal fotogramma precedente · {sampleGap} ms{sampleGap>150 ? ' · Campionamento discontinuo in questo tratto.' : ''}</p>}
       {reading && <section className="mma-rotation-panel" aria-label="Lettura della rotazione">
         <h4>Cosa vede il coach sul busto</h4>
@@ -176,20 +200,20 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
         {shownRating && <p>Il tuo riscontro al fotogramma {shownRating.frame+1} · {ROTATION_CHOICES[shownRating.rotation]}. <button onClick={()=>jump(shownRating.frame)}>Rivedi il punto</button><button disabled={busy} onClick={sendRotation}>Invia lettura al coach</button></p>}
         {ratings.length>1 && <div className="mma-reference-options" aria-label="Altri fotogrammi annotati">{ratings.filter(f=>f!==shownRating).map(f=><button key={f.frame} onClick={()=>jump(f.frame)}>Fotogramma {f.frame+1} · {ROTATION_CHOICES[f.rotation]}</button>)}</div>}
       </section>}
-      {!torso && <><h4>Perché il coach è intervenuto</h4>
+      {!torso && <>{feet ? <p>Le linee collegano anca, ginocchio e caviglia sui due lati. La misura descrive la distanza dei punti nell’immagine. Il carico sui piedi si verifica in palestra.</p> : <><h4>Perché il coach è intervenuto</h4>
       {rep.explanation && <p>{rep.explanation}</p>}
       {rep.marks.map((m,n)=><div key={n}><b>{m.label}</b>{m.peak!=null && m.peak>=0 && m.peak<=frames.at(-1).t && <button onClick={()=>{jump(nearestFrame(frames,m.peak)); if(m.side)setSide(m.side);}}>Vai al picco</button>}
         {m.start!=null && m.end!=null && <p>Finestra del gesto · {Math.max(0,m.start)}–{Math.min(frames.at(-1).t,m.end)} ms</p>}
         {(m.elbow!=null || m.shoulders!=null || m.guard!=null) && <p>{[m.elbow!=null && 'Gomito al picco '+m.elbow+'°',m.shoulders!=null && 'Variazione spalle ≈ '+m.shoulders+'°',m.guard!=null && 'Mano libera alta nel '+Math.round(m.guard*100)+'% dei campioni leggibili'].filter(Boolean).join(' · ')}</p>}
         {m.issues.length ? m.issues.map((issue,k)=><p key={k}>{issue.text} {issue.measure} {evidenceFor(m,issue,frames) && <button onClick={()=>{setPositioned(true);focusOn(evidenceFor(m,issue,frames));}}>Mostra il momento</button>}</p>) : <p>Nessuna correzione registrata per questo gesto.</p>}</div>)}
-      <h4>Correggi la lettura di questo fotogramma</h4>
+      </>}<h4>Correggi la lettura di questo fotogramma</h4>
       {row.notes?.filter(f=>!f.rotation).map(f=><button key={[f.frame,f.side,f.joint].join('-')} onClick={()=>{showTorso(false);setPositioned(true);restore(f);}}>Nota al fotogramma {f.frame+1} · {f.joint} · {f.note || 'Posizione corretta'}</button>)}
       <fieldset className="mma-verdict"><legend>La lettura di questa ripetizione ti torna?</legend>
         <button aria-pressed={verdict==='confirmed'} onClick={()=>setVerdict('confirmed')}>Confermo</button>
         <button aria-pressed={verdict==='disputed'} onClick={()=>setVerdict('disputed')}>Contesto la lettura</button>
       </fieldset>
-      <label>Punto da verificare <select value={joint} onChange={e=>setJoint(e.target.value)}>{['Spalla','Gomito','Polso','Movimento non riconosciuto','Altra lettura'].map(x=><option key={x}>{x}</option>)}</select></label>
-      {['Spalla','Gomito','Polso'].includes(joint) && <button aria-pressed={editing} onClick={()=>{play(false);setEditing(!editing);}}>{editing?'Tocca la posizione corretta sul fotogramma':'Indica la posizione corretta'}</button>}
+      {!feet && <label>Punto da verificare <select value={joint} onChange={e=>setJoint(e.target.value)}>{['Spalla','Gomito','Polso','Movimento non riconosciuto','Altra lettura'].map(x=><option key={x}>{x}</option>)}</select></label>}
+      {!feet && ['Spalla','Gomito','Polso'].includes(joint) && <button aria-pressed={editing} onClick={()=>{play(false);setEditing(!editing);}}>{editing?'Tocca la posizione corretta sul fotogramma':'Indica la posizione corretta'}</button>}
       <label>Che cosa è successo? <textarea maxLength={500} value={note} onChange={e=>setNote(e.target.value)} /></label>
       <div className="mma-reference-options"><button disabled={busy || (!note.trim() && !point && !verdict)} onClick={()=>annotate(false)}>Salva nota</button>
         <button disabled={busy || (!note.trim() && !point && !verdict)} onClick={()=>annotate(true)}>Invia feedback al coach</button></div>

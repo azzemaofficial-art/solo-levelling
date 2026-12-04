@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { repetitions, weekOf } from '../../lib/mmaReplay.js';
 import { readChatId } from '../../lib/mmaClips.js';
 import { weeklyRotationDecisions } from '../../lib/mmaRotationReview.js';
+import { FRIDAY_ID } from '../../lib/mmaFriday.js';
 
 export default function useMmaMatReviews(weekly) {
   const owner = readChatId();
@@ -19,7 +20,7 @@ export default function useMmaMatReviews(weekly) {
   useEffect(() => {
     let active = true;
     if (weekly.loading) return;
-    const selected = weekly.records.filter(s => s.owner === owner && [previousKey,currentKey].includes(weekOf(s.at)) &&
+    const selected = weekly.records.filter(s => s.exerciseId !== FRIDAY_ID && s.owner === owner && [previousKey,currentKey].includes(weekOf(s.at)) &&
       !['guidato','guided'].includes(s.mode));
     Promise.all(selected.map(async s => ({ week:weekOf(s.at), reps:(await repetitions(s.id)).map(rep=>({
       ...rep, exerciseId:rep.exerciseId || s.exerciseId, sessionMode:rep.sessionMode || s.mode,

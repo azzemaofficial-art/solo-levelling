@@ -400,6 +400,12 @@
 .mma-reference-options,.mma-effort-scale{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}
 .mma-reference-options button,.mma-effort-scale button{padding:7px 10px;min-height:36px;border:1px solid #39505c;border-radius:6px;background:#162530;color:#dce5ec;font:inherit;font-size:13px;cursor:pointer}
 .mma-reference button[aria-pressed="true"]{background:#89e4d4;border-color:#89e4d4;color:#102420;font-weight:700}
+.mma-schedule-choice button { min-height: 44px; flex: 1; }
+.mma-schedule-choice button[aria-pressed="true"] { background: #89e4d4; color: #102420; border-color: #89e4d4; font-weight: 700; }
+.mma-schedule-choice button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.mma-club-checkpoint { display: grid; gap: 10px; margin-block: 16px; }
+.mma-club-checkpoint label { display: grid; gap: 4px; font-size: 14px; }
+.mma-club-checkpoint input, .mma-club-checkpoint textarea { width: 100%; min-width: 0; min-height: 44px; padding: 8px; border: 1px solid #39505c; border-radius: 6px; color-scheme: dark; background: #162530; color: #edf4f7; font: inherit; }
 .mma-reference button:focus-visible{outline:2px solid white;outline-offset:2px}
 .mma-reference table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .mma-reference caption,.mma-reference h4{text-align:left;font-size:15px;font-weight:700;padding-top:6px}

@@ -29,10 +29,10 @@ export function ThisWeekCard({ log, days, week, start, onOpen }) {
     <div className="cut-section-title"><span>LA TUA SETTIMANA</span><button onClick={onOpen}>Storico <ArrowRight size={15} /></button></div>
     <div className="wk-card">
       <div className="wk-top">
-        <div><small>SETTIMANA · {weekRangeLabel(week, start).toUpperCase()}</small><b>{week + 1}<span>/{PLAN_WEEKS}</span></b></div>
+        <div><small>SETTIMANA · {weekRangeLabel(week, start).toUpperCase()}</small><b>{week + 1}{week < PLAN_WEEKS && <span>/{PLAN_WEEKS}</span>}</b></div>
         <div className="wk-score"><small>SEDUTE</small><b>{doneSessions}<span>/{planned}</span></b><em>{minutes} min</em></div>
       </div>
-      <div className="wk-track" aria-hidden="true">{Array.from({ length: PLAN_WEEKS }, (_, w) => <i key={w} className={w < week ? 'past' : w === week ? 'now' : ''} />)}</div>
+      {week < PLAN_WEEKS && <div className="wk-track" aria-hidden="true">{Array.from({ length: PLAN_WEEKS }, (_, w) => <i key={w} className={w < week ? 'past' : w === week ? 'now' : ''} />)}</div>}
       <div className="wk-days" role="tablist" aria-label="Giorni della settimana">{days.map((s, i) => {
         const state = stateOf(s, i);
         return <button type="button" role="tab" aria-selected={pick === i} key={dates[i]} onClick={() => setPick(i)} className={`wk-day ${state} ${dates[i] === today ? 'now' : ''} ${pick === i ? 'sel' : ''}`} aria-label={`${s.day} ${Number(dates[i].slice(8))}: ${s.short}`}>
@@ -42,7 +42,7 @@ export function ThisWeekCard({ log, days, week, start, onOpen }) {
       <div className={`wk-detail ${pickedState}`}>
         <small>{dates[pick] === today ? 'OGGI' : picked.day.toUpperCase()}{picked.duration !== '—' ? ` · ${picked.duration}` : ''}</small>
         <b>{picked.short}</b>
-        <p>{pickedItems.length ? `Fatto: ${pickedItems.map((e) => `${e.title}${e.minutes ? ` (${e.minutes} min)` : ''}${e.scheduledDate ? ` · ${shortDate(e.date)}` : ''}`).join(', ')}` : pickedState === 'missed' ? 'Non segnato. Si recupera venerdì.' : pickedState === 'rest' ? 'Riposo: fa parte del piano.' : 'Da fare.'}</p>
+        <p>{pickedItems.length ? `Fatto: ${pickedItems.map((e) => `${e.title}${e.minutes ? ` (${e.minutes} min)` : ''}${e.scheduledDate ? ` · ${shortDate(e.date)}` : ''}`).join(', ')}` : pickedState === 'missed' ? (days[4].fridayDate ? 'Seduta non registrata.' : 'Non segnato. Si recupera venerdì.') : pickedState === 'rest' ? 'Riposo: fa parte del piano.' : 'Da fare.'}</p>
       </div>
     </div>
     {prepTonight && <div className="wk-alert"><span><Moon size={18} /></span><div><small>STASERA, PER DOMANI</small><b>{tomorrow.short} · {tomorrow.duration}</b><p>Seduta lunga: prepara borsa e acqua stasera e vai a letto in orario. Domani parti subito.</p></div></div>}

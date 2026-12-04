@@ -92,4 +92,4 @@ export const durationMinutes = (text) => {
   if (!nums.length) return null;
   return Math.round(nums.slice(0, 2).reduce((a, b) => a + b, 0) / Math.min(2, nums.length));
 };
-export const kindForSession = (type) => ({ strength: 'strength', football: 'football', optional: 'mma', recovery: 'recovery' }[type] || 'other');
+export const kindForSession = (type) => ({ strength: 'strength', football: 'football', mma: 'mma', optional: 'mma', recovery: 'recovery' }[type] || 'other');
