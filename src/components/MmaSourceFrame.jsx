@@ -18,7 +18,7 @@ export default function MmaSourceFrame({ reference }) {
     return ()=>{active=false;};
   },[reference]);
   return <section className="mma-reference mma-source-frame" aria-label="Fotogramma di riferimento">
-    <h3>{ROTATION_MOVEMENTS[reference.movement]} · fotogramma {reference.frame+1}</h3>
+    <h3>{reference.label || ROTATION_MOVEMENTS[reference.movement]} · fotogramma {reference.frame+1}</h3>
     <p>{reference.timeMs} ms dall’inizio del replay segnalato. La linea continua unisce le spalle, quella tratteggiata le anche.</p>
     {saved?.reference===reference && saved.value ? <FrameView torso frame={saved.value.frame} rep={saved.value.rep} side="R"/> :
       <p role="status">{saved?.reference===reference ? 'Il fotogramma originale non è disponibile su questo dispositivo.' : 'Apro il fotogramma originale…'}</p>}

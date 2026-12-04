@@ -35,7 +35,10 @@ export function readTrainingLog() {
 
 function write(list) {
   const sorted = [...list].sort((a, b) => (b.date + (b.ts || '')).localeCompare(a.date + (a.ts || ''))).slice(0, 800);
-  try { localStorage.setItem(TRAINING_LOG_KEY, JSON.stringify(sorted)); } catch { /* storage pieno */ }
+  try { localStorage.setItem(TRAINING_LOG_KEY, JSON.stringify(sorted)); } catch {
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('solo-save-failed'));
+    return null;
+  }
   try { window.dispatchEvent(new CustomEvent(TRAINING_LOG_EVENT)); } catch { /* niente listener */ }
   return sorted;
 }
@@ -51,8 +54,7 @@ export function logWorkout({ date = localDateKey(), scheduledDate, kind = 'other
   if (scheduledDate !== date && DATE_RE.test(scheduledDate)) entry.scheduledDate = scheduledDate;
   const list = readTrainingLog();
   if (list.some((e) => sameWorkout(e, entry))) return false;
-  write([entry, ...list]);
-  return true;
+  return Boolean(write([entry, ...list]));
 }
 
 // Toglie la voce quando togli la spunta "fatto" dallo stesso allenamento.

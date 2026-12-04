@@ -83,7 +83,7 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
   const [note,setNote] = useState(rep.feedback?.note || ''), [joint,setJoint] = useState(rep.feedback?.joint || 'Gomito');
   const [row,setRow] = useState(rep), [editing,setEditing]=useState(false), [picked,setPicked]=useState(null);
   const [focus,setFocus] = useState(null), [verdict,setVerdict] = useState('');
-  const [torso,showTorso] = useState(initialRotation && !feet);
+  const [torso,showTorso] = useState(initialRotation);
   const [positioned,setPositioned] = useState(false);
   const [overlay,setOverlay] = useState(false);
   const [rotationDraft,setRotationDraft] = useState(null), [session,setSession] = useState(null);
@@ -105,8 +105,8 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
       setSession(ownerSession); setRotationDraft(null);
       setFrames(loaded); setRow(current); setVerdict(current.verdict || '');
       focusOn(firstEvidence(current, loaded));
-      if (current.feedback && loaded[current.feedback.frame]) restore(current.feedback);
-      if (initialRotation && !feet && loaded.length) {
+      if (current.feedback && loaded[current.feedback.frame]) { restore(current.feedback); if (feet && current.feedback.joint==='Appoggi') showTorso(false); }
+      if (initialRotation && loaded.length && (!feet || current.feedback?.joint !== 'Appoggi')) {
         const pinned=initialFeedback && loaded[initialFeedback.frame]?.t===initialFeedback.timeMs;
         setI(pinned ? initialFeedback.frame : rotationReferenceFrame(current,loaded));
       }
@@ -147,7 +147,7 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
   const sampleGap = i>0 && frame ? frame.t-frames[i-1].t : null;
   const reading = torso && frame ? rotationAt(frames,i,rep.aspect) : null;
   const inferredMotion=movementAt({...row, exerciseId:row.exerciseId || session?.exerciseId, sessionMode:row.sessionMode || session?.mode},frame?.t);
-  const movement=draft?.movement || inferredMotion;
+  const movement=feet ? 'mat' : draft?.movement || inferredMotion;
   function editRotation(change) { setRotationDraft({frame:i,movement,cause,note:rotationNote,...change}); }
   async function rateRotation(choice) {
     play(false); setBusy(true);
@@ -172,11 +172,11 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
     <header><h3>{rep.title}</h3><button type="button" onClick={onClose}>Chiudi replay</button></header>
     {frame ? <>
       {focus && i === focus.index && (!focus.side || side === focus.side) && <p className="mma-review-focus"><b>{focus.label}</b> · {focus.issue.text}</p>}
-      {!feet && <div className="mma-reference-options" role="group" aria-label="Vista del replay">
-        <button aria-pressed={!torso} onClick={()=>showTorso(false)}>Braccio</button>
+      <div className="mma-reference-options" role="group" aria-label="Vista del replay">
+        <button aria-pressed={!torso} onClick={()=>showTorso(false)}>{feet ? 'Appoggi' : 'Braccio'}</button>
         <button aria-pressed={torso} onClick={()=>{showTorso(true);setEditing(false);play(false);if (!torso && !positioned) setI(rotationReferenceFrame(row,frames));}}>Rotazione del busto</button>
-      </div>}
-      <FrameView feet={feet} torso={torso} referenceFrame={overlay && reading?.state==='clear' ? frames[reading.start] : null} highlight={focus?.index===i && side===focus?.side ? focus.joint : null} frame={frame} side={side} rep={rep} point={point} editing={editing && !torso} onPick={p=>{setPicked({i,side,joint,point:p});setEditing(false);msg('Posizione indicata. Salva la correzione.');}}/>
+      </div>
+      <FrameView feet={feet && !torso} torso={torso} referenceFrame={overlay && reading?.state==='clear' ? frames[reading.start] : null} highlight={focus?.index===i && side===focus?.side ? focus.joint : null} frame={frame} side={side} rep={rep} point={point} editing={editing && !torso} onPick={p=>{setPicked({i,side,joint,point:p});setEditing(false);msg('Posizione indicata. Salva la correzione.');}}/>
       <label>Fotogramma {i+1} di {frames.length} · {frame.t} ms
         <input aria-label="Fotogramma" type="range" min="0" max={frames.length-1} value={i} onChange={e=>jump(Number(e.target.value))}/>
       </label>
@@ -191,7 +191,7 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
         {reading.state === 'clear' ? <><p>Dal fotogramma {reading.start+1} al {i+1} ({reading.fromMs}–{reading.toMs} ms), la larghezza sullo schermo cambia di <b>{reading.shoulders>0?'+':''}{reading.shoulders}% del busto</b> alle spalle e <b>{reading.hips>0?'+':''}{reading.hips}%</b> alle anche. La camera osserva la proiezione da questa posizione.</p>
           <button aria-pressed={overlay} onClick={()=>setOverlay(!overlay)}>Sovrapponi l’inizio del tratto</button>{overlay && <p>Le linee più tenui mostrano il fotogramma {reading.start+1}.</p>}</>
           : <p><b>Confronto sospeso.</b> {reading.text}</p>}
-        <label>Movimento al fotogramma <select value={movement} onChange={e=>editRotation({movement:e.target.value})}>{Object.entries(ROTATION_MOVEMENTS).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+        {!feet && <label>Movimento al fotogramma <select value={movement} onChange={e=>editRotation({movement:e.target.value})}>{Object.entries(ROTATION_MOVEMENTS).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>}
         <details><summary>Aggiungi un dettaglio al feedback</summary>
           <label>Cosa è successo nella ripresa? <select value={cause} onChange={e=>editRotation({cause:e.target.value})}><option value="">Scegli, se lo sai</option>{Object.entries(ROTATION_CAUSES).map(([key,title])=><option key={key} value={key}>{title}</option>)}</select></label>
           <label>Nota per il coach <textarea maxLength={500} value={rotationNote} onChange={e=>editRotation({note:e.target.value})}/></label>

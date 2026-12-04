@@ -1,3 +1,4 @@
+import { writeLocal } from '../utils/progressRecovery';
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowRight, Camera, Check, ChevronDown, Focus, Volume2, Zap } from 'lucide-react';
 import MmaWeeklyArchive from './MmaWeeklyArchive';
@@ -43,7 +44,7 @@ export default function MmaAcademy({ onNavigate, weekly, initialDay, onFridayDon
   const lesson = mmaLessons.find((item) => item.id === lessonId) || mmaLessons[0];
   const stageLessons = mmaLessons.filter((item) => item.stage === stage);
   const practiced = mmaLessons.filter((item) => done[item.id]).length;
-  const persist = (patch) => localStorage.setItem(KEY, JSON.stringify({ ...read(), done, lessonId, stage, ...patch }));
+  const persist = (patch) => writeLocal(KEY, JSON.stringify({ ...read(), done, lessonId, stage, ...patch }));
   const chooseLesson = (id) => { setLessonId(id); persist({ lessonId: id }); };
   const chooseStage = (index) => {
     setStage(index);

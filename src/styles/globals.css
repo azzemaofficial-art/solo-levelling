@@ -1315,3 +1315,10 @@ button, a { transition: transform 0.14s ease, filter 0.14s ease, background-colo
 /* Bottone menu che si ritira scorrendo in giù (vedi onPageScroll in App.jsx) */
 .app-menu-dock { transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease; }
 .app-menu-dock.is-tucked { transform: translateY(-72px); opacity: 0; pointer-events: none; }
+
+.solo-recovery-entry { min-height:100dvh; max-width:42rem; margin:auto; padding: 2rem 1rem; color:#e7edf5; overflow:auto; }
+.solo-recovery-entry h1 { font-size:1.55rem; margin-bottom:1rem; }
+.solo-recovery-entry a { display:inline-block; padding-block:1rem; color:#9fd5ff; }
+.progress-recovery p { margin: .65rem 0; line-height:1.45; }
+.progress-recovery button { padding:.65rem .8rem; min-height:44px; margin:.2rem; border:1px solid #53667c; border-radius:.55rem; color:#e4edf7; background:#182332; }
+.progress-recovery .cut-setup { margin:0; width:100%; text-align:left; }

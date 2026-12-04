@@ -12,9 +12,10 @@ const safeParse = (raw, fallback) => {
 const migrateLogsToV2 = () => {
   const rawLogs = window.localStorage.getItem('shadow_monarch_logs');
   if (!rawLogs) return;
-  const logs = safeParse(rawLogs, []);
+  const logs = safeParse(rawLogs, null);
   if (!Array.isArray(logs)) return;
   const migrated = logs.map((log) => ({
+    ...log,
     date: log?.date || '',
     consumed: Number(log?.consumed || 0),
     burned: Number(log?.burned || 0),
@@ -68,7 +69,7 @@ const migrateLogsToV2 = () => {
 const migrateStatsToV2 = () => {
   const rawStats = window.localStorage.getItem('shadow_monarch_stats');
   if (!rawStats) return;
-  const stats = safeParse(rawStats, {});
+  const stats = safeParse(rawStats, null);
   if (!stats || typeof stats !== 'object') return;
   const migrated = {
     ...stats,
@@ -86,28 +87,8 @@ export const runStorageMigrations = () => {
   const current = Number(window.localStorage.getItem(STORAGE_VERSION_KEY) || 1);
   if (current >= CURRENT_STORAGE_VERSION) return;
 
-  if (current < 2) {
-    migrateLogsToV2();
-    migrateStatsToV2();
-  }
-  if (current < 3) {
-    migrateLogsToV2();
-  }
-  if (current < 4) {
-    migrateLogsToV2();
-  }
-  if (current < 5) {
-    migrateLogsToV2();
-  }
-  if (current < 6) {
-    migrateLogsToV2();
-  }
-  if (current < 7) {
-    migrateLogsToV2();
-  }
-  if (current < 8) {
-    migrateLogsToV2();
-  }
+  migrateLogsToV2();
+  if (current < 2) migrateStatsToV2();
 
   window.localStorage.setItem(STORAGE_VERSION_KEY, String(CURRENT_STORAGE_VERSION));
 };

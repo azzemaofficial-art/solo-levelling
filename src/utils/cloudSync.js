@@ -1,3 +1,4 @@
+import { backupKey, hasProgress, mergedProgress, missingProgress, ownerKey } from './progressRecovery.js';
 const CLOUD_TOKEN_KEY = 'shadow_monarch_cloud_token';
 const CLOUD_REFRESH_KEY = 'shadow_monarch_cloud_refresh_token';
 const CLOUD_EMAIL_KEY = 'shadow_monarch_cloud_email';
@@ -177,3 +178,27 @@ export const cloudPull = async () => {
   if (!latest?.backup_json) throw new Error('Nessun backup cloud trovato');
   return { backup: latest.backup_json, updatedAt: latest.updated_at };
 };
+
+// Only update the exact row we inspected. A second device can publish between the read and write.
+export async function cloudPushAutomatic(backup, {connect = ensureCloudSession, request = requestSupabase} = {}) {
+  const local = backup.data, owner = local[ownerKey];
+  if (!owner || !hasProgress(local)) return false;
+  const session = await connect();
+  const base = '/rest/v1/user_backups', user = 'user_id=' + encodeURIComponent('eq.' + session.userId);
+  const rows = await request(base + '?' + user + '&select=backup_json,updated_at&limit=1', {token:session.token});
+  const prior = rows?.[0];
+  if (prior) {
+    if (!prior.updated_at || !prior.backup_json?.data) return false;
+    const remoteOwner = prior.backup_json.data[ownerKey];
+    if (remoteOwner && remoteOwner !== owner) return false;
+    if (Object.keys(prior.backup_json.data).some(key=>backupKey(key) && !(key in local))) return false;
+    if (missingProgress(local, mergedProgress(local, [prior.backup_json], owner))) return false;
+  }
+  const row = {backup_json:backup, updated_at:new Date().toISOString()};
+  const result = prior
+    ? await request(base + '?' + user + '&updated_at=' + encodeURIComponent('eq.' + prior.updated_at),
+      {method:'PATCH', token:session.token, body:row, extraHeaders:{Prefer:'return=representation'}})
+    : await request(base, {method:'POST', token:session.token, body:{...row,user_id:session.userId},
+      extraHeaders:{Prefer:'resolution=ignore-duplicates,return=representation'}});
+  return Array.isArray(result) && result.length > 0;
+}

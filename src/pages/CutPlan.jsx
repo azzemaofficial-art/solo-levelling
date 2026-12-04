@@ -1,4 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import ProgressRecovery from '../components/ProgressRecovery';
+import { updateCutSnapshot } from '../utils/cutSync.js';
+import { writeLocal } from '../utils/progressRecovery';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, PlayCircle, Plus, RotateCcw, Shuffle, Star, ThumbsDown, ThumbsUp, Utensils } from 'lucide-react';
 import ProtocolIcon from '../components/ProtocolIcon';
 import { dayNames, evidence, mealWeeks, nutritionRules, phases as mainPhases, recipes, swapGroup, swapPools, trainingDays as mainDays } from '../data/cutPlan';
@@ -42,7 +45,11 @@ const TOTAL_WEEKS = OLD_WEEKS + menu16Weeks.length;
 const TRAINING_WEEKS = 16;
 const doseLine = ([name, grams], people) => `${name} ${Math.round(grams * people)} g${/^uov/i.test(name) ? ` (≈ ${Math.max(1, Math.round((grams * people) / 50))} uova)` : ''}`;
 const readSaved = () => {
-  try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; }
+  try {
+    const data = JSON.parse(localStorage.getItem(KEY) || '{}');
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+    return Array.isArray(data.progress) || data.progress == null ? data : {...data,progress:[]};
+  } catch { return {}; }
 };
 const getMondayIndex = () => (new Date().getDay() + 6) % 7;
 const getLocalDateKey = () => {
@@ -91,6 +98,7 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
   const [profileForm, setProfileForm] = useState(() => emptyProfileForm(profile));
   const [profileError, setProfileError] = useState('');
   const [saved, setSaved] = useState(readSaved);
+  const previousSaved = useRef(saved);
   const [selectedWeek, setWeek] = useState(() => family.reader ? planWeekIndex() : massPlan ? massaWeekIndex() :
     Math.min(TOTAL_WEEKS - 1, Math.max(0, Number(readSaved().week || 0))));
   const week = Math.min(totalWeeks - 1, selectedWeek);
@@ -214,7 +222,11 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     return () => window.removeEventListener('keydown', onKey);
   }, [selectedRecipe]);
   const [videoId, setVideoId] = useState('1763945815001');
-  useEffect(() => { localStorage.setItem(KEY, JSON.stringify({ ...saved, ...(!family.reader && { week }), trainingWeek })); }, [saved, week, trainingWeek, family.reader]);
+  useEffect(() => {
+    const next = {...saved, ...(!family.reader && {week}), trainingWeek};
+    const updated = updateCutSnapshot(previousSaved.current, next, readSaved());
+    if (writeLocal(KEY,JSON.stringify(updated))) previousSaved.current = next;
+  }, [saved, week, trainingWeek, family.reader]);
   // Promemoria Telegram serali (lib/cutReminders.js via remind): il server riceve solo
   // due date, e solo quando cambiano. Senza chat_id collegato non parte nulla.
   const lastWeighDate = [...(saved.progress || [])].reverse().find((entry) => entry.weight)?.date || null;
@@ -227,9 +239,11 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     [0, 1, 2, 3, 4, 5, 6].map(targetFor).join(',');
   // Spunte arrivate da Telegram (utils/cutSync): rileggi lo stato salvato.
   useEffect(() => {
-    const onSync = () => setSaved(readSaved());
+    const onSync = () => { const latest=readSaved(); previousSaved.current=latest; setSaved(latest); };
+    const external = event => { if (event.key === KEY) onSync(); };
+    window.addEventListener('storage', external);
     window.addEventListener(CUT_SYNC_EVENT, onSync);
-    return () => window.removeEventListener(CUT_SYNC_EVENT, onSync);
+    return () => { window.removeEventListener('storage',external); window.removeEventListener(CUT_SYNC_EVENT, onSync); };
   }, []);
   useEffect(() => {
     if (family.reader && personalPlan) return;
@@ -484,6 +498,7 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     {view === 'progress' && <>
       <section className="cut-page-head"><span className="cut-kicker">MISURA • ADATTA • CONTINUA</span><h1>Vedi il<br /><em>cambiamento.</em></h1><p>Conta la tendenza di più settimane, non il numero di una singola pesata.</p></section>
       <div className="wk-tabs" role="tablist" aria-label="Sezioni dei progressi">{[['anno', 'Anno'], ['settimane', 'Settimane'], ['forza', 'Forza'], ['corpo', 'Corpo'], ['profilo', 'Profilo']].map(([id, label]) => <button type="button" role="tab" aria-selected={progressTab === id} key={id} className={progressTab === id ? 'active' : ''} onClick={() => setProgressTab(id)}>{label}</button>)}</div>
+      <ProgressRecovery chatId={chatId} onHelp={() => onNavigate('help')}/>
       {progressTab === 'anno' && <YearStats log={trainingLog} progress={progress} start={planStart} currentWeek={planWeekIndex(new Date(), planStart)} />}
       {progressTab === 'settimane' && <>
         <WeeksHistory log={trainingLog} start={planStart} currentWeek={planWeekIndex(new Date(), planStart)} />

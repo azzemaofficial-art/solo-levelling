@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FRIDAY_ID, FRIDAY_TITLE, fridayDateFor, fridayFootReading, fridayPlan, fridayTrainingDay, fridayWeekKey, latestFridayFeedback } from '../lib/mmaFriday.js';
+import { FRIDAY_ID, FRIDAY_TITLE, fridayDateFor, fridayFootReading, fridayPlan, fridayTrainingDay, fridayVideoId, fridayWeekKey, latestFridayFeedback } from '../lib/mmaFriday.js';
 import { advanceGuidedClock, initialGuidedClock } from '../lib/weeklyConditioning.js';
 import { packFrame } from '../lib/mmaReplay.js';
 import { personalSessionForDate } from '../src/data/cutTrainingWeek.js';
@@ -27,7 +27,9 @@ test('il venerdì ha una seduta completa di almeno 30 minuti per ciascuna settim
       assert.equal(clock.activeMs, p.rounds * p.sec * 1000);
       const day = fridayTrainingDay(p);
       assert.equal(day.fridayDate, friday);
-      assert.ok(day.exercises.every(([, , info]) => info.videos[0].start > 0));
+      assert.ok(day.exercises.every(([, , info]) => /^[\w-]{11}$/.test(info.videos[0].id)));
+      assert.ok(p.steps.filter(s=>s.phase==='prep').every(s=>['march','taps'].includes(s.video)));
+      assert.ok(p.steps.filter(s=>s.phase==='work').every(s=>!['march','taps'].includes(s.video)));
     }
     count++;
   }
@@ -78,4 +80,15 @@ test('calendario, promemoria e diario riconoscono il venerdì MMA di Emanuele an
     programWeek:10, scheduledDate:'2026-12-04', routineComplete:false, activeMs:15400, observedFrames:12, visibleFrames:8}], '2026-11-30');
   assert.equal(report.sessions[0].friday.actualWorkSec, 15);
   assert.equal(report.sessions[0].friday.visibleFrames, 8);
+});
+
+test('i round conservano la consegna e il filmato del tecnico, e riaprono il fotogramma contestato', () => {
+  const url = 'https://youtu.be/MZn7hI5sWzI?si=test';
+  assert.equal(fridayVideoId('https://youtube.com.example.org/watch?v=MZn7hI5sWzI'), null);
+  const feedback = latestFridayFeedback([{id:'clip',session:'session',notes:[{joint:'Rotazione del busto',rotation:'differs',frame:3,timeMs:210,updatedAt:7}]}]);
+  const p = fridayPlan('2026-12-18',{assignment:{name:'La mia consegna',video:url},feedback});
+  assert.equal(p.reference.frame,3); assert.equal(p.reference.repId,'clip');
+  assert.ok(p.steps.filter(s=>s.phase==='work').every(s=>s.video==='club' && s.text.includes('La mia consegna')));
+  assert.ok(p.steps.find(s=>s.round===3 && s.phase==='work').text.includes('due elementi'));
+  assert.ok(p.videos.some(v=>v.id===fridayVideoId(url)));
 });

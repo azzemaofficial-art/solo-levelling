@@ -13,7 +13,7 @@ export default function MmaPreparationVideo({ lowerBody = false, videos = guides
   const guide = videos[selected] || videos[0];
   const chapter = guide.start ? '&start=' + guide.start + (guide.end ? '&end=' + guide.end : '') : '';
   return <section className="mma-preparation-video">
-    <h3>Video di preparazione</h3>
+    <h3>{videos === guides ? 'Video di preparazione' : 'Video degli esercizi'}</h3>
     <label>{videos === guides ? 'Esercizio di mobilità' : 'Dimostrazione'} <select value={selected} onChange={e=>{setSelected(Number(e.target.value));setPlaying(false);}}>
       {videos.map((g,i)=><option key={g.label} value={i}>{g.label}</option>)}
     </select></label>

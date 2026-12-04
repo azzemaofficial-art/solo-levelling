@@ -21,11 +21,11 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
   const [clock,setClock] = useState(initialGuidedClock), [pause,setPause] = useState('');
   const [review,setReview] = useState(null), [effort,setEffort] = useState(''), [busy,setBusy] = useState(false);
   const [visibility,setVisibility] = useState(''), [message,setMessage] = useState('');
-  const [feetVisible, setFeetVisible] = useState(false);
+  const [saveFailed,setSaveFailed] = useState(false);
   const [showSource,setShowSource] = useState(false);
   const [marked,setMarked] = useState(null);
   const [voice,setVoice] = useState(()=>{try{return localStorage.getItem('shadow_monarch_coach_voice')!=='0';}catch{return true;}});
-  const runtime = useRef({ clock, last:null, captureFrom:0, frames:[], seen:0, hintAt:0, starting:false, samples:0, clear:0 });
+  const runtime = useRef({ clock, last:null, captureFrom:0, frames:[], seen:0, hintAt:0, starting:false, samples:0, clear:0, torsoClear:0 });
   const root = useRef(null), rt = runtime.current;
   const step = plan.steps[clock.index];
   const isWork = () => rt.last != null && !rt.clock.ended && plan.steps[rt.clock.index].phase === 'work';
@@ -33,22 +33,20 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
     if (performance.now()-t > SYNC.liveAfter) return;
     rt.seen = t;
     const frame = {t,points,aspect};
-    const feet = friday ? fridayFootReading(packFrame(frame,t)) : null;
+    const packed = packFrame(frame,t);
+    const feet = friday ? fridayFootReading(packed) : null;
+    const torso = torsoProjection(packed,aspect);
     if (isWork() && t>=rt.captureFrom) {
-      if (feet) { rt.samples++; if (feet.clear) rt.clear++; }
+      if (feet) { rt.samples++; if (feet.clear) rt.clear++; if (torso.state === 'clear') rt.torsoClear++; }
       if (rt.frames.length && rt.frames.at(-1).aspect !== aspect) rt.frames = [];
       rt.frames.push(frame);
       while (rt.frames[0].t < t-2000) rt.frames.shift();
     }
     if (t-rt.hintAt > 220) {
       rt.hintAt = t;
-      if (feet) { setFeetVisible(feet.clear); setVisibility(feet.text); }
-      else {
-        const read = torsoProjection(packFrame(frame,t),aspect);
-        setVisibility(read.state === 'clear' ? 'Le due spalle e le due anche sono distinguibili.' : read.text);
-      }
+      setVisibility([torso.state === 'clear' ? 'Le due spalle e le due anche sono distinguibili.' : torso.text, feet?.text].filter(Boolean).join(' '));
     }
-  }, {minInterval:65, recordFrame:isWork, canSwap:()=>!isWork()});
+  }, {minInterval:friday ? 95 : 65, recordFrame:isWork, canSwap:()=>!isWork()});
   useScreenAwake(view === 'round' && !pause && !clock.ended);
   useEffect(()=>{
     const el = document.activeElement, overflow = document.body.style.overflow;
@@ -83,7 +81,7 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
     if (next.ended) {
       rt.last=null; camera.stop(); setView('report');
       archive.update({finished:true, completed:next.completed, activeMs:Math.round(next.activeMs), finishedAt:Date.now(),
-        ...(friday && {routineComplete:true, visibleFrames:rt.clear, observedFrames:rt.samples})});
+        ...(friday && {routineComplete:true, visibleFrames:rt.clear, torsoVisibleFrames:rt.torsoClear, observedFrames:rt.samples})});
       if (friday) onFridayDone?.(plan);
     }
   }
@@ -96,7 +94,11 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
     if (view!=='round' || pause || clock.ended) return;
     const timer=setInterval(()=>{
       if (document.hidden) { suspend('Allenamento in pausa mentre l’app è in secondo piano.'); return; }
-      if (withCamera && isWork() && performance.now()-rt.seen>2200) { suspend('Il video si è fermato. Controlla l’anteprima.'); return; }
+      if (withCamera) {
+        const video = camera.videoRef.current, now = performance.now();
+        if (video && video.currentTime !== rt.videoTime) { rt.videoTime = video.currentTime; rt.videoAt = now; }
+        else if (now - rt.videoAt > 4000) { suspend('Il video si è fermato. Puoi ricollegare la camera o continuare con il timer.'); return; }
+      }
       advance(performance.now());
     },200);
     const hide=()=>{if(document.hidden)suspend('Allenamento in pausa mentre l’app è in secondo piano.');};
@@ -104,15 +106,15 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
     document.addEventListener('visibilitychange',hide); window.addEventListener('pagehide',pageHide);
     return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',pageHide);};
   },[view,pause,clock.ended,withCamera]);
-  function openCamera() { setWithCamera(true); setVisibility(''); setFeetVisible(false); camera.start('user'); }
+  function openCamera() { setWithCamera(true); setVisibility(''); camera.start('user'); }
   function start(useCamera) {
     if (rt.starting) return;
     rt.starting=true;
     if (!useCamera) { camera.stop(); setWithCamera(false); }
     archive.begin((friday?'MMA del venerdì · ':'')+plan.title,useCamera?'camera':'guided',{exerciseId:block.exerciseId,weekKey:block.weekKey,programWeek:plan.week,
       rounds:plan.rounds,workSec:plan.sec,restSec:plan.rest,dose:plan.dose,focus:plan.cues[0],
-      ...(block.shadow && {lane:plan.lane,reference:plan.reference || null}), ...(friday && {scheduledDate:plan.friday})});
-    rt.last=performance.now(); rt.seen=rt.last; rt.captureFrom=rt.last; rt.frames=[];
+      ...(block.shadow && {lane:plan.lane,reference:plan.reference || null}), ...(friday && {scheduledDate:plan.friday, routineSeconds:plan.totalSec, reference:plan.reference || null})});
+    rt.last=performance.now(); rt.seen=rt.last; rt.videoAt=rt.last; rt.videoTime=camera.videoRef.current?.currentTime; rt.captureFrom=rt.last; rt.frames=[];
     setView('round');
   }
   async function manualReplay() {
@@ -128,7 +130,7 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
     if (!useCamera && withCamera) {
       setWithCamera(false); camera.stop(); void archive.update({continuedWithoutCamera:true});
     }
-    rt.frames=[]; rt.last=performance.now(); rt.seen=rt.last; rt.captureFrom=rt.last; setPause(''); setReview(null); setShowSource(false);
+    rt.frames=[]; rt.last=performance.now(); rt.seen=rt.last; rt.videoAt=rt.last; rt.videoTime=camera.videoRef.current?.currentTime; rt.captureFrom=rt.last; setPause(''); setReview(null); setShowSource(false);
   }
   async function close() {
     if (busy) return;
@@ -136,10 +138,10 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
     suspend('In pausa.'); setBusy(true);
     const c=rt.clock;
     const saved=await archive.update({finished:true, completed:c.completed, activeMs:Math.round(c.activeMs),
-      ...(friday && {routineComplete:c.ended, visibleFrames:rt.clear, observedFrames:rt.samples}),
+      ...(friday && {routineComplete:c.ended, visibleFrames:rt.clear, torsoVisibleFrames:rt.torsoClear, observedFrames:rt.samples}),
       finishedAt:archive.session.current?.finishedAt ?? Date.now(), effort:effort===''?null:Number(effort)});
     setBusy(false);
-    if (saved) onClose();
+    if (saved) onClose(); else setSaveFailed(true);
   }
   const left=Math.max(0, Math.ceil(step.sec-clock.stepMs/1000));
   const cameraPane = withCamera && view!=='report';
@@ -165,30 +167,31 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
         {!withCamera && <MmaPreparationVideo lowerBody={!friday && plan.week===14} videos={plan.videos}/>}
         <p>Per il replay appoggia il telefono fermo e inquadra tutto il movimento, dai piedi alle spalle. A fine round il coach conserva gli ultimi due secondi disponibili.</p></>}
       {cameraPane && <><div className="mma-pro-camera"><MmaCameraPreview camera={camera} mirrored onReconnect={openCamera}/><canvas ref={camera.canvasRef} style={{transform:'scaleX(-1)'}}/></div>
-        <p role="status">{camera.error || (camera.fresh ? visibility || (friday ? 'Cerco anche, ginocchia e caviglie.' : 'Cerco spalle e anche.') : 'Attendo un fotogramma recente.')}</p>
+        <p role="status">{camera.error || (camera.fresh ? visibility || 'Cerco spalle e anche.' : camera.status==='permission' ? 'In attesa del permesso della fotocamera.' : camera.status==='loading' ? 'Video in preparazione. Il timer è già disponibile.' : 'In attesa di una lettura del movimento.')}</p>
         {camera.status==='error' && !camera.previewState && <button className="mma-pro-secondary" onClick={openCamera}>Riprova la fotocamera</button>}</>}
       {view==='setup' && <div className="mma-pro-controls">
         {!withCamera ? <button className="mma-pro-primary" onClick={openCamera}><Camera size={17}/> Prepara la fotocamera</button> :
-          <button className="mma-pro-primary" disabled={camera.status!=='ready' || !camera.fresh || (friday && !feetVisible)} onClick={()=>start(true)}><Play size={17}/> Inizia con la fotocamera</button>}
+          <button className="mma-pro-primary" disabled={!['loading','ready'].includes(camera.status) && !(camera.status==='error' && camera.videoRef.current?.srcObject)} onClick={()=>start(true)}><Play size={17}/> Inizia con la fotocamera</button>}
         <button className="mma-pro-secondary" onClick={()=>start(false)}>Inizia senza fotocamera</button>
       </div>}
       {view==='round' && <><div className="mma-pro-clock"><small>{pause?'IN PAUSA':step.phase==='prep'?'RISCALDAMENTO':step.phase==='cool'?'DEFATICAMENTO':step.phase==='review'?'CONFRONTO REPLAY':step.phase==='rest'?'RECUPERO':'ROUND '+step.round+'/'+plan.rounds}</small><strong>{Math.floor(left/60)}:{String(left%60).padStart(2,'0')}</strong></div>
         <h2>{step.text}</h2>{(step.phase==='review' || showSource) && original}{pause && <p role="status">{pause}</p>}
-        <div className="mma-pro-controls">{pause ? <><button className="mma-pro-primary" disabled={busy || (withCamera&&!camera.fresh)} onClick={()=>resume(withCamera)}>Riprendi</button>
-          {withCamera && !camera.fresh && <button className="mma-pro-secondary" onClick={()=>resume(false)}>Continua senza fotocamera</button>}</> :
+        <div className="mma-pro-controls">{pause ? <><button className="mma-pro-primary" disabled={busy} onClick={()=>resume(withCamera)}>Riprendi</button>
+          {withCamera && <button className="mma-pro-secondary" onClick={()=>resume(false)}>Continua senza fotocamera</button>}</> :
           <button className="mma-pro-secondary" onClick={()=>suspend('Allenamento in pausa.')}><Pause size={16}/> Pausa</button>}
           {withCamera && step.phase==='work' && !pause && <button className="mma-pro-secondary" disabled={busy || !rt.frames.length} onClick={manualReplay}>Ferma gli ultimi 2 secondi</button>}
           {archive.latest && (pause || step.phase!=='work') && <button className="mma-pro-secondary" onClick={()=>{suspend('Replay in pausa.');setReview(step.phase==='review' && marked?.round===step.round ? marked : archive.latest);}}>Rivedi il round</button>}
           <button className="mma-pro-text" disabled={busy} onClick={finishEarly}>Salva e termina</button>
         </div></>}
       {view==='report' && <><h2>{friday && !clock.ended ? 'Seduta interrotta' : 'Round completati'}</h2><p>{clock.completed}/{plan.rounds} round · {durationLabel(clock.activeMs/1000)} di lavoro.</p>
-        {friday && rt.samples > 0 && <p>Appoggi leggibili in {rt.clear} dei {rt.samples} fotogrammi analizzati durante i round.</p>}
+        {friday && rt.samples > 0 && <p>Spalle e anche visibili in {rt.torsoClear} fotogrammi su {rt.samples}. Appoggi leggibili in {rt.clear} su {rt.samples}.</p>}
         {archive.latest && <button className="mma-pro-secondary" onClick={()=>setReview(archive.latest)}>Rivedi il round</button>}
         <label>Sforzo percepito <select value={effort} onChange={e=>setEffort(e.target.value)}><option value="">Scegli da 0 a 10</option>{Array.from({length:11},(_,n)=><option key={n}>{n}</option>)}</select></label>
         <button className="mma-pro-primary" disabled={busy} onClick={close}>Salva e chiudi</button></>}
       {plan.reference && view==='round' && step.phase!=='review' && <button className="mma-pro-secondary" aria-pressed={showSource} onClick={()=>{
         if(!showSource)suspend('Confronto del fotogramma in pausa.');setShowSource(!showSource);
       }}>{showSource?'Nascondi il riferimento':'Rivedi il fotogramma segnalato'}</button>}
+      {saveFailed && <button type="button" className="mma-pro-secondary" onClick={onClose}>Esci con i dati già salvati</button>}
       {review && <MmaFrameReview key={review.id} rep={review} initialRotation onClose={()=>setReview(null)}/>}
       {(archive.error || message) && <p role="status">{archive.error || message}</p>}
     </div>

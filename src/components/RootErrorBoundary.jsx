@@ -16,15 +16,6 @@ class RootErrorBoundary extends React.Component {
     console.error('[RootErrorBoundary]', error, info);
   }
 
-  handleReset = () => {
-    try {
-      if (typeof window !== 'undefined') {
-        window.localStorage.clear();
-        window.location.reload();
-      }
-    } catch (_) {}
-  };
-
   render() {
     if (!this.state.error) return this.props.children;
     const message = String(this.state.error?.message || 'Errore non identificato');
@@ -60,7 +51,7 @@ class RootErrorBoundary extends React.Component {
             </pre>
           ) : null}
           <button
-            onClick={this.handleReset}
+            onClick={() => window.location.reload()}
             style={{
               marginTop: 14,
               padding: '10px 12px',
@@ -73,8 +64,9 @@ class RootErrorBoundary extends React.Component {
               cursor: 'pointer'
             }}
           >
-            Reset Local Data
+            Riapri l’app
           </button>
+          <a style={{display:"inline-block", margin:12, color:"#c2e8ff"}} href="?recupera=1">Recupera progressi</a>
         </div>
       </div>
     );

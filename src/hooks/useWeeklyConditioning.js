@@ -6,14 +6,14 @@ import { weeklyRecommendation } from '../../lib/weeklyConditioning.js';
 import { localDateKey } from '../utils/trainingLog.js';
 const EMPTY_RECORDS = [];
 
-function useDoseChoice(key) {
+function useStoredChoice(key) {
   const [selection, setSelection] = useState(null);
   let choice = selection?.key === key ? selection.value : null;
   try { choice ??= key && localStorage.getItem(key); } catch { /* The in-memory choice still works. */ }
   function choose(value) {
     if (!key) return;
     setSelection({ key, value });
-    try { localStorage.setItem(key, value); } catch { /* Session-only when storage is full. */ }
+    try { localStorage.setItem(key, value); return true; } catch { return false; }
   }
   return [choice, choose];
 }
@@ -24,8 +24,11 @@ export default function useWeeklyConditioning(monday, enabled, fridayDate = null
   const key = 'shadow_mma_conditioning_dose_' + owner + '_' + weekKey;
   const [revision, setRevision] = useState(0);
   const [history, setHistory] = useState(null);
-  const [choice, chooseDose] = useDoseChoice(key);
-  const [fridayChoice, chooseFridayDose] = useDoseChoice(fridayDate && 'shadow_mma_friday_dose_' + owner + '_' + fridayDate);
+  const [choice, chooseDose] = useStoredChoice(key);
+  const [fridayChoice, chooseFridayDose] = useStoredChoice(fridayDate && 'shadow_mma_friday_dose_' + owner + '_' + fridayDate);
+  const [storedAssignment,storeAssignment] = useStoredChoice(fridayDate && 'shadow_mma_friday_rounds_' + owner + '_' + fridayDate);
+  const assignment = useMemo(() => { try { return JSON.parse(storedAssignment) || {}; } catch { return {}; } }, [storedAssignment]);
+  const saveAssignment = value => storeAssignment(JSON.stringify(value));
   const refresh = useCallback(() => setRevision(n => n + 1), []);
   useEffect(() => {
     if (!enabled || !fridayDate) return;
@@ -47,7 +50,7 @@ export default function useWeeklyConditioning(monday, enabled, fridayDate = null
   const recommendation = weeklyRecommendation(records.filter(s => s.exerciseId !== FRIDAY_ID), monday);
   const dose = ['standard', 'light'].includes(choice) ? choice : recommendation.dose;
   const feedback = history?.owner === owner && history.fridayDate === fridayDate ? history.feedback : null;
-  const friday = useMemo(() => fridayPlan(fridayDate, { records, choice: fridayChoice, feedback }), [fridayDate, records, fridayChoice, feedback]);
-  return { weekKey, monday, dose, chooseDose, records, recommendation, refresh, friday, chooseFridayDose,
+  const friday = useMemo(() => fridayPlan(fridayDate, { records, choice: fridayChoice, feedback, assignment }), [fridayDate, records, fridayChoice, feedback, assignment]);
+  return { weekKey, monday, dose, chooseDose, records, recommendation, refresh, friday, chooseFridayDose, assignment, saveAssignment,
     loading: enabled && (history?.owner !== owner || history.fridayDate !== fridayDate), unavailable: history?.owner === owner && history.unavailable };
 }

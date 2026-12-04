@@ -99,8 +99,10 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
     if (!navigator.mediaDevices?.getUserMedia) {
       fail('Questo browser non supporta il Coach con camera. Puoi usare la guida a round.'); return;
     }
+    const mobile = window.matchMedia?.('(pointer: coarse)').matches || /iPhone|iPad|Android/i.test(navigator.userAgent);
+    const interval = mobile ? Math.max(minInterval, 75) : minInterval;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: mobile ? 640 : 960 }, height: { ideal: mobile ? 480 : 720 }, frameRate: { ideal: 30, max: 30 } } });
       if (!current()) { stream.getTracks().forEach(t => t.stop()); return; }
       r.stream = stream;
       bindPreview();
@@ -131,7 +133,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
       // nastro degli ultimi fotogrammi della camera (copie a piena risoluzione), per mostrarli in ritardo
       const ring = r.ring = [];
       let ringW = 0, ringH = 0, head = -1, latest = null, lastT = -Infinity, lastVideoTime = -1;
-      let syncOn = minInterval < SYNC.maxGap, copyMs = 0, copies = 0;
+      let syncOn = interval < SYNC.maxGap, copyMs = 0, copies = 0;
       let small = null, smallCtx = null, lastVfcAt = 0, lastLoopAt = 0, polling = false, drawnT = null, overlayErr = false, mirrored = false, mirroredAt = -Infinity;
       const stats = statsRef.current = { results: 0, since: performance.now(), wait: 0, delay: 0, synced: false };
       worker.onerror = () => analysisFailed('Il riconoscimento non si è avviato. Riprova oppure usa la guida a round.');
@@ -153,7 +155,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
         return createImageBitmap(src);
       };
       // manda al modello l'ultimo fotogramma, appena è libero (non aspetta il prossimo aggiornamento dello schermo)
-      let preview, lastResultTime = -Infinity, fresh = false;
+      let preview, encoding = false, lastDraw = 0, lastResultTime = -Infinity, fresh = false;
       function updateFresh(now) {
         const next = now - lastResultTime <= SYNC.liveAfter;
         if (next !== fresh) { fresh = next; setFresh(next); }
@@ -163,21 +165,28 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
         const now = performance.now();
         // modello preciso scaricato: cambio solo a fotogrammi fermi e in un momento tranquillo
         if (upgradeReady && canSwapRef.current?.()) { upgradeReady = false; swapping = true; busySince = now; worker.postMessage({ type: 'swap' }); return; }
-        if (latest.t - lastSentT < minInterval - 4) return;
+        if (latest.t - lastSentT < interval - 4) return;
         const f = latest, src = f.src || videoRef.current;
         if (!src) return;
         f.sent = true; busy = true; busySince = now; lastSentT = f.t;
         const roi = roiRef.current;
         Promise.resolve().then(() => makeBitmap(src, ringW || src.videoWidth, ringH || src.videoHeight)).then((bitmap) => {
           if (!analyzing || !current()) { bitmap.close(); return; }
-          if (recording.current?.()) {
+          if (recording.current?.() && !encoding) {
             try {
               preview ||= document.createElement('canvas');
               const scale = Math.min(1, 360 / Math.max(bitmap.width, bitmap.height));
               const w = Math.max(1, Math.round(bitmap.width * scale)), h = Math.max(1, Math.round(bitmap.height * scale));
               if (preview.width !== w || preview.height !== h) { preview.width = w; preview.height = h; }
               preview.getContext('2d').drawImage(bitmap, 0, 0, w, h);
-              photos.current.set(f.t, new Promise(resolve => preview.toBlob(resolve, 'image/jpeg', 0.64)).catch(() => null));
+              encoding = true;
+              // WebKit can suspend a pending encoder when the page loses focus.
+              const photo = new Promise(resolve => {
+                const timeout = setTimeout(()=>resolve(null), 1200);
+                try { preview.toBlob(blob=>{clearTimeout(timeout); resolve(blob);}, 'image/jpeg', 0.64); }
+                catch { clearTimeout(timeout); resolve(null); }
+              }).finally(() => { encoding = false; });
+              photos.current.set(f.t, photo);
               for (const t of photos.current.keys()) { if (t >= f.t - 18000) break; photos.current.delete(t); }
             } catch { /* Pose frames remain available if image encoding is unavailable. */ }
           }
@@ -188,8 +197,9 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
       const capture = (t) => {
         const video = videoRef.current;
         if (!video || video.readyState < 2 || !(t > lastT)) return;
-        const w = video.videoWidth, h = video.videoHeight;
-        if (!w || !h) return;
+        if (!video.videoWidth || !video.videoHeight) return;
+        const scale = mobile ? Math.min(1, ANALYSIS_SIDE / Math.max(video.videoWidth, video.videoHeight)) : 1;
+        const w = Math.round(video.videoWidth * scale), h = Math.round(video.videoHeight * scale);
         lastT = t;
         if (w !== ringW || h !== ringH) { ring.forEach((s) => { s.canvas.width = 0; s.canvas.height = 0; }); ring.length = 0; head = -1; ringW = w; ringH = h; sync.reset(); }
         latest = { t, aspect: w / h, sent: false, src: null };
@@ -261,9 +271,11 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
         if (swapping) { if (now - busySince > 30000) analysisFailed('Il riconoscimento non risponde. Riprova con la camera o passa alla guida.'); }
         else trySend();
         // lo scheletro si ridisegna a ogni aggiornamento dello schermo, non solo quando il modello risponde
-        if (!canvas || !ringW) return;
+        if (!canvas || !ringW || (mobile && now - lastDraw < 33)) return;
+        lastDraw = now;
         if (canvas.width !== ringW || canvas.height !== ringH) { canvas.width = ringW; canvas.height = ringH; drawnT = null; }
         const W = canvas.width, H = canvas.height, ctx = canvas.getContext('2d'), draw = overlayRef.current;
+        if (!ctx) return;
         const shown = syncOn ? sync.pick(now) : null;
         const slot = shown && ring.find((s) => s.t === shown.t);
         let points;
@@ -291,7 +303,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
         }
       }
       let liteOnly = false; try { liteOnly = localStorage.getItem(LITE_ONLY) === '1'; } catch { /* storage */ }
-      worker.postMessage({ type: 'init', liteOnly });
+      worker.postMessage({ type: 'init', liteOnly:mobile || liteOnly });
     } catch (e) {
       fail(e.name === 'NotAllowedError' ? 'Accesso alla fotocamera non consentito. Abilitalo nel browser oppure usa la guida senza camera.' : e.name === 'NotFoundError' ? 'Nessuna fotocamera disponibile. Puoi allenarti con la guida a round.' : 'Fotocamera occupata o non disponibile. Chiudi le altre app che la usano e riprova.');
     }

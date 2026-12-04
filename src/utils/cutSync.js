@@ -12,6 +12,31 @@ export const CUT_XP = { session: 40, creatine: 10, measure: 15 };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const mondayIndex = (isoDate) => (new Date(`${isoDate}T12:00:00`).getDay() + 6) % 7;
 
+// A second tab may have recorded a workout since this screen was opened.
+// Apply just this screen's edits to the latest stored version.
+export function updateCutSnapshot(before, after, stored) {
+  const result = {...stored};
+  for (const [key,value] of Object.entries(after)) {
+    const old = before[key];
+    if (JSON.stringify(value) === JSON.stringify(old)) continue;
+    if (['completed','xpAwarded','mealPicks','mealPrefs'].includes(key) && value && !Array.isArray(value) && typeof value === 'object') {
+      const field = {...stored[key]};
+      for (const id of new Set([...Object.keys(old || {}),...Object.keys(value)])) {
+        if (JSON.stringify(old?.[id]) === JSON.stringify(value[id])) continue;
+        if (Object.hasOwn(value,id)) field[id] = value[id]; else delete field[id];
+      }
+      result[key] = field;
+    } else if (key === 'progress' && Array.isArray(value)) {
+      const prior = new Set((Array.isArray(old) ? old : []).map(r=>JSON.stringify(r)));
+      const incoming = new Set(value.map(r=>JSON.stringify(r)));
+      const rows = (Array.isArray(stored.progress) ? stored.progress : []).filter(r=>!prior.has(JSON.stringify(r)) || incoming.has(JSON.stringify(r)));
+      const kept = new Set(rows.map(r=>JSON.stringify(r)));
+      result.progress = [...rows,...value.filter(r=>!prior.has(JSON.stringify(r)) && !kept.has(JSON.stringify(r)))];
+    } else result[key] = value;
+  }
+  return result;
+}
+
 export function applyCutRemote(payload, grantXp) {
   const date = payload?.date;
   if (!DATE_RE.test(date || '')) return;
@@ -19,8 +44,10 @@ export function applyCutRemote(payload, grantXp) {
   try {
     chatId = localStorage.getItem('shadow_monarch_tg_chat_id');
     saved = JSON.parse(localStorage.getItem(CUT_PLAN_KEY) || '{}');
-  } catch { /* piano corrotto: si riparte */ }
+  } catch { return; }
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return;
 
+  let workout;
   let xpKey;
   let amount;
   let label;
@@ -34,14 +61,15 @@ export function applyCutRemote(payload, grantXp) {
     saved.completed = { ...(saved.completed || {}), [slot]: true };
     xpKey = `session-${slot}`; amount = CUT_XP.session; label = 'Allenamento (da Telegram)';
     const session = planned || trainingDays[mondayIndex(date)];
-    logWorkout({ date, kind: kindForSession(session.type), title: session.short, minutes: session.scheduledMinutes ?? durationMinutes(session.duration), source: 'telegram' });
+    workout = { date, kind: kindForSession(session.type), title: session.short, minutes: session.scheduledMinutes ?? durationMinutes(session.duration), source: 'telegram' };
   } else {
     return;
   }
 
   const alreadyPaid = Boolean(saved.xpAwarded?.[xpKey]);
   saved.xpAwarded = { ...(saved.xpAwarded || {}), [xpKey]: true };
-  try { localStorage.setItem(CUT_PLAN_KEY, JSON.stringify(saved)); } catch { /* storage pieno */ }
+  try { localStorage.setItem(CUT_PLAN_KEY, JSON.stringify(saved)); } catch { return; }
+  if (workout) logWorkout(workout);
   if (!alreadyPaid) grantXp?.(amount, label);
   try { window.dispatchEvent(new CustomEvent(CUT_SYNC_EVENT)); } catch { /* nessun listener */ }
 }

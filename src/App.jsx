@@ -9,10 +9,11 @@ import { usesFixedMenu, usesMassPlan } from './utils/fuelPlan';
 import { playSfx } from './utils/sfx';
 import { formatAiErrorDetail, requestSystemAI, subscribeAiStatus } from './utils/aiClient';
 import { runStorageMigrations } from './utils/storageMigrations';
+import { bindIncomingOwner, checkpoint, compactLegacyBackups, createBackupPayload, hasProgress, importDeviceBackup, scheduleCheckpoint, storeRestoreHistory, writeLocal } from './utils/progressRecovery';
 import { applyXp } from './utils/xpLogic';
 import { useFxCombo } from './hooks/useFxCombo';
 import { subscribeUiToast, emitUiToast } from './utils/uiEvents';
-import { cloudPush, getCloudSession, refreshCloudSession } from './utils/cloudSync';
+import { cloudPushAutomatic, getCloudSession, refreshCloudSession } from './utils/cloudSync';
 import { fetchTelegramLogs } from './utils/personalAgentSync';
 import NeuralIntro from './components/NeuralIntro';
 import TouchSparks from './components/TouchSparks';
@@ -32,7 +33,7 @@ const Coach = lazy(() => import('./pages/Coach'));
 const French = lazy(() => import('./pages/French'));
 const Polish = lazy(() => import('./pages/Polish'));
 const CutPlan = lazy(() => import('./pages/CutPlan'));
-runStorageMigrations();
+try { compactLegacyBackups(); bindIncomingOwner(localStorage, new URLSearchParams(location.search).get('tg')); runStorageMigrations(); } catch { /* The recovery UI must remain reachable when storage is full. */ }
 const isWorkoutLog = (log) => Number(log?.workoutBurn ?? log?.burned ?? 0) >= 180 || Number(log?.strength || 0) > 0;
 const getIsoWeekKey = (value = new Date()) => {
   const date = new Date(value);
@@ -70,7 +71,7 @@ function App() {
       return fallback;
     }
   };
-  const [activePage, setActivePage] = useState(() => parseFamilyLink(location.href) ? 'food' : 'cut');
+  const [activePage, setActivePage] = useState(() => parseFamilyLink(location.href) ? 'food' : new URLSearchParams(location.search).has('backupCloud') ? 'help' : 'cut');
   const [mmaDay, setMmaDay] = useState(null);
   useEffect(() => {
     function openMenu() {
@@ -260,7 +261,7 @@ function App() {
       const patchKeys = Object.keys(patches);
       const todayKey2 = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' });
       if (!patchKeys.length) {
-        localStorage.setItem('shadow_monarch_tg_sync', JSON.stringify({ ts: Date.now(), ok: true, kcal: 0, count: 0 }));
+        writeLocal('shadow_monarch_tg_sync', JSON.stringify({ ts: Date.now(), ok: true, kcal: 0, count: 0 }));
         return;
       }
       setSystemLogs(prev => {
@@ -303,7 +304,7 @@ function App() {
           }
         }
         const todayPatch = patches[todayKey2];
-        localStorage.setItem('shadow_monarch_tg_sync', JSON.stringify({
+        writeLocal('shadow_monarch_tg_sync', JSON.stringify({
           ts: Date.now(),
           ok: true,
           kcal: Math.round(todayPatch?.consumed ?? 0),
@@ -390,24 +391,24 @@ function App() {
   }, [playerStats?.level]);
 
   // Salvataggi automatici
-  useEffect(() => { localStorage.setItem('shadow_monarch_logs', JSON.stringify(systemLogs)); }, [systemLogs]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_goal', dailyGoal.toString()); }, [dailyGoal]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_stats', JSON.stringify(playerStats)); }, [playerStats]);
-useEffect(() => { localStorage.setItem('shadow_monarch_macros', JSON.stringify(macroGoals)); }, [macroGoals]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_hydration_goal', hydrationGoal.toString()); }, [hydrationGoal]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_sound', soundEnabled ? '1' : '0'); }, [soundEnabled]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_sound_theme', soundTheme); }, [soundTheme]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_crown_anthem', crownAnthemEnabled ? '1' : '0'); }, [crownAnthemEnabled]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_voice', voiceEnabled ? '1' : '0'); }, [voiceEnabled]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_voice_pack', voicePack); }, [voicePack]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_coach_mode', coachMode ? '1' : '0'); }, [coachMode]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_reminder_dismissed', dismissedReminderDate); }, [dismissedReminderDate]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_onboarding_state', JSON.stringify(onboardingState)); }, [onboardingState]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_system_compact', systemCompactMode ? '1' : '0'); }, [systemCompactMode]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_fx_mode', fxMode); }, [fxMode]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_mobile_performance_mode', mobilePerformanceMode ? '1' : '0'); }, [mobilePerformanceMode]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_reminder_snooze_until', String(Math.max(0, Number(reminderSnoozeUntil || 0)))); }, [reminderSnoozeUntil]);
-  useEffect(() => { localStorage.setItem('shadow_monarch_reminder_adaptive_meta', JSON.stringify(reminderAdaptiveMeta || {})); }, [reminderAdaptiveMeta]);
+  useEffect(() => { writeLocal('shadow_monarch_logs', JSON.stringify(systemLogs)); }, [systemLogs]);
+  useEffect(() => { writeLocal('shadow_monarch_goal', dailyGoal.toString()); }, [dailyGoal]);
+  useEffect(() => { writeLocal('shadow_monarch_stats', JSON.stringify(playerStats)); }, [playerStats]);
+useEffect(() => { writeLocal('shadow_monarch_macros', JSON.stringify(macroGoals)); }, [macroGoals]);
+  useEffect(() => { writeLocal('shadow_monarch_hydration_goal', hydrationGoal.toString()); }, [hydrationGoal]);
+  useEffect(() => { writeLocal('shadow_monarch_sound', soundEnabled ? '1' : '0'); }, [soundEnabled]);
+  useEffect(() => { writeLocal('shadow_monarch_sound_theme', soundTheme); }, [soundTheme]);
+  useEffect(() => { writeLocal('shadow_monarch_crown_anthem', crownAnthemEnabled ? '1' : '0'); }, [crownAnthemEnabled]);
+  useEffect(() => { writeLocal('shadow_monarch_voice', voiceEnabled ? '1' : '0'); }, [voiceEnabled]);
+  useEffect(() => { writeLocal('shadow_monarch_voice_pack', voicePack); }, [voicePack]);
+  useEffect(() => { writeLocal('shadow_monarch_coach_mode', coachMode ? '1' : '0'); }, [coachMode]);
+  useEffect(() => { writeLocal('shadow_monarch_reminder_dismissed', dismissedReminderDate); }, [dismissedReminderDate]);
+  useEffect(() => { writeLocal('shadow_monarch_onboarding_state', JSON.stringify(onboardingState)); }, [onboardingState]);
+  useEffect(() => { writeLocal('shadow_monarch_system_compact', systemCompactMode ? '1' : '0'); }, [systemCompactMode]);
+  useEffect(() => { writeLocal('shadow_monarch_fx_mode', fxMode); }, [fxMode]);
+  useEffect(() => { writeLocal('shadow_monarch_mobile_performance_mode', mobilePerformanceMode ? '1' : '0'); }, [mobilePerformanceMode]);
+  useEffect(() => { writeLocal('shadow_monarch_reminder_snooze_until', String(Math.max(0, Number(reminderSnoozeUntil || 0)))); }, [reminderSnoozeUntil]);
+  useEffect(() => { writeLocal('shadow_monarch_reminder_adaptive_meta', JSON.stringify(reminderAdaptiveMeta || {})); }, [reminderAdaptiveMeta]);
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const onResize = () => setIsNarrowViewport(window.innerWidth <= 430);
@@ -573,11 +574,10 @@ useEffect(() => { localStorage.setItem('shadow_monarch_macros', JSON.stringify(m
     // chiediamolo una volta in-app (tgBindPrompt) — da lì resta salvato nell'icona.
     const TG_ID_KEY = 'shadow_monarch_tg_chat_id';
     const urlTg = new URLSearchParams(window.location.search).get('tg');
-    if (urlTg && /^\d+$/.test(urlTg)) {
-      try { window.localStorage.setItem(TG_ID_KEY, urlTg); } catch {}
-    }
     let chatId = '';
     try { chatId = window.localStorage.getItem(TG_ID_KEY) || ''; } catch {}
+    if (chatId && urlTg && /^\d+$/.test(urlTg) && chatId !== urlTg)
+      emitUiToast({message:'Il collegamento è di un altro profilo. Qui è aperto il profilo salvato sul dispositivo.',tone:'info'});
     if (!chatId) { setTgBindPrompt(true); return undefined; }
     let polling = false;
     const claim = () => {
@@ -1290,24 +1290,22 @@ useEffect(() => { localStorage.setItem('shadow_monarch_macros', JSON.stringify(m
     handleTabChange('system');
   };
 
-  const createBackupPayload = () => {
-    const data = {};
-    const includedKeys = [];
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const key = localStorage.key(i);
-      if (!key || !key.startsWith('shadow_monarch_')) continue;
-      data[key] = localStorage.getItem(key);
-      includedKeys.push(key);
-    }
-    return {
-      app: 'solo-leveling-fit',
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      keysCount: includedKeys.length,
-      keys: includedKeys.sort(),
-      data
+  useEffect(() => {
+    const save = () => { void checkpoint().catch(() => {}); };
+    const background = () => { if (document.hidden) save(); };
+    const failed = () => emitUiToast({message:'Memoria del browser indisponibile. Apri Progressi per recuperare una copia.', tone:'warning', durationMs:9000});
+    scheduleCheckpoint();
+    window.addEventListener('pagehide', save);
+    window.addEventListener('shadow_training_log', scheduleCheckpoint);
+    document.addEventListener('visibilitychange', background);
+    window.addEventListener('solo-save-failed', failed);
+    return () => {
+      window.removeEventListener('pagehide', save);
+      window.removeEventListener('shadow_training_log', scheduleCheckpoint);
+      document.removeEventListener('visibilitychange', background);
+      window.removeEventListener('solo-save-failed', failed);
     };
-  };
+  }, []);
   useEffect(() => {
     const session = getCloudSession();
     if (!session?.token || !session?.userId || !session?.isExpired) return;
@@ -1319,8 +1317,8 @@ useEffect(() => { localStorage.setItem('shadow_monarch_macros', JSON.stringify(m
     if (!session.isAuthenticated) return undefined;
     const timer = setTimeout(async () => {
       try {
-        await cloudPush({ backupPayload: createBackupPayload() });
-        localStorage.setItem('shadow_monarch_cloud_last_auto_push', new Date().toISOString());
+        if (!await cloudPushAutomatic(createBackupPayload())) return;
+        writeLocal('shadow_monarch_cloud_last_auto_push', new Date().toISOString());
       } catch (_) {
         // Silent fail: il sync cloud manuale da Help resta disponibile.
       }
@@ -1334,6 +1332,7 @@ useEffect(() => { localStorage.setItem('shadow_monarch_macros', JSON.stringify(m
       const meta = metaRaw ? JSON.parse(metaRaw) : {};
       if (meta.lastWeekKey === weekKey) return;
       const payload = createBackupPayload();
+      if (!hasProgress(payload.data)) return;
       const currentRaw = localStorage.getItem('shadow_monarch_auto_backups');
       const current = currentRaw ? JSON.parse(currentRaw) : [];
       const next = [
@@ -1345,7 +1344,7 @@ useEffect(() => { localStorage.setItem('shadow_monarch_macros', JSON.stringify(m
         },
         ...current
       ].slice(0, 12);
-      localStorage.setItem('shadow_monarch_auto_backups', JSON.stringify(next));
+      if (!storeRestoreHistory('shadow_monarch_auto_backups',next)) return;
       localStorage.setItem('shadow_monarch_auto_backup_meta', JSON.stringify({ lastWeekKey: weekKey, updatedAt: new Date().toISOString() }));
     } catch (_) {}
   }, []);
@@ -1356,6 +1355,7 @@ useEffect(() => { localStorage.setItem('shadow_monarch_macros', JSON.stringify(m
       const meta = metaRaw ? JSON.parse(metaRaw) : {};
       if (meta.lastDayKey === dayKey) return;
       const payload = createBackupPayload();
+      if (!hasProgress(payload.data)) return;
       const currentRaw = localStorage.getItem('shadow_monarch_daily_restore_points');
       const current = currentRaw ? JSON.parse(currentRaw) : [];
       const next = [
@@ -1367,21 +1367,14 @@ useEffect(() => { localStorage.setItem('shadow_monarch_macros', JSON.stringify(m
         },
         ...((Array.isArray(current) ? current : []).filter((item) => item?.dayKey !== dayKey))
       ].slice(0, 14);
-      localStorage.setItem('shadow_monarch_daily_restore_points', JSON.stringify(next));
+      if (!storeRestoreHistory('shadow_monarch_daily_restore_points',next)) return;
       localStorage.setItem('shadow_monarch_daily_restore_meta', JSON.stringify({ lastDayKey: dayKey, updatedAt: new Date().toISOString() }));
     } catch (_) {}
   }, []);
 
-  const importBackupPayload = (payload) => {
-    if (!payload || typeof payload !== 'object' || !payload.data || typeof payload.data !== 'object') {
-      throw new Error('Backup non valido');
-    }
-    Object.entries(payload.data).forEach(([key, value]) => {
-      if (!key.startsWith('shadow_monarch_')) return;
-      if (value === null || value === undefined) localStorage.removeItem(key);
-      else localStorage.setItem(key, String(value));
-    });
-    window.location.reload();
+  const importBackupPayload = payload => {
+    importDeviceBackup(payload);
+    void checkpoint().catch(()=>{}).finally(()=>window.location.reload());
   };
 
   const resetAppData = () => {
