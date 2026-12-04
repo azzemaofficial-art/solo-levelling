@@ -9,7 +9,8 @@ import { usesFixedMenu, usesMassPlan } from './utils/fuelPlan';
 import { playSfx } from './utils/sfx';
 import { formatAiErrorDetail, requestSystemAI, subscribeAiStatus } from './utils/aiClient';
 import { runStorageMigrations } from './utils/storageMigrations';
-import { bindIncomingOwner, checkpoint, compactLegacyBackups, createBackupPayload, hasProgress, importDeviceBackup, scheduleCheckpoint, storeRestoreHistory, writeLocal } from './utils/progressRecovery';
+import { bindIncomingOwner, characterKey, checkpoint, compactLegacyBackups, createBackupPayload, hasProgress, importDeviceBackup, ownerKey,
+  progressRestoredEvent, scheduleCheckpoint, storeRestoreHistory, writeLocal } from './utils/progressRecovery';
 import { applyXp } from './utils/xpLogic';
 import { useFxCombo } from './hooks/useFxCombo';
 import { subscribeUiToast, emitUiToast } from './utils/uiEvents';
@@ -334,7 +335,7 @@ function App() {
   });
   // Memoria 3: Statistiche Giocatore (EXP, Livello, Oro, AP, ecc.)
   const [playerStats, setPlayerStats] = useState(() => {
-    const parsed = readJsonSafe('shadow_monarch_stats', null);
+    const parsed = readJsonSafe(characterKey, null);
     if (parsed && typeof parsed === 'object') return parsed;
     return {
       level: 1,
@@ -393,10 +394,29 @@ function App() {
     prevLevelRef.current = lvl;
   }, [playerStats?.level]);
 
+  useEffect(() => {
+    function rehydrate(event) {
+      if (event.type === progressRestoredEvent || event.key === characterKey) {
+        const restored=readJsonSafe(characterKey,null);
+        if (restored && typeof restored==='object') {
+          prevLevelRef.current=Number(restored.level || 1);
+          setPlayerStats(restored);
+        }
+      }
+      if (event.type === progressRestoredEvent || event.key === 'shadow_monarch_logs') {
+        const logs=readJsonSafe('shadow_monarch_logs',null);
+        if (Array.isArray(logs)) setSystemLogs(logs);
+      }
+    }
+    window.addEventListener(progressRestoredEvent,rehydrate);
+    window.addEventListener('storage',rehydrate);
+    return ()=>{window.removeEventListener(progressRestoredEvent,rehydrate);window.removeEventListener('storage',rehydrate);};
+  }, []);
+
   // Salvataggi automatici
   useEffect(() => { writeLocal('shadow_monarch_logs', JSON.stringify(systemLogs)); }, [systemLogs]);
   useEffect(() => { writeLocal('shadow_monarch_goal', dailyGoal.toString()); }, [dailyGoal]);
-  useEffect(() => { writeLocal('shadow_monarch_stats', JSON.stringify(playerStats)); }, [playerStats]);
+  useEffect(() => { writeLocal(characterKey, JSON.stringify(playerStats)); }, [playerStats]);
 useEffect(() => { writeLocal('shadow_monarch_macros', JSON.stringify(macroGoals)); }, [macroGoals]);
   useEffect(() => { writeLocal('shadow_monarch_hydration_goal', hydrationGoal.toString()); }, [hydrationGoal]);
   useEffect(() => { writeLocal('shadow_monarch_sound', soundEnabled ? '1' : '0'); }, [soundEnabled]);
@@ -1380,15 +1400,25 @@ useEffect(() => { writeLocal('shadow_monarch_macros', JSON.stringify(macroGoals)
     void checkpoint().catch(()=>{}).finally(()=>window.location.reload());
   };
 
-  const resetAppData = () => {
+  const resetAppData = async () => {
+    const copy=createBackupPayload();
+    if (hasProgress(copy.data)) {
+      try {
+        if (!copy.data[ownerKey]) throw new Error();
+        await checkpoint();
+      } catch {
+        emitUiToast({message:'La copia prima del ripristino non è riuscita. Esporta i progressi per conservarli.',tone:'warning',durationMs:9000});
+        return;
+      }
+    }
     const keysToRemove = [];
     for (let i = 0; i < localStorage.length; i += 1) {
       const key = localStorage.key(i);
-      if (!key || !key.startsWith('shadow_monarch_')) continue;
+      if (!key || key===ownerKey || !key.startsWith('shadow_monarch_')) continue;
       keysToRemove.push(key);
     }
     keysToRemove.forEach((key) => localStorage.removeItem(key));
-    window.location.reload();
+    location.assign('?recupera=1');
   };
   const upsertTodayLog = (updater) => {
     setSystemLogs((prevLogs) => {

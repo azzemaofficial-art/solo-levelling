@@ -4,6 +4,8 @@ import { playSfx } from '../utils/sfx';
 import { speakEvent } from '../utils/voice';
 import { formatAiErrorDetail, getAiHistory, parseModelJson, pushAiHistory, requestSystemAI } from '../utils/aiClient';
 import { applyXp } from '../utils/xpLogic';
+import { progressRestoredEvent, workoutHistoryKey, writeLocal } from '../utils/progressRecovery';
+import { logWorkout } from '../utils/trainingLog';
 import { emitUiToast } from '../utils/uiEvents';
 
 const WORKOUT_PROMPT_PRESETS = [
@@ -658,7 +660,7 @@ const Training = ({ playerStats, setPlayerStats, systemLogs = [], setSystemLogs,
     try { return JSON.parse(saved); } catch { return null; }
   });
   const [workoutHistory, setWorkoutHistory] = useState(() => {
-    const saved = localStorage.getItem('shadow_monarch_workout_history');
+    const saved = localStorage.getItem(workoutHistoryKey);
     if (!saved) return [];
     try { return JSON.parse(saved); } catch { return []; }
   });
@@ -719,7 +721,15 @@ const Training = ({ playerStats, setPlayerStats, systemLogs = [], setSystemLogs,
   const generatingTimeoutRef = useRef(null);
   const finishingTimeoutRef = useRef(null);
 
-  useEffect(() => { localStorage.setItem('shadow_monarch_workout_history', JSON.stringify(workoutHistory)); }, [workoutHistory]);
+  useEffect(() => { writeLocal(workoutHistoryKey, JSON.stringify(workoutHistory)); }, [workoutHistory]);
+  useEffect(() => {
+    const reload=()=>{try {
+      const restored=JSON.parse(localStorage.getItem(workoutHistoryKey));
+      if (Array.isArray(restored)) setWorkoutHistory(restored);
+    } catch { /* Leave the initialized history available. */ }};
+    window.addEventListener(progressRestoredEvent,reload);
+    return ()=>window.removeEventListener(progressRestoredEvent,reload);
+  }, []);
   useEffect(() => { workoutHistoryRef.current = workoutHistory; }, [workoutHistory]);
   useEffect(() => { localStorage.setItem('shadow_monarch_recovery_autopilot', recoveryAutopilotEnabled ? '1' : '0'); }, [recoveryAutopilotEnabled]);
   useEffect(() => { localStorage.setItem('shadow_monarch_workout_draft_prompt', String(workoutPrompt || '')); }, [workoutPrompt]);
@@ -1393,6 +1403,8 @@ const Training = ({ playerStats, setPlayerStats, systemLogs = [], setSystemLogs,
       burnedNote: ''
     };
     applyWorkoutHistoryChange((prev) => [summary, ...prev].slice(0, 30), 'Add session', false);
+    logWorkout({title:summary.title,workoutId:summary.id,source:'laboratorio',
+      kind:cardioSportId==='football' ? 'football' : cardioSportId!=='none' ? 'cardio' : 'strength'});
     setLastSessionSummary(summary);
     setIsWorkoutRunning(false);
     setWorkoutRemaining(0);

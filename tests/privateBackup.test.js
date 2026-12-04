@@ -4,7 +4,7 @@ import { makeBackupCode, personalVault } from '../lib/personalVault.js';
 import { cameraReplay, reviewExcerpt } from '../lib/archivedCamera.js';
 import { progressRetention } from '../lib/kv.js';
 import { EMANUELE_CHAT_ID } from '../src/utils/fuelPlan.js';
-import { createBackupPayload, ownerKey, restorePrivateData } from '../src/utils/progressRecovery.js';
+import { createBackupPayload, ownerKey, restorePrivateData, restoreProgress } from '../src/utils/progressRecovery.js';
 
 class Storage {
   constructor(values) {this.map=new Map(Object.entries(values));}
@@ -15,6 +15,22 @@ class Storage {
   removeItem(k) {this.map.delete(k);}
 }
 const stats='shadow_monarch_stats', cut='shadow_monarch_cut_plan_v1', fuel='shadow_monarch_fuel_log_v1';
+test('riprende il personaggio dalla copia più avanzata e riporta il vecchio allenamento nel diario una sola volta',()=>{
+  const log='shadow_monarch_training_log_v1', workouts='shadow_monarch_workout_history';
+  const phone=new Storage({[ownerKey]:'1',[stats]:'{"level":8,"exp":19}',[log]:JSON.stringify([
+    {id:'placeholder',kind:'mma',title:'Registro sintetico',date:'2026-03-16',source:'archivio-camera'},
+    {id:'night',kind:'mma',title:'Seduta MMA',date:'2026-03-16',source:'manual'}
+  ])});
+  const old={data:{[ownerKey]:'1',[stats]:'{"level":1,"exp":33}',[workouts]:JSON.stringify([
+    {id:'lab',title:'Uscita di corsa',date:'2026-03-15',plannedMinutes:30}
+  ])}};
+  restorePrivateData([old],phone);
+  assert.equal(restoreProgress([old],phone),0);
+  assert.deepEqual(JSON.parse(phone.getItem(stats)),{level:8,exp:19});
+  const diary=JSON.parse(phone.getItem(log));
+  assert.deepEqual(diary.map(r=>r.id),['night','storico-lab']);assert.equal(diary[1].minutes,null);
+  assert.equal(JSON.parse(phone.getItem(workouts))[0].plannedMinutes,30);
+});
 test('la correzione torna al suo fotogramma anche se il registro aveva solo un estratto',()=>{
   const value=reviewExcerpt({rep:'abc',session:'s',at:10,from:7,joints:[11],frames:[
     {t:200,points:[[15,20,90]]},{t:250,points:[[20,25,90]]}],feedback:{frame:8,side:'R',joint:'Gomito',updatedAt:10}});

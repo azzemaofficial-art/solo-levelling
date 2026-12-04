@@ -3,16 +3,17 @@ import { cameraReplay, reviewExcerpt } from '../../lib/archivedCamera.js';
 import { readConnection } from './familyMenuLink.js';
 import { cloudPull, getCloudSession } from './cloudSync.js';
 import { EMANUELE_CHAT_ID as owner } from './fuelPlan.js';
-import { archivedWorkouts, checkpoint, createBackupPayload, hasProgress, historyKeys, ownerKey,
-  readLegacyPoints, restorePrivateData, savedCopies } from './progressRecovery.js';
+import { announceProgressRestore, archiveKey, archivedWorkouts, checkpoint, createBackupPayload, hasProgress, ownerKey,
+  ownedLocalCopies, progressCounts, restorePrivateData, restoreProgress } from './progressRecovery.js';
 
 const endpoint='/api/telegram/remind?task=backup-personale';
 const deviceKey='solo_backup_device_v1', lastKey='solo_backup_confirmed_v1';
-const recoveryVersionKey='solo_backup_recovery_version', recoveryVersion='2';
-export const archiveKey='shadow_monarch_archivio_verificato_v1';
+const recoveryVersionKey='solo_backup_recovery_version', recoveryVersion='3';
+const restorePendingKey='solo_backup_recover_pending';
+export { archiveKey };
 export const backupEvent='solo-private-backup-state';
 const encoder=new TextEncoder(), decoder=new TextDecoder();
-const transient=['tg_sync','ls_version','auto_backup_meta','daily_restore_meta'];
+const transient=['tg_sync','ls_version','auto_backup_meta','daily_restore_meta','archivio_verificato_v1'];
 let state={phase:'idle'}, active, localSignature, replayDirty=true, queued=false, restoring=false;
 const allowed=()=>{
   try {
@@ -103,14 +104,9 @@ function coreData() {
   return data;
 }
 async function localSources() {
-  const copies=[];
-  const [points,archive]=await Promise.allSettled([savedCopies(owner),sessions()]);
-  if (points.status==='fulfilled') copies.push(...points.value.map(p=>p.payload));
+  const [points,archive]=await Promise.allSettled([ownedLocalCopies(owner),sessions()]);
+  const copies=points.status==='fulfilled' ? points.value : [];
   if (archive.status==='fulfilled') copies.push(archivedWorkouts(archive.value,owner));
-  for (const k of historyKeys) {
-    try {for (const p of readLegacyPoints(localStorage,k)) if (p.payload.data[ownerKey]===owner) copies.push(p.payload);}
-    catch { /* Other independent sources can still recover the journal. */ }
-  }
   if (getCloudSession().userId) {
     try {
       const {backup}=await cloudPull();
@@ -154,6 +150,7 @@ async function pull(docs) {
   }
   check();
   let changes=restorePrivateData([...copies,...local],localStorage);
+  if (changes) announceProgressRestore();
   for (const row of reports.values()) if (row.type==='session') {
     if (await restoreReplayRecord('seduta',{...row,owner,fromRegister:true},owner)) changes++;
   }
@@ -186,15 +183,18 @@ async function pull(docs) {
     }
   }
   const archive=archivedWorkouts(await sessions(),owner);
-  changes+=restorePrivateData([archive]);
+  const diaryChanges=restorePrivateData([archive]);
+  if (diaryChanges) announceProgressRestore();
+  changes+=diaryChanges;
   await checkpoint();
   return changes;
 }
 async function synchronize(restore,force) {
   check();
   if (!navigator.onLine) throw new Error('Senza connessione. Riprendo il backup quando torni online.');
-  if (!restore && activeCamera()) {replayDirty=true; publish({phase:'pending',message:'Backup in attesa della chiusura della camera.'});return;}
   const before=coreData(), sign=JSON.stringify(before);
+  const deferReplay=!restore && activeCamera();
+  if (deferReplay && sign===localSignature) {replayDirty=true;return;}
   if (!restore && !force && sign===localSignature) return;
   publish({phase:'working',message:restore ? 'Cerco le copie e recupero i dati del tuo profilo…' : 'Salvo le modifiche nel cloud…'});
   const {docs,device}=await inventory();
@@ -205,6 +205,11 @@ async function synchronize(restore,force) {
   let recovered=0;
   if (restore) recovered=await pull(docs);
   const data=coreData(); await upload(core,data,docs);
+  if (deferReplay) {
+    localSignature=JSON.stringify(data); replayDirty=true;
+    publish({phase:'pending',message:'Progressi e diario salvati. Il backup dei replay riprende alla chiusura della camera.'});
+    return;
+  }
   let repCount=0,frameCount=0;
   for (const session of await sessions()) {
     if (session.owner!==owner) continue;
@@ -229,10 +234,13 @@ async function synchronize(restore,force) {
   check();
   const saved={at:Date.now(),repCount,frameCount};
   localStorage.setItem(lastKey,JSON.stringify(saved));
-  if (restore) localStorage.setItem(recoveryVersionKey,recoveryVersion);
+  if (restore) {
+    localStorage.setItem(recoveryVersionKey,recoveryVersion);
+    localStorage.removeItem(restorePendingKey);
+  }
   localSignature=JSON.stringify(data);
-  publish({phase:'saved',message:recovered ? 'Recupero completato. Riapri il diario per vedere i dati.' : 'Copia verificata nel cloud.',recovered});
-  window.dispatchEvent(new Event('solo-private-restored'));
+  publish({phase:'saved',message:recovered ? 'Recupero completato. I progressi e il diario sono aggiornati.' : 'Copia verificata nel cloud.',
+    ...(restore && {recovered})});
 }
 export async function syncPrivateBackup({restore=false,force=false}={}) {
   if (!allowed() || !localStorage.getItem(deviceKey)) return;
@@ -255,37 +263,57 @@ export async function syncPrivateBackup({restore=false,force=false}={}) {
 export async function pairPrivateBackup(code) {
   const {device}=await call('abbina',{code}); check();
   localStorage.setItem(deviceKey,device); replayDirty=true;
-  localStorage.setItem('solo_backup_recover_pending','1');
+  localStorage.setItem(restorePendingKey,'1');
   publish({phase:'working',message:'Dispositivo collegato. Avvio il recupero.'});
   await syncPrivateBackup({restore:true,force:true});
-  if (state.phase==='saved') localStorage.removeItem('solo_backup_recover_pending');
 }
 export async function disconnectPrivateBackup() {
-  await call('scollega'); localStorage.removeItem(deviceKey); localStorage.removeItem('solo_backup_recover_pending');
-  localSignature=null; publish({phase:'idle',message:'Backup disattivato su questo dispositivo.'});
+  await call('scollega'); localStorage.removeItem(deviceKey); localStorage.removeItem(restorePendingKey);
+  localSignature=null; publish({phase:'idle',message:'Backup disattivato su questo dispositivo.',recovered:0});
 }
 export function startPrivateBackup() {
-  let timer, checkedDevice=false;
+  let timer, checkedDevice=false, localCheck, stopped=false;
+  async function restoreLocalOnOpen() {
+    const c=progressCounts(coreData());
+    if ((c.level>1 || c.exp>0) && c.workouts>0) return;
+    const copies=await ownedLocalCopies(owner);
+    if (!stopped && allowed() && restoreProgress(copies)) {
+      announceProgressRestore();
+      publish({message:'Ho trovato progressi nelle copie di questo dispositivo.'});
+      await checkpoint().catch(()=>{});
+    }
+  }
   const run=async()=>{
-    if (!allowed() || document.hidden) return;
+    if (stopped || !allowed() || document.hidden) return;
+    localCheck ||= restoreLocalOnOpen().catch(()=>{});
+    await localCheck;
+    if (stopped || !allowed()) return;
     if (!localStorage.getItem(deviceKey)) {
       if (checkedDevice || !navigator.onLine) return;
       checkedDevice=true;
       try {
         const {device}=await call('dispositivo'); check();
         if (!device) return;
-        localStorage.setItem(deviceKey,device); localStorage.setItem('solo_backup_recover_pending','1');
+        localStorage.setItem(deviceKey,device); localStorage.setItem(restorePendingKey,'1');
       } catch {checkedDevice=false;return;}
     }
-    const restore=localStorage.getItem('solo_backup_recover_pending')==='1' || localStorage.getItem(recoveryVersionKey)!==recoveryVersion;
-    void syncPrivateBackup({restore}).then(()=>{if (restore && state.phase==='saved') localStorage.removeItem('solo_backup_recover_pending');});
+    const restore=localStorage.getItem(restorePendingKey)==='1' || localStorage.getItem(recoveryVersionKey)!==recoveryVersion;
+    void syncPrivateBackup({restore});
   };
-  const soon=()=>{clearTimeout(timer); timer=setTimeout(run,900);};
+  const soon=()=>{if (!timer) timer=setTimeout(()=>{timer=null;void run();},120);};
   const replay=()=>{replayDirty=true;soon();};
   const events=['online','focus','storage','solo-backup-changed','shadow_training_log','shadow_cut_sync','solo-family-menu-changed'];
   for (const event of events) window.addEventListener(event,soon);
-  window.addEventListener('solo-replay-changed',replay); document.addEventListener('visibilitychange',soon);
+  const visibility=()=>{
+    if (!document.hidden) return soon();
+    if (allowed()) {
+      void checkpoint().catch(()=>{});
+      if (navigator.onLine && localStorage.getItem(recoveryVersionKey)===recoveryVersion)
+        void syncPrivateBackup();
+    }
+  };
+  window.addEventListener('solo-replay-changed',replay); document.addEventListener('visibilitychange',visibility);
   const tick=setInterval(run,20000); soon();
-  return ()=>{clearInterval(tick);clearTimeout(timer);for (const e of events) window.removeEventListener(e,soon);
-    window.removeEventListener('solo-replay-changed',replay); document.removeEventListener('visibilitychange',soon);};
+  return ()=>{stopped=true;clearInterval(tick);clearTimeout(timer);for (const e of events) window.removeEventListener(e,soon);
+    window.removeEventListener('solo-replay-changed',replay); document.removeEventListener('visibilitychange',visibility);};
 }

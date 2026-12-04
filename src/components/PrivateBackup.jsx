@@ -1,20 +1,29 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { sessions, repetitions } from '../../lib/mmaReplay.js';
+import { readCharacterProgress, progressRestoredEvent } from '../utils/progressRecovery.js';
+import { TRAINING_LOG_EVENT, readTrainingLog } from '../utils/trainingLog.js';
+import { xpNeededFor } from '../utils/xpLogic.js';
 import { archiveKey, backupEvent, disconnectPrivateBackup, pairPrivateBackup, privateBackupAllowed,
   privateBackupState, syncPrivateBackup } from '../utils/privateBackup.js';
 
 function readArchive() {
   try {return JSON.parse(localStorage.getItem(archiveKey));} catch {return null;}
 }
+function visibleProgress() {
+  try {return {...readCharacterProgress(),workouts:readTrainingLog().length};}
+  catch {return {level:1,exp:0,workouts:0};}
+}
 const FrameReview=lazy(()=>import('./MmaFrameReview'));
 export default function PrivateBackup() {
   const [status,setStatus]=useState(privateBackupState), [archive,setArchive]=useState(readArchive);
   const [code,setCode]=useState(''), [busy,setBusy]=useState(false), [error,setError]=useState('');
   const [recordings,setRecordings]=useState([]),[review,setReview]=useState(null);
+  const [progress,setProgress]=useState(visibleProgress);
   useEffect(()=>{
-    const update=()=>{setStatus(privateBackupState()); setArchive(readArchive());};
-    window.addEventListener(backupEvent,update); window.addEventListener('solo-family-menu-changed',update);
-    return ()=>{window.removeEventListener(backupEvent,update);window.removeEventListener('solo-family-menu-changed',update);};
+    const update=()=>{setStatus(privateBackupState()); setArchive(readArchive()); setProgress(visibleProgress());};
+    const events=[backupEvent,progressRestoredEvent,TRAINING_LOG_EVENT,'solo-backup-changed','solo-family-menu-changed'];
+    events.forEach(event=>window.addEventListener(event,update));
+    return ()=>events.forEach(event=>window.removeEventListener(event,update));
   },[]);
   if (!privateBackupAllowed()) return null;
   const work=async fn=>{setBusy(true);setError('');try {await fn();} catch(err){setError(err.message || 'Connessione non riuscita.');} finally {setBusy(false);}};
@@ -22,15 +31,16 @@ export default function PrivateBackup() {
   const quiz=(archive?.learning || []).reduce((best,row)=>Number(row.xp)>Number(best?.xp || 0) ? row : best,null);
   return <section className="cut-section progress-recovery private-backup" aria-labelledby="solo-cloud-title">
     <h2 id="solo-cloud-title">Cloud personale</h2>
+    <p><strong>Personaggio · Livello {progress.level} · {progress.exp}/{xpNeededFor(progress.level)} XP</strong><br/>{progress.workouts} {progress.workouts===1 ? 'voce' : 'voci'} nel diario allenamenti</p>
     {!status.paired ? <form onSubmit={e=>{e.preventDefault();void work(async()=>{await pairPrivateBackup(code);setCode('');});}}>
       <p>Scrivi <strong>/salvataggio</strong> al tuo bot Telegram, poi incolla qui il codice. Vale 15 minuti.</p>
       <label htmlFor="solo-cloud-code">Codice del tuo bot</label>
       <input id="solo-cloud-code" value={code} onChange={e=>setCode(e.target.value)} autoCapitalize="characters" autoComplete="one-time-code" spellCheck={false} maxLength={45}/>
-      <p>Collegando questo telefono recuperi lo storico e attivi la copia automatica di progressi, diario, replay, fotogrammi e feedback.</p>
+      <p>Collega una volta l’app che usi per allenarti. Recupera le copie disponibili e attiva il salvataggio automatico di personaggio, diario e replay.</p>
       <button type="submit" className="cut-primary" disabled={waiting || code.replace(/[-\s]/g,'').length!==20}>Collega e recupera</button>
     </form> : <>
       {status.saved && <p><strong>Ultima copia confermata</strong> · {new Date(status.saved.at).toLocaleString('it-IT')}<br/>{status.saved.repCount} replay · {status.saved.frameCount} fotogrammi</p>}
-      <p>Le modifiche si salvano mentre l’app è aperta. Se sei offline, l’invio riprende alla prossima apertura con connessione.</p>
+      <p>Salvataggio automatico attivo. Se sei offline, la copia riprende quando riapri con connessione.</p>
       <div className="mma-reference-options">
         <button type="button" disabled={waiting} onClick={()=>work(()=>syncPrivateBackup({force:true}))}>Salva ora</button>
         <button type="button" disabled={waiting} onClick={()=>work(()=>syncPrivateBackup({restore:true,force:true}))}>Recupera dal cloud</button>
@@ -41,6 +51,7 @@ export default function PrivateBackup() {
     {status.extra && <p>{status.extra}</p>}
     {status.paired && status.recovered>0 && <button className="cut-primary" type="button" onClick={()=>location.assign('./?pagina=progressi')}>Apri i progressi recuperati</button>}
     {status.paired && archive && <details><summary>Archivio recuperato</summary>
+      {archive.characterSnapshot && <p>Copia del personaggio del {new Date(archive.characterSnapshot.date).toLocaleDateString('it-IT')} · livello {archive.characterSnapshot.level} · {archive.characterSnapshot.xp} XP</p>}
       {quiz && <p>Apprendimento Telegram · livello {quiz.level} · {Number(quiz.xp).toLocaleString('it-IT')} XP</p>}
       <p>{archive.meals.length} pasti · {archive.coachSamples.length} campioni del coach</p>
       {archive.motion?.replays>0 && <><p>{archive.motion.replays} registrazioni della camera · {archive.motion.frames} fotogrammi dello scheletro</p>

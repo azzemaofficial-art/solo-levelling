@@ -5,7 +5,7 @@
 import { GATES, GATE_IDS, normalize, levelOf, initLearn } from '../../lib/learn.js';
 import { kvGet, kvCommand, progressRetention } from '../../lib/kv.js';
 import { safeEqual } from '../../lib/secrets.js';
-import { archiveVerifiedSource, readVerifiedSource } from '../../lib/personalVault.js';
+import { archiveVerifiedSource, personalBackupStatus, readVerifiedSource } from '../../lib/personalVault.js';
 import { EMANUELE_CHAT_ID } from '../../src/utils/fuelPlan.js';
 
 const LEARN_TTL = 2592000; // 30 giorni, come il resto del flusso learn
@@ -47,6 +47,7 @@ async function dispatch(req, res) {
       return res.status(200).json(await archiveVerifiedSource(source));
     }
     if (req.method !== 'GET') return res.status(405).end();
+    if (req.query?.summary === '1') return res.status(200).json(await personalBackupStatus());
     if (req.query?.verify) {
       const source=await readVerifiedSource(req.query.verify);
       return source ? res.status(200).json(source) : res.status(404).end();

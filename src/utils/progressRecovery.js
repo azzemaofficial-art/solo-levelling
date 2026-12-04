@@ -1,9 +1,13 @@
-import { localDateKey, plannedWorkoutDate } from './trainingLog.js';
+import { localDateKey, plannedWorkoutDate, TRAINING_LOG_EVENT } from './trainingLog.js';
 
 const prefix = 'shadow_monarch_';
 export const ownerKey = prefix + 'tg_chat_id';
-const training = prefix + 'training_log_v1', cut = prefix + 'cut_plan_v1', stats = prefix + 'stats';
-const logs = prefix + 'logs', academy = prefix + 'mma_academy_v1', workouts = prefix + 'workout_history';
+export const characterKey = prefix + 'stats';
+export const workoutHistoryKey = prefix + 'workout_history';
+export const archiveKey = prefix + 'archivio_verificato_v1';
+export const progressRestoredEvent = 'solo-private-restored';
+const training = prefix + 'training_log_v1', cut = prefix + 'cut_plan_v1', stats = characterKey;
+const logs = prefix + 'logs', academy = prefix + 'mma_academy_v1', workouts = workoutHistoryKey;
 const secret = prefix + 'mma_secret_path_v1', fighter = prefix + 'mma_fighter_v1', scores = prefix + 'mma_combo_scores_v1';
 export const historyKeys = [prefix + 'auto_backups', prefix + 'daily_restore_points'];
 const excluded = new Set([...historyKeys, prefix + 'auto_backup_meta', prefix + 'daily_restore_meta', prefix + 'mma_train_queue']);
@@ -94,6 +98,10 @@ const meaningfulLog = row => obj(row) && row.date && Object.entries(row).some(([
 const finite = n => Number.isFinite(n) ? n : 0;
 const level = s => Math.max(1, finite(s?.level));
 const byXp = (a,b) => level(a) - level(b) || finite(a?.exp) - finite(b?.exp);
+export function readCharacterProgress(storage = localStorage) {
+  const saved = parse(storage.getItem(characterKey), null);
+  return {level:level(saved), exp:Math.max(0,finite(saved?.exp))};
+}
 function union(current, saved, id, valid = obj) {
   const result = [...array(current)], seen = new Set(result.filter(valid).map(id));
   for (const row of array(saved).filter(valid)) {
@@ -170,7 +178,36 @@ export function mergedProgress(current, copies, owner) {
       if (value != null) data[key] = JSON.stringify(value);
     }
   }
+  restoreWorkoutDiary(data);
   return data;
+}
+
+// Earlier versions logged completed workouts in the training lab only. Bring
+// those dated records into the diary while retaining their original detail.
+function restoreWorkoutDiary(data) {
+  const journal = array(parse(data[training],null));
+  const lab = array(parse(data[workouts],null));
+  if (!lab.length && !journal.some(row=>row?.source==='archivio-camera')) return;
+  const additions=[];
+  for (const row of lab) {
+    if (!row?.id || !row.title || typeof row.date!=='string') continue;
+    const time=new Date(row.date);
+    if (!Number.isFinite(time.getTime())) continue;
+    const date=isoDate(row.date) ? row.date : localDateKey(time);
+    if (journal.some(item=>item?.workoutId===row.id || item?.title===row.title && item.date===date)) continue;
+    const minutes=finite(row.activeMinutes) || finite(row.cardio?.durationMin);
+    additions.push({id:'storico-'+row.id,workoutId:row.id,date,ts:row.date,title:row.title,
+      kind:/corsa|cardio/i.test(row.title) || minutes>0 && row.cardio?.sportId && row.cardio.sportId!=='none' ? 'cardio' : 'strength',
+      minutes:finite(row.activeMinutes) || null,source:'backup-allenamenti',
+      note:finite(row.plannedMinutes)>0 ? 'Durata prevista nel piano: '+row.plannedMinutes+' min.' : ''});
+  }
+  const namedMmaDays=new Set(journal.filter(row=>row?.kind==='mma' && row.source!=='archivio-camera').map(row=>row.date));
+  const rows=mergeKey(training,journal.filter(row=>row?.source!=='archivio-camera' || !namedMmaDays.has(row.date)),additions);
+  data[training]=JSON.stringify(rows);
+}
+
+export function announceProgressRestore() {
+  for (const name of [progressRestoredEvent,TRAINING_LOG_EVENT,'shadow_cut_sync']) globalThis.window?.dispatchEvent(new Event(name));
 }
 
 export function missingProgress(current, candidate) {
@@ -214,7 +251,7 @@ export function restorePrivateData(copies, storage = localStorage) {
   for (const copy of [...compatible].reverse()) {
     for (const [k,v] of Object.entries(copy.data)) {
       if (!backupKey(k) || k===ownerKey || typeof v!=='string') continue;
-      if (!(k in current) || fresh) base[k]=v;
+      if (k===archiveKey || !(k in current) || fresh) base[k]=v;
     }
     if (copy.data[cut]) {
       const saved=parse(copy.data[cut],{}), local=parse(current[cut],{});
@@ -263,6 +300,15 @@ export async function savedCopies(owner) {
     const req = db.transaction('copies').objectStore('copies').index('owner').getAll(owner);
     req.onsuccess = () => resolve(req.result.reverse()); req.onerror = () => reject(req.error);
   });
+}
+export async function ownedLocalCopies(owner, storage = localStorage) {
+  const points=[];
+  for (const key of historyKeys) {
+    try {points.push(...readLegacyPoints(storage,key));} catch { /* Older copies may be unreadable. */ }
+  }
+  try {points.push(...await savedCopies(owner));} catch { /* Available copies can still be recovered. */ }
+  return points.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))
+    .map(p=>p.payload).filter(p=>p?.data?.[ownerKey]===owner);
 }
 export async function checkpoint(storage = localStorage) {
   const owner = storage.getItem(ownerKey);
