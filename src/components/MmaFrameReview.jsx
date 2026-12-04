@@ -170,6 +170,7 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
   }
   return <section className="mma-reference mma-frame-review" aria-label="Revisione della ripetizione">
     <header><h3>{rep.title}</h3><button type="button" onClick={onClose}>Chiudi replay</button></header>
+    {rep.registeredExcerpt && <p>Fotogramma originale {rep.frameOffset+i+1}. Il registro ha conservato i fotogrammi da {rep.frameOffset+1} a {rep.frameOffset+rep.count} della ripetizione.</p>}
     {frame ? <>
       {focus && i === focus.index && (!focus.side || side === focus.side) && <p className="mma-review-focus"><b>{focus.label}</b> · {focus.issue.text}</p>}
       <div className="mma-reference-options" role="group" aria-label="Vista del replay">

@@ -3,7 +3,7 @@
 //  Auth: ?secret=<HIVE_SECRET>. Ritorna progresso apprendimento + campioni coach.
 // ─────────────────────────────────────────────────────────────────────────────
 import { GATES, GATE_IDS, normalize, levelOf, initLearn } from '../../lib/learn.js';
-import { kvGet, kvCommand, KvError } from '../../lib/kv.js';
+import { kvGet, kvCommand, progressRetention } from '../../lib/kv.js';
 import { safeEqual } from '../../lib/secrets.js';
 import { archiveVerifiedSource, readVerifiedSource } from '../../lib/personalVault.js';
 import { EMANUELE_CHAT_ID } from '../../src/utils/fuelPlan.js';
@@ -83,14 +83,16 @@ async function dispatch(req, res) {
       cur.streak = Math.max(Number(cur.streak) || 0,streak);
       const [ok] = await kvCommand(['EVAL',`
         if (redis.call('GET',KEYS[1]) or '')~=ARGV[1] then return {0} end
-        redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]); return {1}`,1,KEY,old,JSON.stringify(cur),LEARN_TTL]);
+        if ARGV[3]=='0' then redis.call('SET',KEYS[1],ARGV[2]) else redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]) end
+        return {1}`,1,KEY,old,JSON.stringify(cur),progressRetention(KEY,LEARN_TTL) || 0]);
       if (ok) break;
       if (attempt===3) return res.status(409).json({error:'Una lezione è in corso. Riprova.'});
     }
     return res.status(200).json({
       ok: true,
       chatId,
-      restored: { xp: cur.xp, level: levelOf(cur.xp), streak: cur.streak },
+      restored: { xp: cur.xp, level: levelOf(cur.xp), streak: cur.streak,
+        expiresIn:(await kvCommand(['EVAL',"return {redis.call('TTL',KEYS[1])}",1,KEY]))[0] },
       note: 'merge-only: nessun valore ridotto',
     });
   }

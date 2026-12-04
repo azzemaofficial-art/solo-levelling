@@ -38,13 +38,14 @@ export default function PrivateBackup() {
       </div>
     </>}
     {(error || status.message) && <p role="status">{error || status.message}</p>}
+    {status.extra && <p>{status.extra}</p>}
     {status.paired && status.recovered>0 && <button className="cut-primary" type="button" onClick={()=>location.assign('./?pagina=progressi')}>Apri i progressi recuperati</button>}
     {status.paired && archive && <details><summary>Archivio recuperato</summary>
       {quiz && <p>Apprendimento Telegram · livello {quiz.level} · {Number(quiz.xp).toLocaleString('it-IT')} XP</p>}
       <p>{archive.meals.length} pasti · {archive.coachSamples.length} campioni del coach</p>
       {archive.motion?.replays>0 && <><p>{archive.motion.replays} registrazioni della camera · {archive.motion.frames} fotogrammi dello scheletro</p>
         <button type="button" className="cut-secondary" onClick={()=>work(async()=>{
-          const groups=(await sessions()).filter(s=>s.historicalCamera);
+          const groups=(await sessions()).filter(s=>s.historicalCamera || s.fromRegister);
           const rows=(await Promise.all(groups.map(s=>repetitions(s.id)))).flat().sort((a,b)=>b.at-a.at);
           if (!rows.length) throw new Error('Il registro è ancora in recupero.');
           setRecordings(rows);setReview(rows[0]);

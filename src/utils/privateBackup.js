@@ -1,12 +1,14 @@
 import { getFrames, repetitions, replayPhotoBlob, restoreReplayRecord, sessions } from '../../lib/mmaReplay.js';
-import { cameraReplay } from '../../lib/archivedCamera.js';
+import { cameraReplay, reviewExcerpt } from '../../lib/archivedCamera.js';
 import { readConnection } from './familyMenuLink.js';
+import { cloudPull, getCloudSession } from './cloudSync.js';
 import { EMANUELE_CHAT_ID as owner } from './fuelPlan.js';
 import { archivedWorkouts, checkpoint, createBackupPayload, hasProgress, historyKeys, ownerKey,
   readLegacyPoints, restorePrivateData, savedCopies } from './progressRecovery.js';
 
 const endpoint='/api/telegram/remind?task=backup-personale';
 const deviceKey='solo_backup_device_v1', lastKey='solo_backup_confirmed_v1';
+const recoveryVersionKey='solo_backup_recovery_version', recoveryVersion='2';
 export const archiveKey='shadow_monarch_archivio_verificato_v1';
 export const backupEvent='solo-private-backup-state';
 const encoder=new TextEncoder(), decoder=new TextDecoder();
@@ -101,11 +103,20 @@ function coreData() {
   return data;
 }
 async function localSources() {
-  const copies=(await savedCopies(owner)).map(p=>p.payload);
-  for (const k of historyKeys) for (const p of readLegacyPoints(localStorage,k)) {
-    if (p.payload.data[ownerKey]===owner) copies.push(p.payload);
+  const copies=[];
+  const [points,archive]=await Promise.allSettled([savedCopies(owner),sessions()]);
+  if (points.status==='fulfilled') copies.push(...points.value.map(p=>p.payload));
+  if (archive.status==='fulfilled') copies.push(archivedWorkouts(archive.value,owner));
+  for (const k of historyKeys) {
+    try {for (const p of readLegacyPoints(localStorage,k)) if (p.payload.data[ownerKey]===owner) copies.push(p.payload);}
+    catch { /* Other independent sources can still recover the journal. */ }
   }
-  copies.push(archivedWorkouts(await sessions(),owner));
+  if (getCloudSession().userId) {
+    try {
+      const {backup}=await cloudPull();
+      if (backup?.data?.[ownerKey]===owner) copies.unshift(backup);
+    } catch {publish({extra:'Il backup del precedente account è consultabile anche da Recupera progressi.'});}
+  }
   return copies;
 }
 function historicalCopy(source) {
@@ -116,11 +127,19 @@ function historicalCopy(source) {
 const activeCamera=()=>[...document.querySelectorAll('video')].some(v=>v.srcObject?.active);
 async function pull(docs) {
   const entries=[...docs.values()].sort((a,b)=>b.savedAt-a.savedAt);
-  const local=await localSources(), copies=[],historySeen=new Set();
+  const local=await localSources(), copies=[],historySeen=new Set(),reports=new Map();
   for (const e of entries.filter(e=>e.name.startsWith('profilo/'))) {
     copies.push({data:await download(e.hash)}); historySeen.add(e.hash);
   }
-  for (const e of entries.filter(e=>e.name.startsWith('origine/'))) copies.push(historicalCopy(await download(e.hash)));
+  for (const e of entries.filter(e=>e.name.startsWith('origine/'))) {
+    const source=await download(e.hash);
+    copies.push(historicalCopy(source));
+    for (const row of source.reviewRegister || []) {
+      if (!row.id || row.owner && String(row.owner)!==owner) continue;
+      const key=row.type+'/'+row.id;
+      if (!reports.has(key) || row.revision>reports.get(key).revision) reports.set(key,row);
+    }
+  }
   // Also inspect older core versions. A new empty device or a reset must not hide a better backup.
   for (const e of entries.filter(e=>e.name.startsWith('profilo/'))) {
     let offset=0;
@@ -135,6 +154,15 @@ async function pull(docs) {
   }
   check();
   let changes=restorePrivateData([...copies,...local],localStorage);
+  for (const row of reports.values()) if (row.type==='session') {
+    if (await restoreReplayRecord('seduta',{...row,owner,fromRegister:true},owner)) changes++;
+  }
+  for (const row of reports.values()) if (row.type==='annotation') {
+    const excerpt=reviewExcerpt(row);
+    if (!excerpt || !reports.has('session/'+row.session)) continue;
+    if (await restoreReplayRecord('ripetizione',excerpt.rep,owner)) changes++;
+    if (!await getFrames(excerpt.rep.id) && await restoreReplayRecord('fotogrammi',excerpt.frames,owner)) changes++;
+  }
   const registers=entries.filter(e=>e.name.startsWith('registro/'));
   for (const [index,entry] of registers.entries()) {
     publish({message:'Recupero il registro della camera · '+(index+1)+' di '+registers.length});
@@ -201,6 +229,7 @@ async function synchronize(restore,force) {
   check();
   const saved={at:Date.now(),repCount,frameCount};
   localStorage.setItem(lastKey,JSON.stringify(saved));
+  if (restore) localStorage.setItem(recoveryVersionKey,recoveryVersion);
   localSignature=JSON.stringify(data);
   publish({phase:'saved',message:recovered ? 'Recupero completato. Riapri il diario per vedere i dati.' : 'Copia verificata nel cloud.',recovered});
   window.dispatchEvent(new Event('solo-private-restored'));
@@ -248,7 +277,7 @@ export function startPrivateBackup() {
         localStorage.setItem(deviceKey,device); localStorage.setItem('solo_backup_recover_pending','1');
       } catch {checkedDevice=false;return;}
     }
-    const restore=localStorage.getItem('solo_backup_recover_pending')==='1';
+    const restore=localStorage.getItem('solo_backup_recover_pending')==='1' || localStorage.getItem(recoveryVersionKey)!==recoveryVersion;
     void syncPrivateBackup({restore}).then(()=>{if (restore && state.phase==='saved') localStorage.removeItem('solo_backup_recover_pending');});
   };
   const soon=()=>{clearTimeout(timer); timer=setTimeout(run,900);};

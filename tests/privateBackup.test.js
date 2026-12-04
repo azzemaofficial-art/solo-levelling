@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { makeBackupCode, personalVault } from '../lib/personalVault.js';
-import { cameraReplay } from '../lib/archivedCamera.js';
+import { cameraReplay, reviewExcerpt } from '../lib/archivedCamera.js';
+import { progressRetention } from '../lib/kv.js';
+import { EMANUELE_CHAT_ID } from '../src/utils/fuelPlan.js';
 import { createBackupPayload, ownerKey, restorePrivateData } from '../src/utils/progressRecovery.js';
 
 class Storage {
@@ -13,6 +15,18 @@ class Storage {
   removeItem(k) {this.map.delete(k);}
 }
 const stats='shadow_monarch_stats', cut='shadow_monarch_cut_plan_v1', fuel='shadow_monarch_fuel_log_v1';
+test('la correzione torna al suo fotogramma anche se il registro aveva solo un estratto',()=>{
+  const value=reviewExcerpt({rep:'abc',session:'s',at:10,from:7,joints:[11],frames:[
+    {t:200,points:[[15,20,90]]},{t:250,points:[[20,25,90]]}],feedback:{frame:8,side:'R',joint:'Gomito',updatedAt:10}});
+  assert.notEqual(value.rep.id,'abc');assert.equal(value.rep.frameOffset,7);
+  assert.equal(value.rep.feedback.frame,1); assert.equal(value.frames.saved[value.rep.feedback.frame].t,250);
+});
+test('i progressi del bot collegato sopravvivono ai mesi di inattività, il codice monouso conserva la scadenza',()=>{
+  assert.equal(progressRetention('tg_learn:'+EMANUELE_CHAT_ID,2592000),null);
+  assert.equal(progressRetention('tg_fr_progress:'+EMANUELE_CHAT_ID,2592000),null);
+  assert.equal(progressRetention('tg_learn:altro',2592000),2592000);
+  assert.equal(progressRetention('codice:'+EMANUELE_CHAT_ID,900),900);
+});
 test('il replay storico conserva tempo, ordine delle articolazioni e verdetto originale',()=>{
   const clip={j:[16,11],t:[0,80],p:[[500,120,88,200,125,94],[510,130,91,204,120,95]],ok:false};
   const r=cameraReplay({id:'arch-1',group:'series-1',at:10,groupAt:1,clip},'me');
