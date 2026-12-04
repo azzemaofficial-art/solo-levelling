@@ -3,8 +3,10 @@
 //  Auth: ?secret=<HIVE_SECRET>. Ritorna progresso apprendimento + campioni coach.
 // ─────────────────────────────────────────────────────────────────────────────
 import { GATES, GATE_IDS, normalize, levelOf, initLearn } from '../../lib/learn.js';
-import { kvGet, kvSet, KvError } from '../../lib/kv.js';
+import { kvGet, kvCommand, KvError } from '../../lib/kv.js';
 import { safeEqual } from '../../lib/secrets.js';
+import { archiveVerifiedSource, readVerifiedSource } from '../../lib/personalVault.js';
+import { EMANUELE_CHAT_ID } from '../../src/utils/fuelPlan.js';
 
 const LEARN_TTL = 2592000; // 30 giorni, come il resto del flusso learn
 
@@ -30,6 +32,36 @@ async function dispatch(req, res) {
   // il proprietario (primo ID), non la stringa intera come chiave letterale.
   const chatId = req.query?.chat_id || String(process.env.SHADOW_BOT_CHAT_ID || '').split(/[\s,]+/)[0];
   if (!chatId) return res.status(400).json({ error: 'chat_id mancante' });
+  res.setHeader('Cache-Control','private, no-store');
+  if (req.query?.history === '1') {
+    if (chatId !== EMANUELE_CHAT_ID || !safeEqual(String(req.headers?.authorization || ''),'Bearer '+secret))
+      return res.status(403).json({error:'Profilo non abilitato.'});
+    if (req.method === 'POST') {
+      const source = req.body;
+      const journal=source?.format==='storico-personale-v1' && Array.isArray(source.meals) &&
+        Array.isArray(source.coachSamples) && Array.isArray(source.learning);
+      const motion=source?.format==='registro-camera-v1' && Array.isArray(source.records) && source.records.length>0 &&
+        source.records.length<=24 && source.records.every(r=>typeof r.id==='string' && Array.isArray(r.clip?.t));
+      if (source?.owner !== EMANUELE_CHAT_ID || (!journal && !motion))
+        return res.status(400).json({error:'Fonte storica non valida.'});
+      return res.status(200).json(await archiveVerifiedSource(source));
+    }
+    if (req.method !== 'GET') return res.status(405).end();
+    if (req.query?.verify) {
+      const source=await readVerifiedSource(req.query.verify);
+      return source ? res.status(200).json(source) : res.status(404).end();
+    }
+    const start = Number(req.query?.offset || 0);
+    if (!Number.isSafeInteger(start) || start<0) return res.status(400).end();
+    const list={review:'mma_review',train:'mma_train',clips:'mma_clips'}[req.query?.list || 'review'];
+    if (!['mma_review','mma_train','mma_clips'].includes(list)) return res.status(400).end();
+    const raw = await kvCommand(['LRANGE',list+':'+chatId,start,start+15]);
+    const items = raw.map(v=>JSON.parse(v)).filter(v=>!v.owner || String(v.owner)===chatId);
+    const cut = start ? null : await kvGet('cut_state:'+chatId);
+    return res.status(200).json({items,next:raw.length===16 ? start+16 : null,cut:cut && {
+      sessionDoneDate:cut.sessionDoneDate,creatineDate:cut.creatineDate,lastWeighDate:cut.lastWeighDate
+    }});
+  }
 
   // ── Modalità RIPRISTINO (?restore=1) ──────────────────────────────────────
   // Recupera lo stato learn da uno snapshot noto (es. dataset/learning.csv
@@ -40,10 +72,21 @@ async function dispatch(req, res) {
   // nuove funzioni serverless.
   if (req.query?.restore === '1') {
     const KEY = `tg_learn:${chatId}`;
-    const cur = normalize((await kvGet(KEY)) || initLearn());
-    cur.xp = Math.max(Number(cur.xp) || 0, Number(req.query?.xp) || 0);
-    cur.streak = Math.max(Number(cur.streak) || 0, Number(req.query?.streak) || 0);
-    await kvSet(KEY, cur, LEARN_TTL);
+    const xp = Number(req.query?.xp || 0), streak = Number(req.query?.streak || 0);
+    if (![xp,streak].every(v=>Number.isSafeInteger(v) && v>=0)) return res.status(400).json({error:'Valori non validi'});
+    // Compare and swap the untouched JSON so a concurrent lesson and empty JSON arrays both survive.
+    let cur;
+    for (let attempt=0; attempt<4; attempt++) {
+      const [old] = await kvCommand(['EVAL',"return {redis.call('GET',KEYS[1]) or ''}",1,KEY]);
+      cur = normalize(old ? JSON.parse(old) : initLearn());
+      cur.xp = Math.max(Number(cur.xp) || 0,xp);
+      cur.streak = Math.max(Number(cur.streak) || 0,streak);
+      const [ok] = await kvCommand(['EVAL',`
+        if (redis.call('GET',KEYS[1]) or '')~=ARGV[1] then return {0} end
+        redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]); return {1}`,1,KEY,old,JSON.stringify(cur),LEARN_TTL]);
+      if (ok) break;
+      if (attempt===3) return res.status(409).json({error:'Una lezione è in corso. Riprova.'});
+    }
     return res.status(200).json({
       ok: true,
       chatId,

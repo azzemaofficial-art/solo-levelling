@@ -414,7 +414,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
       <button className={`mma-train-log ${trainOn ? 'on' : ''}`} role="switch" aria-checked={trainOn} onClick={() => { const on = !trainOn; setTrainOn(on); saveTrainLog(on); }}>
         <i aria-hidden="true" /><span>{trainOn ? 'Registro solo lo scheletro, niente video, per migliorare il coach' : 'Registro spento: non mando niente'}</span><b>{trainOn ? 'Spegni' : 'Accendi'}</b>
       </button>
-      <p className="mma-train-note">I fotogrammi delle ripetizioni sono salvati sul telefono per il replay. Le immagini restano sul dispositivo.{trainOn ? ' Partono solo i punti dello scheletro di ogni ripetizione, con il tuo «Ha capito?».' : ''} Il coach vede la posa in 3D stimato: ordine dei colpi, guardia, distensione, rotazione e ritorno. Non misura potenza né impatto.</p>
+      <p className="mma-train-note">I fotogrammi delle ripetizioni sono salvati sul telefono per il replay. Il Cloud personale, quando è attivo, salva anche le immagini.{trainOn ? ' Partono solo i punti dello scheletro di ogni ripetizione, con il tuo «Ha capito?».' : ''} Il coach vede la posa in 3D stimato: ordine dei colpi, guardia, distensione, rotazione e ritorno. Non misura potenza né impatto.</p>
       {bagOn && <label className="mma-train-note"><input type="checkbox" checked={bagMic} onChange={e=>setBagMic(e.target.checked)}/> Usa anche il microfono del sacco. L’audio resta sul telefono.</label>}
     </section> : <>
       <div className="mma-train-stage" onClick={phase === 'bag' && bag.step !== 'ready' ? (e) => bag.tap(e.clientX, e.clientY) : undefined}>

@@ -217,7 +217,7 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
       <label>Che cosa è successo? <textarea maxLength={500} value={note} onChange={e=>setNote(e.target.value)} /></label>
       <div className="mma-reference-options"><button disabled={busy || (!note.trim() && !point && !verdict)} onClick={()=>annotate(false)}>Salva nota</button>
         <button disabled={busy || (!note.trim() && !point && !verdict)} onClick={()=>annotate(true)}>Invia feedback al coach</button></div>
-      </>}<p>L’invio comprende il tuo riscontro e i punti dello scheletro vicini al fotogramma. Le immagini restano su questo dispositivo.</p>
+      </>}<p>L’invio comprende il tuo riscontro e i punti dello scheletro vicini al fotogramma. Se hai attivato il Cloud personale, anche i fotogrammi hanno una copia privata.</p>
     </> : <p>{frames ? 'Nessun fotogramma disponibile.' : 'Apro i fotogrammi…'}</p>}
     <p role="status">{message}</p>
   </section>;

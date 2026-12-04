@@ -1,3 +1,4 @@
+import { fetchTelegramLogs, telegramSyncStatus } from '../src/utils/personalAgentSync.js';
 import { cloudPushAutomatic } from '../src/utils/cloudSync.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -97,4 +98,13 @@ test('la copia automatica cloud protegge uno storico più ricco e aggiorna solo 
   assert.equal(await cloudPushAutomatic(backup,{request,connect}),true);
   assert.equal(calls[1].params.extraHeaders.Prefer,'resolution=ignore-duplicates,return=representation');
   calls.length=0;assert.equal(await cloudPushAutomatic({data:data('1',{[s]:{level:1,exp:0}})},{request,connect}),false);assert.equal(calls.length,0);
+});
+
+test('un diario Telegram sospeso o illeggibile conserva l’ultimo dato e differisce da una settimana davvero vuota',async()=>{
+  const prior={ok:true,ts:123,count:7,kcal:2080};
+  const offline=await fetchTelegramLogs(7,async()=>({ok:false,status:503}));
+  assert.equal(offline,null);assert.deepEqual(telegramSyncStatus(offline,prior,'04/12',456),{...prior,ok:false,attemptedAt:456});
+  const malformed=await fetchTelegramLogs(7,async()=>({ok:true,json:async()=>({})}));assert.equal(malformed,null);
+  const empty=await fetchTelegramLogs(7,async()=>({ok:true,json:async()=>({logs:[]})}));
+  assert.deepEqual(telegramSyncStatus(empty,prior,'04/12',789),{ts:789,ok:true,count:0,kcal:0});
 });

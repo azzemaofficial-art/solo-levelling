@@ -3,7 +3,7 @@
  * and converts them to systemLog patches for the solo levelling Dashboard.
  */
 
-const BASE_URL = import.meta.env.VITE_PERSONAL_AGENT_API ?? "https://levelling-brain.netlify.app";
+const BASE_URL = import.meta.env?.VITE_PERSONAL_AGENT_API ?? "https://levelling-brain.netlify.app";
 
 function isoToDdMm(iso) {
   const [, m, d] = iso.split("-");
@@ -52,7 +52,7 @@ function logsToSystemLogPatch(logs) {
  * Fetch logs for the last N days and return a map of { "DD/MM": patch }
  * @param {number} days - how many days back to fetch (default: 7)
  */
-export async function fetchTelegramLogs(days = 7) {
+export async function fetchTelegramLogs(days = 7, request = fetch) {
   try {
     const today = new Date();
     const dates = [];
@@ -68,7 +68,7 @@ export async function fetchTelegramLogs(days = 7) {
     const timeoutId = setTimeout(() => controller.abort(), 12_000);
     let res;
     try {
-      res = await fetch(url, {
+      res = await request(url, {
         signal: controller.signal,
         headers: { Accept: "application/json" },
         cache: "no-cache",
@@ -78,10 +78,11 @@ export async function fetchTelegramLogs(days = 7) {
     }
     if (!res.ok) {
       console.warn("[personalAgentSync] API returned", res.status);
-      return {};
+      return null;
     }
     const data = await res.json();
-    const logs = data.logs ?? [];
+    if (!Array.isArray(data?.logs)) return null;
+    const logs = data.logs;
 
     // Group by DD/MM
     const byDate = {};
@@ -99,10 +100,14 @@ export async function fetchTelegramLogs(days = 7) {
         result[ddMm] = { date: ddMm, ...patch, _telegramSynced: true };
       }
     }
-    console.log("[personalAgentSync] patches:", JSON.stringify(result));
     return result;
   } catch (err) {
     console.warn("[personalAgentSync] fetch failed:", err?.message ?? err);
-    return {};
+    return null;
   }
+}
+
+export function telegramSyncStatus(patches, previous, day, now = Date.now()) {
+  if (patches === null) return {...previous,ok:false,attemptedAt:now};
+  return {ts:now,ok:true,kcal:Math.round(patches[day]?.consumed ?? 0),count:Object.keys(patches).length};
 }

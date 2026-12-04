@@ -1373,7 +1373,7 @@ const SystemHub = ({ systemLogs, setSystemLogs, dailyGoal, setDailyGoal, hydrati
     return consumed >= goal * 0.8 && consumed <= goal * 1.15 && Number(log?.protein || 0) >= Number(modeMacroGoals.protein) * 0.8;
   }).length;
   const weekHydrationDays = weekRows.filter((log) => Number(log?.waterMl || 0) >= Number(hydrationGoal || 2800) * 0.8).length;
-  const tgSyncLabel = tgSyncStatus?.ts ? `Sync ${new Date(tgSyncStatus.ts).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : 'In attesa di sync';
+  const tgSyncLabel = tgSyncStatus?.ok === false ? 'Diario Telegram non raggiungibile' : tgSyncStatus?.ts ? `Sync ${new Date(tgSyncStatus.ts).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : 'In attesa di sync';
   const registerPlanWorkout = () => {
     const burn = todayPlan.type === 'mma' ? 720 : todayPlan.type === 'conditioning' ? 360 : todayPlan.type === 'strength' ? 300 : 180;
     setSystemLogs((prev) => {

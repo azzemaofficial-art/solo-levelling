@@ -13,7 +13,15 @@ export default function ProgressRecovery({chatId, onHelp}) {
   const [open,setOpen] = useState(() => new URLSearchParams(location.search).has('recupera'));
   const [loading,setLoading] = useState(false), [copies,setCopies] = useState([]), [message,setMessage] = useState('');
   const [review,setReview] = useState(null), [unassigned,setUnassigned] = useState([]);
+  const [telegramUnavailable,setTelegramUnavailable] = useState(false);
   const input = useRef(null), request = useRef(0);
+  useEffect(()=>{
+    function readStatus() {
+      try { setTelegramUnavailable(JSON.parse(localStorage.getItem('shadow_monarch_tg_sync'))?.ok===false); } catch { setTelegramUnavailable(false); }
+    }
+    readStatus(); window.addEventListener('solo-telegram-sync', readStatus);
+    return ()=>window.removeEventListener('solo-telegram-sync', readStatus);
+  },[]);
 
   function preview(candidates) {
     const current = createBackupPayload().data;
@@ -81,6 +89,7 @@ export default function ProgressRecovery({chatId, onHelp}) {
     <button className="cut-setup" type="button" aria-expanded={open} onClick={()=>setOpen(!open)}><b>Recupera progressi</b></button>
     {open && <div>
       {chatId ? <>
+        {telegramUnavailable && <p>L’ultima lettura dal diario Telegram è fallita. Puoi recuperare le copie del dispositivo, da file o dal tuo cloud.</p>}
         {loading && <p role="status">Cerco i salvataggi del profilo…</p>}
         {review && <><p>Su questo dispositivo · {summary(review.before)}</p>
           {review.more ? <><p><strong>Dopo il recupero</strong> · {summary(review.after)}</p>

@@ -3,6 +3,7 @@
 // Invia il promemoria del momento giusto + un nudge scientifico che ruota ogni giorno.
 import { sharedMealDislikes } from '../../lib/mealDislikes.js';
 import { sharedFamilyMenu } from '../../lib/familyMenu.js';
+import { personalVault } from '../../lib/personalVault.js';
 import { safeEqual } from '../../lib/secrets.js';
 import { saveCutState, sendCutReminders } from '../../lib/cutReminders.js';
 
@@ -43,6 +44,7 @@ const SLOTS = {
 };
 
 export default async function handler(req, res) {
+  if (req.query?.task === 'backup-personale') return personalVault(req, res);
   if (req.query?.task === 'meal-dislikes') return sharedMealDislikes(req, res);
   if (req.query?.task === 'family-menu') return sharedFamilyMenu(req, res);
   // POST dall'app: stato del Protocollo Cut per il promemoria serale (vedi lib/cutReminders.js).

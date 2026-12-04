@@ -6,6 +6,7 @@ import { NUTRITION_PRINCIPLES, knowledgePromptFor } from '../../lib/knowledgeBas
 import { kvGet, kvSet, kvPush, kvListRange, kvListReplace, KvError } from '../../lib/kv.js';
 import { handleCutCallback } from '../../lib/cutReminders.js';
 import { safeEqual } from '../../lib/secrets.js';
+import { makeBackupCode } from '../../lib/personalVault.js';
 import { FR_ALL_UNITS, frUnitByIndex } from '../../lib/frenchCurriculum.js';
 import { PL_ALL_UNITS, plUnitByIndex } from '../../lib/polishCurriculum.js';
 
@@ -971,6 +972,7 @@ async function dispatch(req, res) {
       { command: 'polacco', description: '🇵🇱 Lezione di polacco, in ordine (A1→C1)' },
       { command: 'quizpolacco', description: '🧠 Quiz veloce di polacco (+XP, senza cambiare Gate)' },
       { command: 'progressi', description: '📈 Livello, streak, ripassi e avanzamento' },
+      { command: 'salvataggio', description: 'Collega il tuo telefono al backup privato' },
       { command: 'oggi', description: '📅 Totale calorie e macro di oggi' },
       { command: 'integratori', description: '💊 Lista integratori consigliati' },
       { command: 'analisi', description: '🔍 Analisi AI del tuo profilo + dati di oggi' },
@@ -1141,6 +1143,12 @@ async function dispatch(req, res) {
   }
 
   let text = String(message.text || '').trim();
+  if (/^\/salvataggio(?:@\w+)?$/i.test(text)) {
+    const code = await makeBackupCode(message);
+    if (code) await sendTelegramMessage(botToken, incomingChatId,
+      'In Solo Levelling apri <b>Progressi → Cloud personale</b> e incolla <code>'+code+'</code>. Il codice vale 15 minuti per un solo dispositivo. Aprilo solo sul tuo telefono.');
+    return res.status(200).json({ok:true});
+  }
 
   // 🎤 Messaggio vocale → Whisper (Groq)
   if (!text && (message.voice || message.audio)) {

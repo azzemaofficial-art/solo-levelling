@@ -1,4 +1,5 @@
 import ProgressRecovery from '../components/ProgressRecovery';
+import PrivateBackup from '../components/PrivateBackup';
 import { updateCutSnapshot } from '../utils/cutSync.js';
 import { writeLocal } from '../utils/progressRecovery';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -498,6 +499,7 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     {view === 'progress' && <>
       <section className="cut-page-head"><span className="cut-kicker">MISURA • ADATTA • CONTINUA</span><h1>Vedi il<br /><em>cambiamento.</em></h1><p>Conta la tendenza di più settimane, non il numero di una singola pesata.</p></section>
       <div className="wk-tabs" role="tablist" aria-label="Sezioni dei progressi">{[['anno', 'Anno'], ['settimane', 'Settimane'], ['forza', 'Forza'], ['corpo', 'Corpo'], ['profilo', 'Profilo']].map(([id, label]) => <button type="button" role="tab" aria-selected={progressTab === id} key={id} className={progressTab === id ? 'active' : ''} onClick={() => setProgressTab(id)}>{label}</button>)}</div>
+      <PrivateBackup/>
       <ProgressRecovery chatId={chatId} onHelp={() => onNavigate('help')}/>
       {progressTab === 'anno' && <YearStats log={trainingLog} progress={progress} start={planStart} currentWeek={planWeekIndex(new Date(), planStart)} />}
       {progressTab === 'settimane' && <>

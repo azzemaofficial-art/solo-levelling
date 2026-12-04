@@ -14,7 +14,7 @@ import { applyXp } from './utils/xpLogic';
 import { useFxCombo } from './hooks/useFxCombo';
 import { subscribeUiToast, emitUiToast } from './utils/uiEvents';
 import { cloudPushAutomatic, getCloudSession, refreshCloudSession } from './utils/cloudSync';
-import { fetchTelegramLogs } from './utils/personalAgentSync';
+import { fetchTelegramLogs, telegramSyncStatus } from './utils/personalAgentSync';
 import NeuralIntro from './components/NeuralIntro';
 import TouchSparks from './components/TouchSparks';
 import LevelUpOverlay from './components/LevelUpOverlay';
@@ -71,7 +71,8 @@ function App() {
       return fallback;
     }
   };
-  const [activePage, setActivePage] = useState(() => parseFamilyLink(location.href) ? 'food' : new URLSearchParams(location.search).has('backupCloud') ? 'help' : 'cut');
+  const [activePage, setActivePage] = useState(() => parseFamilyLink(location.href) ? 'food' : new URLSearchParams(location.search).has('backupCloud') ? 'help'
+    : new URLSearchParams(location.search).get('pagina')==='progressi' ? 'progress' : 'cut');
   const [mmaDay, setMmaDay] = useState(null);
   useEffect(() => {
     function openMenu() {
@@ -256,14 +257,23 @@ function App() {
   // so that re-syncs correctly replace it instead of adding on top (no double-count).
   // Local values entered manually on the site are always preserved.
   useEffect(() => {
+    const owner = localStorage.getItem('shadow_monarch_tg_chat_id');
+    if (!usesFixedMenu(owner)) return;
+    let active = true, pending = false;
     async function syncTelegram() {
+      const connection = readConnection(owner);
+      if (pending || (connection?.view && !connection.edit) || localStorage.getItem('shadow_monarch_tg_chat_id') !== owner) return;
+      const previous = readJsonSafe('shadow_monarch_tg_sync', {});
+      if (previous.ok === false && Date.now() - previous.attemptedAt < 300000) return;
+      pending = true;
       const patches = await fetchTelegramLogs(7);
-      const patchKeys = Object.keys(patches);
+      pending = false;
+      if (!active || localStorage.getItem('shadow_monarch_tg_chat_id') !== owner) return;
       const todayKey2 = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' });
-      if (!patchKeys.length) {
-        writeLocal('shadow_monarch_tg_sync', JSON.stringify({ ts: Date.now(), ok: true, kcal: 0, count: 0 }));
-        return;
-      }
+      const status = telegramSyncStatus(patches, previous, todayKey2);
+      writeLocal('shadow_monarch_tg_sync', JSON.stringify(status));
+      window.dispatchEvent(new Event('solo-telegram-sync'));
+      if (!patches || !status.count) return;
       setSystemLogs(prev => {
         const next = [...prev];
         for (const [ddMm, patch] of Object.entries(patches)) {
@@ -303,19 +313,12 @@ function App() {
             });
           }
         }
-        const todayPatch = patches[todayKey2];
-        writeLocal('shadow_monarch_tg_sync', JSON.stringify({
-          ts: Date.now(),
-          ok: true,
-          kcal: Math.round(todayPatch?.consumed ?? 0),
-          count: patchKeys.length,
-        }));
         return next;
       });
     }
     syncTelegram();
     const t = setInterval(syncTelegram, 60_000);
-    return () => clearInterval(t);
+    return () => { active = false; clearInterval(t); };
   }, []);
 
   // Memoria 2: Obiettivo Calorico (Mana Base)

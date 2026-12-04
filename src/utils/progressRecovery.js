@@ -13,7 +13,7 @@ const obj = value => Boolean(value) && typeof value === 'object' && !Array.isArr
 const array = value => Array.isArray(value) ? value : [];
 const parse = (raw, fallback) => { try { return JSON.parse(raw) ?? fallback; } catch { return fallback; } };
 const isoDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
-export const backupKey = key => typeof key === 'string' && (key.startsWith(prefix) || key.startsWith('shadow_mma_club_review_') || key.startsWith('shadow_mma_friday_')) &&
+export const backupKey = key => typeof key === 'string' && (key.startsWith(prefix) || key.startsWith('shadow_mma_club_review_') || key.startsWith('shadow_mma_friday_') || key.startsWith('shadow_mma_conditioning_dose_') || key==='shadow_body_zone_calibration') &&
   !excluded.has(key) && !key.startsWith(prefix + 'cloud_') && !/api[_-]?key|access_token|refresh_token|password/i.test(key);
 
 // A Telegram link can bind a fresh installation. An existing installation keeps its owner.
@@ -27,7 +27,8 @@ export function createBackupPayload(storage = localStorage) {
   const data = {};
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
-    if (backupKey(key)) data[key] = storage.getItem(key);
+    const scoped = key?.match(/^shadow_mma_(?:club_review|friday_dose|friday_rounds|conditioning_dose)_(\d+)_/);
+    if (backupKey(key) && (!scoped || scoped[1]===storage.getItem(ownerKey))) data[key] = storage.getItem(key);
   }
   const keys = Object.keys(data).sort();
   return { app:'solo-leveling-fit', version:1, exportedAt:new Date().toISOString(), keysCount:keys.length, keys, data };
@@ -203,6 +204,38 @@ export function restoreProgress(copies, storage = localStorage) {
   return applyValues(changes,storage);
 }
 
+// Merge private snapshots from this owner. An initialized empty game often already
+// has default settings, so use the paired backup as the base on a fresh install.
+export function restorePrivateData(copies, storage = localStorage) {
+  const current = createBackupPayload(storage).data, owner=current[ownerKey];
+  if (!owner) throw new Error('Scegli il tuo profilo.');
+  const compatible=copies.filter(c=>c?.data?.[ownerKey]===owner);
+  const base={...current}, fresh=!hasProgress(current);
+  for (const copy of [...compatible].reverse()) {
+    for (const [k,v] of Object.entries(copy.data)) {
+      if (!backupKey(k) || k===ownerKey || typeof v!=='string') continue;
+      if (!(k in current) || fresh) base[k]=v;
+    }
+    if (copy.data[cut]) {
+      const saved=parse(copy.data[cut],{}), local=parse(current[cut],{});
+      const merged=fresh ? {...local,...saved} : {...saved,...local};
+      for (const k of ['mealPrefs','mealPicks','completed','xpAwarded'])
+        merged[k]=fresh ? {...local[k],...saved[k]} : {...saved[k],...local[k]};
+      base[cut]=JSON.stringify(merged);
+    }
+  }
+  const fuel=prefix+'fuel_log_v1';
+  if (compatible.some(c=>c.data[fuel])) {
+    const days={...parse(current[fuel],{})};
+    for (const copy of compatible) for (const [date,items] of Object.entries(parse(copy.data[fuel],{}))) {
+      if (isoDate(date) && Array.isArray(items)) days[date]=union(days[date],items,rowId);
+    }
+    base[fuel]=JSON.stringify(days);
+  }
+  const data=mergedProgress(base,[{data:current},...compatible],owner);
+  return applyValues(data,storage);
+}
+
 export function importDeviceBackup(payload, storage = localStorage) {
   if (!obj(payload?.data)) throw new Error('Backup non valido.');
   const currentOwner = storage.getItem(ownerKey), fileOwner = payload.data[ownerKey];
@@ -262,6 +295,7 @@ export function writeLocal(key, value, storage = localStorage) {
     if (storage.getItem(key) === value) return true;
     storage.setItem(key, value);
     if (recoveryKeys.includes(key)) scheduleCheckpoint();
+    if (backupKey(key)) globalThis.window?.dispatchEvent(new Event('solo-backup-changed'));
     return true;
   } catch {
     if (Date.now() - reportedAt > 6000 && typeof window !== 'undefined') {
