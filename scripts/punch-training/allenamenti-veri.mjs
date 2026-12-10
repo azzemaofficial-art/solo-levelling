@@ -57,8 +57,10 @@ export function summarize(clips) {
     bag: { reps: 0, hits: 0, total: 0, contacts: 0, strikes: 0, matched: 0 },
     phone: { models: {}, rps: [] },
     combos: {},
+    free: {}, // clip libere (lezioni, round, riflessi): senza giudizio, contate a parte
   };
   for (const c of clips) {
+    if (c.src) { out.free[c.src] = (out.free[c.src] || 0) + 1; continue; }
     const expected = c.expected || [];
     const st = c.coach?.st || [];
     out.combos[c.name || c.combo || '?'] = (out.combos[c.name || c.combo || '?'] || 0) + 1;
@@ -126,6 +128,7 @@ export function compare(c, replay) {
 export function replayAll(clips, opts) {
   const out = { played: 0, noWorld: 0, upSame: 0, up: 0, wrongChanged: 0, wrongTotal: 0, lines: [] };
   for (const c of clips) {
+    if (c.src) continue; // clip libere: niente giudizio da rigiocare
     const r = replayClip(c, opts);
     if (!r) { out.noWorld += 1; continue; }
     out.played += 1;

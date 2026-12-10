@@ -1,14 +1,31 @@
 import { useCallback, useRef, useState } from 'react';
 import { captureRep, flushReviews, newSession, putSession, queueReview, repetitions, reviewCounts } from '../../lib/mmaReplay.js';
 
-import { readTrainLog } from '../../lib/mmaTrain.js';
+import { FREE_LIMITS, buildFreeClip, fitClip, readTrainLog, trainSender } from '../../lib/mmaTrain.js';
 import { readChatId } from '../../lib/mmaClips.js';
 
 export default function useMmaArchive() {
-  const session = useRef(null), pending = useRef(new Set()), publishing = useRef(Promise.resolve());
+  const session = useRef(null), pending = useRef(new Set()), publishing = useRef(Promise.resolve()), free = useRef({ id: null, n: 0, at: 0, clips: [] });
   const [latest, setLatest] = useState(null), [error, setError] = useState('');
+  // Lezioni, round e riflessi: lo scheletro va anche nel registro train (le combo hanno il loro invio).
+  // Le clip partono insieme a fine seduta: il server accetta 12 richieste al minuto, condivise col coach.
+  // shortcut: una seduta chiusa senza finire perde le sue clip libere; se servono, salvarle nella coda offline.
+  // Mai bloccare il replay: ogni errore qui si ignora.
+  const flushFree = () => { const clips = free.current.clips.splice(0); if (clips.length) void trainSender.send(clips); };
+  const sendFree = (owner, o) => {
+    try {
+      if (!owner || owner.mode === 'combo' || !readTrainLog() || !readChatId()) return;
+      const f = free.current, now = Date.now();
+      if (f.id !== owner.id) { flushFree(); Object.assign(f, { id: owner.id, n: 0, at: 0 }); }
+      if (f.n >= FREE_LIMITS.perSession || (!o.bookmarked && now - f.at < FREE_LIMITS.gapMs)) return;
+      const clip = fitClip(buildFreeClip({ ...o, src: owner.mode, ex: owner.exerciseId, sessionTitle: owner.title, session: owner.id, n: f.n + 1 }));
+      if (!clip) return;
+      f.n += 1; f.at = now; f.clips.push(clip);
+    } catch { /* il replay locale va avanti */ }
+  };
   const saveSession = useCallback(row => {
     session.current = row;
+    if (row.finished) { try { flushFree(); } catch { /* mai bloccare il salvataggio */ } }
     if (row.finished && readTrainLog() && row.owner && row.owner === readChatId()) {
       const owner = readChatId(), writes = Array.from(pending.current);
       publishing.current = publishing.current.catch(()=>{}).then(async () => {
@@ -32,6 +49,7 @@ export default function useMmaArchive() {
   }, [saveSession]);
   const capture = useCallback(async options => {
     const owner = session.current;
+    sendFree(owner, options);
     try {
       const write = captureRep({ ...options, session: owner });
       pending.current.add(write);

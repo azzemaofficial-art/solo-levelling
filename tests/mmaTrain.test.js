@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createComboJudge } from '../lib/mmaComboJudge.js';
 import { createBagContacts, createBagMotion, BAG } from '../lib/mmaBag.js';
 import {
-  NO_VOTE, QUEUE_KEY, TRAIN_MAX_CHARS, WAIT, buildTrainClip, castVote, clipChars, createTrainPending,
+  FREE_LIMITS, NO_VOTE, QUEUE_KEY, TRAIN_MAX_CHARS, WAIT, buildFreeClip, buildTrainClip, castVote, clipChars, createTrainPending,
   createTrainSender, fitClip, mergeQueue, toggleWrong, voteWait, withVote,
 } from '../lib/mmaTrain.js';
 import { planPoseClip } from '../lib/mmaClipStore.js';
@@ -305,4 +305,22 @@ test('server: il gestore vero manda la clip train in mma_train e la rep in mma_c
     if (old.url === undefined) delete process.env.KV_REST_API_URL; else process.env.KV_REST_API_URL = old.url;
     if (old.token === undefined) delete process.env.KV_REST_API_TOKEN; else process.env.KV_REST_API_TOKEN = old.token;
   }
+});
+
+test('clip libera (lezioni, round, riflessi): scheletro e gesti, nessun giudizio, contata a parte', () => {
+  const frames = realistic(synthSequence(['jab'], {}), { seed: 3, drop: 0 });
+  const g = { move: 'jab', kind: 'straight', limb: 'arm', S: 'L', start: frames[2].t, end: frames[8].t, peakT: frames[5].t, reach: 0.4 };
+  const clip = buildFreeClip({ frames, src: 'riflessi', ex: 'reazione', session: 's1', n: 2, title: 'Riflessi', gestures: [{ g, label: 'Jab' }] });
+  assert.equal(clip.src, 'riflessi');
+  assert.equal(clip.rep, 'riflessi2');
+  assert.equal(clip.ex, 'reazione');
+  assert.equal(clip.ok, null);
+  assert.equal(clip.seen[0].start, Math.round(g.start - frames[0].t));
+  assert.ok(clip.w.length === frames.length && clipChars(fitClip(clip)) <= TRAIN_MAX_CHARS);
+  assert.equal(buildFreeClip({ frames: [], src: 'round' }), null);
+  assert.equal(buildFreeClip({ frames, src: null }), null);
+  const s = summarize([clip, clip]);
+  assert.deepEqual(s.free, { riflessi: 2 });
+  assert.equal(s.vote.none, 0);
+  assert.ok(FREE_LIMITS.perSession > 0 && FREE_LIMITS.gapMs > 0);
 });
