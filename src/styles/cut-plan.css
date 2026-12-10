@@ -895,7 +895,7 @@
 .cut-vote-all header p { margin: 6px 0 0; color: #c6c3d5; font-size: 14px; }
 .cut-vote-all header b { color: #ffe66d; }
 .cut-vote-all ul { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 14px 18px; display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); align-content: start; }
-.cut-vote-all li { display: grid; gap: 10px; padding: 12px; border: 1px solid #ffffff20; border-radius: 16px; background: #151522; }
+.cut-vote-all li { content-visibility: auto; contain-intrinsic-size: auto 380px; display: grid; gap: 10px; padding: 12px; border: 1px solid #ffffff20; border-radius: 16px; background: #151522; }
 .cut-vote-all li.voted { border-color: #ffe66d80; }
 .cut-vote-all img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; }
 .cut-vote-all strong { font-size: 17px; line-height: 1.3; }

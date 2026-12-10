@@ -1,5 +1,6 @@
 import ProgressRecovery from '../components/ProgressRecovery';
 import PrivateBackup from '../components/PrivateBackup';
+import SaveStatus from '../components/SaveStatus';
 import { updateCutSnapshot } from '../utils/cutSync.js';
 import { writeLocal } from '../utils/progressRecovery';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -219,7 +220,8 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     if (xp) onGainXp?.(xp, 'Settimane 1–10 recuperate');
   }, [personalPlan, massPlan, family.reader, saved.recoveredWeeks10, currentWeek]);
   // Tutte le ricette a schermo intero, una volta sola: i voti erano spariti col reset (richiesta del 10/12/2026)
-  const [voteAll, setVoteAll] = useState(true);
+  // Si apre solo da «Vota tutte» (I TUOI GUSTI): aperta da sola a ogni avvio copriva il menu e bloccava l'app.
+  const [voteAll, setVoteAll] = useState(false);
   const lightSelected = scheduledDay.fridayDate ? weekly.friday.dose === 'light' : scheduledDay.weeklyMma ? weekly.dose === 'light' : light;
   const shownExercises = scheduledDay.weeklyStrength || scheduledDay.weeklyMma || !light ? scheduledDay.exercises :
     scheduledDay.exercises?.filter(([, , info]) => info?.light);
@@ -522,8 +524,7 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     {view === 'progress' && <>
       <section className="cut-page-head"><span className="cut-kicker">MISURA • ADATTA • CONTINUA</span><h1>Vedi il<br /><em>cambiamento.</em></h1><p>Conta la tendenza di più settimane, non il numero di una singola pesata.</p></section>
       <div className="wk-tabs" role="tablist" aria-label="Sezioni dei progressi">{[['anno', 'Anno'], ['settimane', 'Settimane'], ['forza', 'Forza'], ['corpo', 'Corpo'], ['profilo', 'Profilo']].map(([id, label]) => <button type="button" role="tab" aria-selected={progressTab === id} key={id} className={progressTab === id ? 'active' : ''} onClick={() => setProgressTab(id)}>{label}</button>)}</div>
-      <PrivateBackup/>
-      <ProgressRecovery chatId={chatId} onHelp={() => onNavigate('help')}/>
+      <SaveStatus log={trainingLog} measures={progress.length} votes={Object.keys(mealPrefs).length} onOpen={progressTab === 'profilo' ? null : () => setProgressTab('profilo')} />
       {progressTab === 'anno' && <YearStats log={trainingLog} progress={progress} start={planStart} currentWeek={planWeekIndex(new Date(), planStart)} />}
       {progressTab === 'settimane' && <>
         <WeeksHistory log={trainingLog} start={planStart} currentWeek={planWeekIndex(new Date(), planStart)} />
@@ -537,6 +538,8 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
       <section className="cut-section"><div className="cut-section-title"><span>STORICO MISURE</span></div>{progress.length ? [...progress].reverse().map((entry, index) => <div className="cut-history" key={`${entry.date}-${index}`}><span>{new Date(`${entry.date}T12:00:00`).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</span><b>{entry.weight ? `${round1(entry.weight)} kg` : entry.pushups ? `${entry.pushups} pieg.` : '—'}</b><b>{entry.waist ? `${round1(entry.waist)} cm` : entry.pullups ? `${entry.pullups} traz.` : entry.load ? `${round1(entry.load)} kg` : '—'}</b></div>) : <p className="cut-fine">La prima misura del mattino avvierà lo storico dei progressi.</p>}</section>
       </>}
       {progressTab === 'profilo' && <>
+      <PrivateBackup/>
+      <ProgressRecovery chatId={chatId} onHelp={() => onNavigate('help')}/>
       <details className="cut-profile" open={!profile}><summary><span>IL TUO PROFILO</span><b>{profile ? 'Modifica' : 'Da impostare'}</b></summary>
         <form className="cut-form cut-profile-form" onSubmit={submitProfile}>
           <div className="cut-sex" role="radiogroup" aria-label="Sesso biologico, per la stima delle calorie">{[['m', 'Uomo'], ['f', 'Donna']].map(([value, label]) => <button type="button" role="radio" aria-checked={profileForm.sex === value} key={value} className={profileForm.sex === value ? 'active' : ''} onClick={() => setProfileForm((prev) => ({ ...prev, sex: value }))}>{label}</button>)}</div>
