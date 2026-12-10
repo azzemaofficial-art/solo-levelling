@@ -103,3 +103,11 @@ test('Emanuele: scatti e cose all\'esterno solo lunedì e giovedì', () => {
     assert.doesNotMatch(testo, /Scatti|Salto in lungo|Frenate|Passeggiata|camminata/, d.day);
   }
 });
+
+test('massa: la settimana cambia a mezzanotte anche con l’ora legale', () => {
+  // lunedì 29/03/2027 alle 00:30, il giorno dopo il cambio d'ora: sono passate 20 settimane meno un'ora
+  assert.equal(massaWeeksSince(new Date(2027, 2, 29, 0, 30)), 20);
+  assert.equal(massaWeeksSince(new Date(2027, 2, 28, 23, 30)), 19);
+  assert.equal(massaWeeksSince(new Date(2026, 10, 16, 0, 0)), 1);
+  assert.equal(massaWeeksSince(new Date(2026, 10, 15, 23, 59)), 0);
+});

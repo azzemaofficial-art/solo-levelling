@@ -1,0 +1,194 @@
+/* Scene animate «anime» (AnimeScene.jsx): solo transform e opacity, niente immagini nuove. */
+
+/* Azzeramento: le regole del fumetto su i/b/span (.px-duo i, .mp-chapter>summary i, .cx-reader-art b…) non devono entrare nelle scene. */
+.an.an,.an.an :where(span,i,b,small,u){all:unset;box-sizing:border-box}
+.an.an{position:absolute;inset:0;display:block;overflow:hidden;pointer-events:none;contain:layout paint;
+  --oro:#F5B83D;--smeraldo:#2EC4A0;--viola:#9B7BFF;--corallo:#FF7A6B;--azzurro:#4DA8FF;--rosa:#FF8FC7;--menta:#7BE0AD;--notte:#0B0B1E;
+  --an-font:'Bangers','Syne',system-ui,sans-serif}
+.an{--c:#F5B83D}
+.an.an svg{position:absolute;display:block;transform:none;overflow:visible}
+/* fuori dallo schermo, e nell'attimo di hit-stop, tutto resta fermo */
+.an.an-off,.an.an-off *,.an.an-off *::before,.an.an-stop,.an.an-stop *,.an.an-stop *::before{animation-play-state:paused!important}
+
+/* ── livelli comuni ── */
+.an .an-sky{position:absolute;inset:-9%;display:block;background:var(--sky,var(--notte));animation:an-pan 19s ease-in-out infinite alternate}
+@keyframes an-pan{from{transform:scale(1)}to{transform:scale(1.1) translate3d(-2%,-2.5%,0)}}
+/* il disegno una seconda volta, solo al centro: si muove diverso dal fondo e dà profondità */
+.an .an-art{position:absolute;inset:-4%;display:block;background:var(--art) 50% 50%/cover;-webkit-mask:radial-gradient(ellipse 44% 50% at 50% 46%,#000 42%,transparent 100%);mask:radial-gradient(ellipse 44% 50% at 50% 46%,#000 42%,transparent 100%);animation:an-near 8s ease-in-out infinite alternate}
+@keyframes an-near{from{transform:translate3d(-.8%,.5%,0) scale(1.02)}to{transform:translate3d(1%,-.8%,0) scale(1.07)}}
+.an .an-mid{left:0;bottom:-1px;width:200%;height:44%;fill:var(--sil,#070712);animation:an-scroll 34s linear infinite}
+.an .an-mid.far{height:62%;fill:var(--sil2,#1b1838);opacity:.85;animation-duration:80s}
+@keyframes an-scroll{to{transform:translate3d(-50%,0,0)}}
+.an .an-vig{position:absolute;inset:-12%;display:block;background:radial-gradient(ellipse at 50% 46%,transparent 36%,#0B0B1Ed9 100%);animation:an-vig 5s ease-in-out infinite alternate}
+@keyframes an-vig{from{opacity:.4;transform:scale(1.12)}to{opacity:1;transform:scale(1)}}
+
+/* particelle: una «corsia» alta quanto il riquadro, così il viaggio è giusto in ogni misura */
+.an .an-p{position:absolute;display:block;top:0;left:var(--x);width:var(--s);height:100%;animation:an-fall var(--t) linear var(--w) infinite}
+.an .an-p::before{content:'';position:absolute;left:0;top:0;width:var(--s);height:var(--s);border-radius:50%;background:var(--c)}
+.an .an-p.up{animation-name:an-rise}
+.an .an-p.up::before{top:auto;bottom:0}
+.an .an-p.sway{animation-name:an-sway}
+.an .an-p.side{top:var(--y);left:0;width:100%;height:var(--s);animation-name:an-blow}
+.an .an-p.dot{top:var(--y);height:var(--s);animation:an-twinkle var(--t) ease-in-out var(--w) infinite alternate}
+@keyframes an-fall{from{transform:translate3d(0,-14%,0)}to{transform:translate3d(var(--dx),108%,0)}}
+@keyframes an-rise{0%{transform:translate3d(0,10%,0);opacity:0}12%{opacity:1}70%{opacity:.8}100%{transform:translate3d(var(--dx),-104%,0);opacity:0}}
+@keyframes an-sway{0%{transform:translate3d(0,-14%,0)}25%{transform:translate3d(16px,17%,0)}50%{transform:translate3d(-8px,48%,0)}75%{transform:translate3d(18px,78%,0)}100%{transform:translate3d(2px,108%,0)}}
+@keyframes an-blow{0%{transform:translate3d(-16%,0,0)}50%{transform:translate3d(46%,var(--dx),0)}100%{transform:translate3d(108%,0,0)}}
+@keyframes an-twinkle{from{opacity:.15;transform:scale(.6)}to{opacity:1;transform:scale(1.15)}}
+@keyframes an-spin{to{transform:rotate(360deg)}}
+.an .an-p.petal::before{border-radius:80% 0 80% 0;animation:an-spin 3.1s linear infinite}
+.an .an-p.leaf::before{border-radius:0 80% 0 80%;animation:an-spin 2.3s linear infinite}
+.an .an-p.ember::before{box-shadow:0 0 7px var(--c)}
+.an .an-p.rain::before{width:2px;height:calc(var(--s)*4);border-radius:0;background:linear-gradient(transparent,var(--c));transform:rotate(8deg)}
+.an .an-p.streak::before{width:calc(var(--s)*14);border-radius:3px;background:linear-gradient(90deg,transparent,var(--c))}
+.an .an-p.flame::before{height:calc(var(--s)*3.4);border-radius:50% 50% 40% 40%;background:linear-gradient(var(--c),transparent)}
+.an .an-p.cloud{top:calc(var(--y)*.42)}
+.an .an-p.cloud::before{width:calc(var(--s)*3.2);background:radial-gradient(ellipse,#ffffff5c,transparent 70%)}
+.an .an-p.star::before{box-shadow:0 0 6px var(--c)}
+.an .an-p.comet{top:calc(var(--y)*.5);animation:an-comet 7s linear var(--w) infinite}
+.an .an-p.comet::before{width:70px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,#fff)}
+@keyframes an-comet{0%{transform:translate3d(-20%,0,0) rotate(14deg);opacity:0}3%{opacity:1}14%{transform:translate3d(108%,0,0) rotate(14deg);opacity:0}100%{transform:translate3d(108%,0,0) rotate(14deg);opacity:0}}
+
+/* linee di velocità a raggiera, a scatti come nei manga (9° = un passo del disegno: il giro riparte senza salto) */
+.an .an-lines{position:absolute;inset:-60%;display:block;background:repeating-conic-gradient(#fff0 0 5deg,var(--line,#ffffff3d) 5deg 5.8deg,#fff0 5.8deg 9deg);-webkit-mask:radial-gradient(circle,transparent 22%,#000 46%);mask:radial-gradient(circle,transparent 22%,#000 46%);animation:an-jit .5s steps(3) infinite}
+@keyframes an-jit{to{transform:rotate(9deg)}}
+/* retino a puntini che scorre */
+.an .an-dots{position:absolute;inset:-28px;display:block;background:radial-gradient(circle,var(--dot,#ffffff30) 0 2.2px,transparent 2.7px) 0 0/14px 14px;animation:an-dots 2.6s linear infinite}
+@keyframes an-dots{to{transform:translate3d(14px,14px,0)}}
+.an .an-band{position:absolute;inset:-20% auto -20% 0;display:block;width:34%;background:linear-gradient(90deg,transparent,var(--c),transparent);opacity:.3;animation:an-band 6s linear var(--w,0s) infinite}
+@keyframes an-band{from{transform:translate3d(-140%,0,0) skewX(-18deg)}to{transform:translate3d(420%,0,0) skewX(-18deg)}}
+/* fulmine + lampo del cielo */
+.an .an-bolt{left:var(--x,20%);top:0;width:13%;height:72%;fill:var(--bolt,#fff);opacity:0;animation:an-bolt var(--t,6s) linear var(--w,0s) infinite}
+.an .an-glare{position:absolute;inset:0;display:block;background:var(--bolt,#fff);opacity:0;animation:an-glare var(--t,6s) linear var(--w,0s) infinite}
+@keyframes an-bolt{0%,89%,93%,100%{opacity:0}90%,92%,95%{opacity:1}97%{opacity:.5}}
+@keyframes an-glare{0%,89%,93%,100%{opacity:0}90%{opacity:.34}95%{opacity:.2}}
+/* anelli d'aura */
+.an .an-ring{position:absolute;left:50%;top:var(--fy,50%);display:block;height:70%;aspect-ratio:1;border-radius:50%;border:3px solid var(--c);opacity:0;animation:an-ringout 3s ease-out var(--w,0s) infinite}
+@keyframes an-ringout{0%{transform:translate(-50%,-50%) scale(.3);opacity:.9}100%{transform:translate(-50%,-50%) scale(1.5);opacity:0}}
+.an .an-heat{position:absolute;inset:40% -10% -30%;display:block;background:radial-gradient(ellipse at 50% 100%,var(--c),transparent 68%);animation:an-vig 2.6s ease-in-out infinite alternate}
+
+/* ── le scene: cielo (solo con bg) e colori ── */
+.an-alba{--sky:linear-gradient(180deg,#1a1446,#9B7BFF 40%,#FF7A6B 68%,#F5B83D);--sil:#150f2e;--sil2:#3a2a6b}
+.an .an-sun{position:absolute;left:50%;bottom:14%;display:block;height:54%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#fff6d6 0 28%,#F5B83D 44%,#F5B83D00 70%);animation:an-sun 9s ease-in-out infinite alternate}
+@keyframes an-sun{from{transform:translate(-50%,26%) scale(.9)}to{transform:translate(-50%,0) scale(1.06)}}
+.an .an-rays{position:absolute;left:50%;bottom:14%;display:block;height:54%;aspect-ratio:1;background:repeating-conic-gradient(var(--ray,#F5B83D40) 0 8deg,transparent 8deg 16deg);-webkit-mask:radial-gradient(circle,#000 8%,transparent 66%);mask:radial-gradient(circle,#000 8%,transparent 66%);animation:an-rays 7s linear infinite}
+@keyframes an-rays{from{transform:translate(-50%,0) scale(4)}to{transform:translate(-50%,0) scale(4) rotate(16deg)}}
+.an-pioggia{--sky:linear-gradient(180deg,#0B0B1E,#1c2a52 60%,#2b3a66);--c:#cfe8ff;--sil2:#101830}
+.an-braci{--sky:linear-gradient(180deg,#0B0B1E,#3a0f14 58%,#FF7A6B);--c:#FF7A6B;--sil:#12060a}
+.an-ciliegi{--sky:linear-gradient(180deg,#2a1b4d,#9B7BFF 56%,#FF8FC7);--sil:#1c1236;--sil2:#4a3384}
+.an-foglie{--sky:linear-gradient(180deg,#0B1E1a,#14514a 56%,#2EC4A0);--sil:#07201c;--sil2:#0f3a34}
+.an-velocita{--sky:radial-gradient(circle at 50% 46%,#4DA8FF,#16224a 58%,#0B0B1E);--c:#fff}
+.an-aura{--sky:radial-gradient(circle at 50% 62%,#3a2a7a,#0B0B1E 72%);--c:#9B7BFF;--fy:58%}
+.an-vignette{--sky:#0B0B1E}
+.an .an-cell{position:absolute;top:-10%;bottom:-10%;left:calc(var(--k)*25% + 2%);display:block;width:21%;border:2px solid #f6f1e4;background:linear-gradient(180deg,var(--c),transparent);opacity:.08;transform:skewX(-11deg);animation:an-cell 3.2s ease-in-out calc(var(--k)*.55s) infinite}
+@keyframes an-cell{0%,55%,100%{opacity:.08;transform:skewX(-11deg) scale(1)}12%{opacity:.62;transform:skewX(-11deg) scale(1.04)}30%{opacity:.3}}
+.an-puntini{--sky:linear-gradient(135deg,#1a1446,#0B0B1E)}
+.an-citta{--sky:linear-gradient(180deg,#0B0B1E,#1a1446 58%,#3b2a6b);--c:#fff;--sil2:#221c4a}
+.an .an-moon{position:absolute;right:14%;top:12%;display:block;height:26%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#fdf6dc 0 46%,#F5B83D55 52%,transparent 72%);animation:an-ring1 4s ease-in-out infinite alternate}
+@keyframes an-ring1{from{transform:scale(.96)}to{transform:scale(1.06)}}
+.an-onda{--sky:linear-gradient(180deg,#0B0B1E,#123a5a 56%,#2EC4A0);--c:#fff}
+.an .an-wave{left:0;bottom:-2px;width:200%;height:34%;fill:#2EC4A0;opacity:.5;animation:an-scroll 9s linear infinite}
+.an .an-wave.w2{height:26%;fill:#4DA8FF;opacity:.62;animation-duration:6s;animation-direction:reverse}
+.an .an-wave.w3{height:17%;fill:#0B0B1E;opacity:.82;animation-duration:4.2s}
+.an-stelle{--sky:linear-gradient(180deg,#050514,#0B0B1E 50%,#231a4d);--c:#fff;--sil:#06060f}
+/* duello: schermo tagliato in due, le due metà corrono in versi opposti */
+.an .an-half{position:absolute;inset:0;display:block;overflow:hidden;background:var(--c);opacity:var(--o,.3);clip-path:polygon(0 0,60% 0,40% 100%,0 100%)}
+.an .an-half.b{clip-path:polygon(61% 0,100% 0,100% 100%,41% 100%)}
+.an-bg .an-half{--o:.92}
+.an .an-half i{position:absolute;inset:0 -90px;display:block;background:repeating-linear-gradient(90deg,#0000 0 56px,var(--c) 56px 90px),repeating-linear-gradient(0deg,#0000 0 13px,#ffffffb3 13px 15px,#0000 15px 31px);animation:an-run .5s linear infinite}
+.an .an-half.b i{animation-direction:reverse}
+@keyframes an-run{to{transform:translate3d(90px,0,0)}}
+.an .an-slash{position:absolute;left:50%;top:-20%;display:block;width:5px;height:140%;background:#fff;transform:rotate(13deg);animation:an-slash 2.2s ease-in-out infinite}
+@keyframes an-slash{0%,70%,100%{opacity:.5;transform:rotate(13deg) scaleX(1)}78%{opacity:1;transform:rotate(13deg) scaleX(5)}}
+
+/* ── il Tiranno di Ferro (omaggio, forme originali) ── */
+.an-doom-trono{--sky:radial-gradient(circle at 74% 40%,#7BE0AD,#1c8a5c 30%,#0b2e20 62%,#0B0B1E);--c:#7BE0AD;--ray:#0B0B1E40}
+.an-doom-tempesta{--sky:linear-gradient(180deg,#0B0B1E,#0d3526 56%,#14523a);--c:#7BE0AD;--bolt:#7BE0AD;--sil:#050d0a}
+.an .an-doom-fig{right:4%;bottom:-3%;height:100%;aspect-ratio:120/140;stroke:#0B0B1E;stroke-width:2.2;stroke-linejoin:round}
+.an .an-doom-fig .cape{fill:#0c4a31;transform-box:fill-box;transform-origin:50% 0;animation:an-cape 2.4s ease-in-out infinite alternate}
+.an .an-doom-fig .c2{fill:#093a26;animation-duration:3.1s;animation-direction:alternate-reverse}
+@keyframes an-cape{from{transform:skewX(-6deg) scaleX(.95)}to{transform:skewX(8deg) scaleX(1.12)}}
+.an .an-doom-fig .hood{fill:#0f5a3b}.an .an-doom-fig .mask{fill:#c9d2dc}.an .an-doom-fig .shade{fill:#8794a3}
+.an .an-doom-fig :is(.slit,.glow,.rivet,.shade){stroke:none}.an .an-doom-fig .slit{fill:#0B0B1E}.an .an-doom-fig .rivet{fill:#5d6875}.an .an-doom-fig .body{fill:#14704a}.an .an-doom-fig .clasp{fill:#F5B83D}
+.an .an-doom-fig .grille{fill:#0B0B1E;stroke:#8794a3;stroke-width:1}
+.an .an-doom-fig .glow{fill:#7BE0AD;animation:an-twinkle 1.7s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
+/* nella tempesta resta solo la maschera, gigante, tra le nuvole */
+.an .an-doom-fig.ghost{left:50%;right:auto;top:2%;bottom:auto;height:62%;opacity:.2;animation:an-ghost 6s ease-in-out infinite alternate}
+.an .an-doom-fig.ghost :is(.cape,.body,.clasp){display:none}
+@keyframes an-ghost{from{transform:translate(-50%,2%) scale(1);opacity:.1}to{transform:translate(-50%,-2%) scale(1.07);opacity:.3}}
+.an .an-castle{left:0;bottom:-1px;width:100%;height:58%;fill:var(--sil)}
+.an .an-doom-word{position:absolute;left:5%;bottom:6%;display:block;color:#7BE0AD;font:400 clamp(40px,15vw,62px)/.9 var(--an-font);letter-spacing:.04em;text-shadow:3px 3px 0 #0B0B1E,-2px -2px 0 #0B0B1E,2px -2px 0 #0B0B1E,-2px 2px 0 #0B0B1E,0 0 22px #2EC4A0;transform:rotate(-7deg);transform-origin:0 100%;animation:an-doom 5s cubic-bezier(.2,1.5,.4,1) infinite}
+@keyframes an-doom{0%{transform:scale(2.6) rotate(-16deg);opacity:0}8%{transform:scale(1) rotate(-7deg);opacity:1}12%{transform:scale(1.08) rotate(-7deg)}16%,88%{transform:scale(1) rotate(-7deg);opacity:1}100%{transform:scale(.96) rotate(-7deg);opacity:0}}
+
+/* ── colpo: lampo + raggi (una volta sola) ── */
+.an .an-flash{position:absolute;inset:0;display:block;background:#fff;opacity:0;animation:an-flash .4s ease-out}
+@keyframes an-flash{from{opacity:var(--flash,.5)}to{opacity:0}}
+.an .an-burst{position:absolute;inset:-60%;display:block;background:repeating-conic-gradient(#fff0 0 4deg,#ffffffe6 4deg 5deg,#fff0 5deg 9deg);-webkit-mask:radial-gradient(circle,transparent 16%,#000 38%,transparent 62%);mask:radial-gradient(circle,transparent 16%,#000 38%,transparent 62%);opacity:0;animation:an-burst .5s ease-out}
+@keyframes an-burst{from{opacity:1;transform:scale(.5)}to{opacity:0;transform:scale(1.3)}}
+.an.an-colpo{position:fixed;z-index:5;--flash:.32}
+
+/* ── titolo d'episodio con eyecatch (la fascia che attraversa lo schermo) ── */
+.an .an-ep{position:absolute;inset:0;display:block}
+.an .an-ep:not(.stay){animation:an-ep-out .6s ease 4.4s forwards}
+@keyframes an-ep-out{to{opacity:0}}
+.an .an-ep-wipe{position:absolute;inset:-10% -40%;display:block;background:linear-gradient(100deg,transparent 30%,#0B0B1E 30% 44%,#F5B83D 44% 56%,#0B0B1E 56% 70%,transparent 70%);transform:translate3d(-130%,0,0);animation:an-wipe .9s cubic-bezier(.7,0,.3,1) .15s both}
+@keyframes an-wipe{from{transform:translate3d(-130%,0,0)}to{transform:translate3d(130%,0,0)}}
+.an .an-ep-k{position:absolute;left:12px;top:12px;display:block;padding:4px 10px 3px;border:2px solid #F5B83D;background:#0B0B1E;color:#F5B83D;font:400 15px/1 var(--an-font);letter-spacing:.08em;transform:skewX(-8deg);animation:an-ep-in .5s cubic-bezier(.2,1.4,.4,1) .55s backwards}
+@keyframes an-ep-in{from{transform:translate3d(-130%,0,0) skewX(-8deg)}}
+.an .an-ep-t{position:absolute;left:12px;top:42px;display:block;max-width:74%;color:#fff;font:400 26px/1 var(--an-font);letter-spacing:.03em;text-shadow:2px 2px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000;transform-origin:0 50%;animation:an-ep-stamp .45s cubic-bezier(.2,1.5,.4,1) .85s backwards}
+@keyframes an-ep-stamp{from{transform:scale(1.8) rotate(-5deg);opacity:0}}
+
+/* ── il respiro prima del colpo: l'aura segue le fasi (la durata arriva da --sec) ── */
+.an-breath{--sky:linear-gradient(180deg,#0B0B1E,#102a4a 60%,#14514a);--line:#ffffff59;--fy:46%}
+.an-breath .an-wave{height:22%;opacity:.4}.an-breath .an-wave.w2{height:14%;opacity:.5}
+.an .an-br-aura{position:absolute;left:50%;top:var(--fy);display:block;height:64%;aspect-ratio:1;transform:translate(-50%,-50%) scale(.46);transition:transform var(--sec) cubic-bezier(.45,0,.55,1)}
+.an.full .an-br-aura{transform:translate(-50%,-50%) scale(1)}
+.an .an-br-aura i{position:absolute;inset:0;display:block;border-radius:50%;background:radial-gradient(circle,#7BE0AD3d 0,#2EC4A099 40%,#4DA8FF59 60%,transparent 71%);animation:an-ring1 3.2s ease-in-out infinite alternate}
+.an .an-br-aura i.r2{inset:-15%;opacity:.6;background:radial-gradient(circle,transparent 53%,#4DA8FF99 60%,transparent 70%);animation-duration:4.1s}
+.an .an-br-aura i.r3{inset:-32%;opacity:.4;background:radial-gradient(circle,transparent 57%,#9B7BFF99 62%,transparent 70%);animation-duration:5.3s}
+/* trattenuto: il cuore dell'aura diventa oro e si vede il battito */
+.an .an-br-aura i.hold{opacity:0;background:radial-gradient(circle,#fff6d6 0,#F5B83Dcc 40%,transparent 68%);transition:opacity .7s}
+.an.is-hold .an-br-aura i.hold{opacity:.85}
+.an .an-br-heart{position:absolute;left:50%;top:var(--fy);display:block;height:30%;aspect-ratio:1;border:3px solid #fff;border-radius:50%;opacity:.22;transition:opacity .6s;animation:an-beat 1s ease-in-out infinite}
+.an.is-hold .an-br-heart{opacity:.95}
+@keyframes an-beat{0%,42%,100%{transform:translate(-50%,-50%) scale(1)}12%{transform:translate(-50%,-50%) scale(1.18)}24%{transform:translate(-50%,-50%) scale(1.03)}32%{transform:translate(-50%,-50%) scale(1.1)}}
+/* polvere e foglie: l'inspiro le tira verso il centro, l'espiro le soffia via */
+.an .an-br-d{position:absolute;left:50%;top:var(--fy);display:block;width:var(--s);height:var(--s);border-radius:0 80% 0 80%;background:var(--c);opacity:.3;transform:translate3d(var(--dx),var(--dy),0);transition:transform var(--sec) ease-in-out,opacity var(--sec) ease-in-out}
+.an.full .an-br-d{opacity:.95;transform:translate3d(calc(var(--dx)*.3),calc(var(--dy)*.3),0) rotate(220deg)}
+.an-breath .an-lines{opacity:0;transition:opacity .5s}
+.an-breath.is-out .an-lines{opacity:.6}
+.an .an-br-word{position:absolute;left:0;right:0;top:var(--fy);display:block;transform:translateY(-50%);text-align:center;color:#fff;font:400 clamp(24px,8vw,36px)/1 var(--an-font);letter-spacing:.06em;text-shadow:0 2px 0 #000,0 0 14px #0B0B1E,0 0 4px #0B0B1E}
+.an .an-br-word small{display:block;margin-top:3px;font:800 17px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+/* sopra un disegno la parola va in basso a destra: non copre il personaggio */
+.an-breath:not(.an-bg) .an-br-word{left:auto;right:14px;top:auto;bottom:12px;transform:none;text-align:right;font-size:24px}
+.an-breath:not(.an-bg) .an-br-word small{display:inline;margin:0 0 0 8px}
+/* sopra la camera del coach: niente parole al centro (lì c'è il 3-2-1) */
+.an-breath.over{--fy:50%}
+.an-breath.over .an-br-word{left:0;right:0;bottom:8%;text-align:center}
+.an-breath.over .an-vig{display:none}
+
+/* ── riquadri che ospitano una scena ── */
+.an-box{position:relative;display:block;flex:none;width:100%;height:min(38vh,300px);overflow:hidden;border:3px solid #f6f1e4;border-radius:2px;isolation:isolate}
+.an-box.banner{height:172px;margin:0 0 16px}
+.an-host{position:relative;overflow:hidden;isolation:isolate}
+.an-host>.an.an,.cxg-over>.an.an,.px-week>.an.an,.mma-guided>.an.an,.mma-combo-stage>.an.an,.cxg-field>.an.an{z-index:-1}
+.cx-cover>.an.an{height:78%}
+.cx-today>.an.an{z-index:1}
+.px-week>.an.an{opacity:.6}
+.px-week .an-sun,.px-week .an-rays{left:76%}
+.mp-chapter:not([open])>summary>.an{display:none}
+.cxg-field{isolation:isolate}
+.cxg-field>.an.an{opacity:.45}
+.cxg-over>.an.an{opacity:.6}
+.mma-combo-stage{position:relative;isolation:isolate}
+.mma-combo-stage>.an.an{opacity:.42}
+.mma-guided>.an.an{opacity:.3}
+
+@media (prefers-reduced-motion:reduce){
+  html:not(.motion-on) .an.an,html:not(.motion-on) .an.an *,html:not(.motion-on) .an.an *::before{animation:none!important;transition:none!important}
+  html:not(.motion-on) .an :is(.an-p,.an-flash,.an-burst,.an-ep-wipe,.an-bolt,.an-glare,.an-lines,.an-ring,.an-art,.an-band){display:none}
+}
+/* nel coach con camera il lampo resta dentro il riquadro della camera */
+.mma-train-stage>.an.an-colpo{position:absolute}
+/* il riquadro della seduta è tagliato in diagonale in basso: la parola del respiro sta più su */
+.cx-lesson-art .an-breath .an-br-word{bottom:34px}

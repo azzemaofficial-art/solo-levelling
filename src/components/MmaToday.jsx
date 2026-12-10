@@ -7,7 +7,8 @@ import { matPlan, matWeeks } from '../../lib/mmaMatWeek.js';
 import { ROTATION_CAUSES } from '../../lib/mmaRotationReview.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, BookOpen, Camera, Check, Dumbbell, ExternalLink, Flame, Pause, Play, ShieldAlert, SkipForward, Smartphone, Target, Timer, Volume2, VolumeX, Wind, X, Zap } from 'lucide-react';
+import { ArrowRight, BookOpen, Camera, Check, Dumbbell, ExternalLink, Flame, Pause, Play, ShieldAlert, SkipForward, Smartphone, Target, Timer, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import AnimeScene, { BreathScene } from './AnimeScene';
 import { mmaStages } from '../data/mmaPath';
 import { readChatId } from '../../lib/mmaClips.js';
 import { usesFixedMenu } from '../utils/fuelPlan';
@@ -289,6 +290,7 @@ export function MmaGuided({ block, onDone, onClose }) {
   }
   // portale su <body>: sopra la barra di navigazione dell'app (come il player delle combo)
   return createPortal(<div className="mma-guided" role="dialog" aria-modal="true" aria-labelledby="mma-guided-title">
+    {!step.breath && !clock.ended && <AnimeScene bg scene={step.phase === 'work' ? 'braci' : plan ? 'stelle' : 'foglie'} />}
     <header><small>{block.title.toUpperCase()} · {plan ? 'SETTIMANA ' + plan.week : (clock.index + 1) + '/' + steps.length}</small><span><button onClick={toggleVoice} aria-pressed={voice} aria-label={voice ? 'Spegni la voce' : 'Accendi la voce'}>{voice ? <Volume2 size={19} /> : <VolumeX size={19} />}</button><button disabled={saving} onClick={() => close()} aria-label="Chiudi"><X size={20} /></button></span></header>
     {archive.error && <p role="alert">{archive.error}</p>}
     {clock.ended && plan ? <>
@@ -307,7 +309,7 @@ export function MmaGuided({ block, onDone, onClose }) {
     {plan && <p className="mma-guided-phase" role="status">{paused ? 'In pausa' : phase} · sforzo previsto {step.phase === 'work' ? plan.effort + '/10' : 'facile'}</p>}
     <h2 id="mma-guided-title">{step.text}</h2>
     {step.breath
-      ? <div className={`mma-guided-breath ${breathIn ? 'in' : 'out'}`} aria-live="polite"><Wind size={22} /><b>{breathIn ? 'Dentro' : 'Fuori'}</b><small>{5 - (elapsed % 5)}</small></div>
+      ? <div className="an-box"><BreathScene bg live phase={breathIn ? 'in' : 'out'} sec={5} label={breathIn ? 'Dentro' : 'Fuori'} count={5 - (elapsed % 5)} /></div>
       : <strong className="mma-guided-clock" aria-live="off">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</strong>}
     <div className="mma-guided-bar" aria-hidden="true"><span style={{ width: `${(elapsed / step.sec) * 100}%` }} /></div>
     {plan ? <p>{steps[clock.index + 1] ? 'Poi · ' + (steps[clock.index + 1].phase === 'rest' ? 'Recupero' : steps[clock.index + 1].phase === 'work' ? 'Lavoro' : 'Preparazione') + ' · ' + durationLabel(steps[clock.index + 1].sec) : 'Ultimo intervallo'}</p>

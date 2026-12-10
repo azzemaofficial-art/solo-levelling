@@ -19,6 +19,7 @@ import { cloudPushAutomatic, getCloudSession, refreshCloudSession } from './util
 import { fetchTelegramLogs, telegramSyncStatus } from './utils/personalAgentSync';
 import NeuralIntro from './components/NeuralIntro';
 import TouchSparks from './components/TouchSparks';
+const EasterEggs = lazy(() => import('./easter/EasterEggs'));
 import LevelUpOverlay from './components/LevelUpOverlay';
 import MealBurst from './components/MealBurst';
 import GlobalMasteryBar from './components/GlobalMasteryBar';
@@ -1564,6 +1565,7 @@ useEffect(() => { writeLocal('shadow_monarch_macros', JSON.stringify(macroGoals)
         </div>
       ) : null}
       <TouchSparks />
+      {comic && <Suspense fallback={null}><EasterEggs /></Suspense>}
       <AnimatePresence>
         {levelUpTo != null && <LevelUpOverlay key="levelup" level={levelUpTo} onDone={() => setLevelUpTo(null)} />}
       </AnimatePresence>

@@ -559,3 +559,10 @@ button.cx-sheet{width:100%;height:100%;border:0}
 .comic-old .flex-1 :is(div,section,button,input,select,textarea):not([class*=rounded-full]){border-radius:2px!important}
 .comic-old .flex-1 button{font-family:var(--font-label);font-weight:700}
 .cx-film{min-height:46px;margin:10px 0;padding:0;border:0;background:none;color:var(--sun);font:700 16px/1 var(--font-label)}
+
+/* Profilo salvato e istruzioni del cloud (10/12) */
+.cut-saved-note{margin:10px 0 0;padding:10px 14px;border:2px solid #2EC4A0;border-radius:12px;background:#0b2a24;color:#bff5e6;font-weight:800;animation:savedPop .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes savedPop{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
+.cloud-steps{margin:8px 0 14px;padding-left:22px;line-height:1.5}.cloud-steps li{margin:6px 0}.cloud-steps a{color:#4DA8FF;font-weight:800}
+/* spento ma leggibile: era scritta nera su blu scuro */
+.comic .private-backup .cut-primary:disabled{background:#23232e!important;color:#f6f1e4!important;box-shadow:none!important;opacity:.75}

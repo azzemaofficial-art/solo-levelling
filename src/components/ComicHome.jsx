@@ -2,6 +2,8 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, ChevronRight, Play, X } from 'lucide-react';
+import { fireEgg, surpriseEgg } from '../easter/eggs';
+import AnimeScene, { BreathScene, CHAPTER_SCENES, sceneOfArt } from './AnimeScene';
 import CountUp from './CountUp';
 import { summonChase } from './DragonSky';
 import { backupEvent, privateBackupAllowed, privateBackupState } from '../utils/privateBackup.js';
@@ -43,7 +45,6 @@ export const Sheet = ({ children, className = '', label }) => createPortal(
 export const Confetti = ({ n = 26 }) => <span className="cx-confetti" aria-hidden="true">{Array.from({ length: n }, (_, i) =>
   <i key={i} style={{ '--a': `${(i * 137) % 360}deg`, '--d': `${90 + ((i * 53) % 130)}px`, '--r': `${(i * 97) % 720}deg`, '--c': ['#ffd60a', '#ff6a1a', '#ff3347', '#2ee6d6', '#f6f1e4'][i % 5], animationDelay: `${(i % 6) * 0.03}s` }} />)}</span>;
 
-const Ink = () => <span className="cx-ink" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <i key={i} style={{ left: `${(i * 37 + 6) % 100}%`, '--s': `${6 + ((i * 7) % 13)}px`, animationDelay: `${-i * 1.1}s`, animationDuration: `${6 + (i % 4) * 1.6}s` }} />)}</span>;
 
 // Festa a fine seduta: si apre solo dopo che Emanuele tocca «fatto».
 export function ComicWin({ win, log, onClose }) {
@@ -73,7 +74,7 @@ function Reader({ current, start, onClose }) {
       const n = i + 1; const open = n <= current;
       const pages = c.pages.filter((_, p) => week >= i * 2 + p);
       return <motion.section key={c.title} id={`cx-ch-${n}`} className={open ? '' : 'locked'} {...slideIn(n % 2 ? -50 : 50)}>
-        <div className="cx-reader-art"><img src={chapterArt(n)} alt="" loading="lazy" className={open ? 'cx-kb' : 'cx-grey'} /><b>{open ? `CAPITOLO ${n}` : `🔒 CAPITOLO ${n}`}</b></div>
+        <div className="cx-reader-art"><img src={chapterArt(n)} alt="" loading="lazy" className={open ? 'cx-kb' : 'cx-grey'} />{open && (n === 6 ? <BreathScene strike /> : <AnimeScene scene={CHAPTER_SCENES[i]} />)}<b>{open ? `CAPITOLO ${n}` : `🔒 CAPITOLO ${n}`}</b></div>
         <h3>{open ? c.title : `Esce il ${weekMonday(i * 2, start).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}`}</h3>
         {pages.map((t, p) => <React.Fragment key={t}><motion.p {...slideIn(n % 2 ? 40 : -40, 0.15)}>{t}</motion.p>
           {p === 0 && <div className="cx-strip" aria-hidden="true">{c.crops.map((at, k) => <motion.span key={at} {...slam(k)}><i style={{ backgroundImage: `url(${chapterArt(n)})`, backgroundPosition: at }} /></motion.span>)}
@@ -137,16 +138,16 @@ export default function ComicHome({ log, days, week, start, level, todaySession,
 
   return <>
     <motion.div className="cx-hud" initial={{ y: -30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 18 }}>
-      <span className={streak ? 'fire' : ''} aria-label={`${streak} giorni di fila`}><i>🔥</i><b><CountUp value={streak} /></b></span>
-      <span aria-label={`Livello ${level}`}><i>⚡</i><b><CountUp value={level} /></b></span>
+      <span className={streak ? 'fire' : ''} data-egg="serie" data-egg-n={streak} aria-label={`${streak} giorni di fila`}><i>🔥</i><b><CountUp value={streak} /></b></span>
+      <span data-egg="livello" aria-label={`Livello ${level}`}><i>⚡</i><b><CountUp value={level} /></b></span>
       <button type="button" onClick={() => setArcade(true)} aria-label={`${tickets} gettoni: apri la sala giochi`}><i>🎟</i><b><CountUp value={tickets} /></b></button>
     </motion.div>
 
     <section className="cx-cover">
-      <img src={chapterArt(chapter)} alt="" className="cx-kb" /><button type="button" className="cx-summon" onClick={summonChase} aria-label="Evoca il drago" /><i className="cx-focus" aria-hidden="true" /><Ink />
+      <img src={chapterArt(chapter)} alt="" className="cx-kb" /><AnimeScene scene={CHAPTER_SCENES[chapter - 1]} art={chapterArt(chapter)} episode={{ kicker: `EPISODIO ${log.length + 1}`, title: todaySession.short }} /><button type="button" className="cx-summon" onClick={summonChase} aria-label="Evoca il drago" />
       <div className="cx-cover-copy">
         <motion.span className="cx-label" initial={{ x: -120, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18, delay: 0.2 }}>CAPITOLO {chapter}</motion.span>
-        <motion.h1 initial={{ scale: 1.8, opacity: 0, rotate: -8 }} animate={{ scale: 1, opacity: 1, rotate: -2 }} transition={{ type: 'spring', stiffness: 300, damping: 16, delay: 0.35 }}>{CHAPTERS[chapter - 1].title}</motion.h1>
+        <motion.h1 data-egg="logo" initial={{ scale: 1.8, opacity: 0, rotate: -8 }} animate={{ scale: 1, opacity: 1, rotate: -2 }} transition={{ type: 'spring', stiffness: 300, damping: 16, delay: 0.35 }}>{CHAPTERS[chapter - 1].title}</motion.h1>
         <div className="cx-bar"><motion.i initial={{ scaleX: 0 }} animate={{ scaleX: Math.min(1, colored / 12) }} transition={{ duration: 1.1, delay: 0.6, ease: [0.16, 1, 0.3, 1] }} /></div>
         <p><span>{colored} di 12 vignette colorate</span><span>Settimana {week + 1}/{PLAN_WEEKS}</span></p>
         <button type="button" className={`cx-read ${newPage ? 'new' : ''}`} onClick={() => { setReader(true); patch(() => ({ read: page })); }}>{newPage ? 'È uscita una pagina nuova!' : 'Leggi il capitolo'} <ChevronRight size={16} /></button>
@@ -157,7 +158,7 @@ export default function ComicHome({ log, days, week, start, level, todaySession,
     {blocked && <div className="cx-alert calm"><b>Il tuo iPhone tiene ferme le animazioni</b><span>È acceso «Riduci movimento». Se vuoi, qui nell’app si muovono lo stesso.</span><button type="button" className="cx-go small" onClick={() => { setMotionOn(); setBlocked(false); }}>Accendi le animazioni</button></div>}
 
     <motion.button type="button" className={`cx-today ${todayDone ? 'done' : ''}`} onClick={onToday} {...slam(0)}>
-      <img src={todayPanel?.art || '/fumetto/guardia.webp'} alt="" /><i className="cx-speed" aria-hidden="true" />
+      <img src={todayPanel?.art || '/fumetto/guardia.webp'} alt="" />{!todayDone && <AnimeScene scene={sceneOfArt(todayPanel?.art || 'guardia.webp')} />}
       <span className="cx-bubble">{todayDone ? 'Grande!' : todayPanel?.rest ? 'Riposa!' : 'Tocca a te!'}</span>
       <span className="cx-today-copy"><small>OGGI{todaySession.duration !== '—' ? ` · ${todaySession.duration.replace(/ \d+ s$/, '')}` : ''}</small><strong>{todaySession.short}</strong>
         <span className="cx-go">{todayDone ? <><Check size={18} /> Fatta</> : todayPanel?.rest ? 'Vedi la settimana' : <><Play size={17} fill="currentColor" /> Comincia</>}</span></span>
@@ -176,7 +177,7 @@ export default function ComicHome({ log, days, week, start, level, todaySession,
     </motion.button>)}</div>
     <p className="cx-note">Ogni seduta fatta colora una vignetta.</p>
 
-    <Chest ready={!opened && doneCount >= CHEST_AT} opened={opened} done={Math.min(CHEST_AT, doneCount)} onOpen={() => { patch((prev) => ({ chests: { ...prev.chests, [week]: true } })); rewardOnce(`chest-${week}`, 60, 'Cassa della settimana'); }} />
+    <Chest ready={!opened && doneCount >= CHEST_AT} opened={opened} done={Math.min(CHEST_AT, doneCount)} onOpen={() => { patch((prev) => ({ chests: { ...prev.chests, [week]: true } })); rewardOnce(`chest-${week}`, 60, 'Cassa della settimana'); setTimeout(() => fireEgg(surpriseEgg()), 2600); }} />
 
     <motion.h2 className="cx-title" {...slideIn()}>Oggi mangi</motion.h2>
     <div className="cx-meals">{meals.map((m, i) => <motion.button type="button" key={m.label} onClick={() => onNavigate('food')} {...slam(i)}>

@@ -6,6 +6,7 @@ import { MOVES } from '../data/mmaMoves';
 import { comboIsClean, comboToTry, COMBO_PATH } from '../../lib/mmaFighterPath';
 import { planWeekIndex } from '../utils/planWeeks';
 import { slam, slideIn } from './ComicHome';
+import AnimeScene from './AnimeScene';
 
 const CHAPTERS = [
   { level: 1, title: 'Le basi', art: 'guardia', text: 'Due o tre colpi alla volta: pulite, non forti.' },
@@ -23,7 +24,7 @@ const Hits = ({ moves }) => <span className="mp-hits" style={{ '--n': moves.leng
 export function MmaComboToday({ state, onOpen }) {
   const { combo, why } = comboToTry(state, readLearned(), weekNow());
   return <motion.button type="button" className="cx-today mp-today" onClick={() => onOpen({ kind: 'combo', combo: combo.id })} {...slam(0)}>
-    <img src="/fumetto/raffica.webp" alt="" /><span className="cx-speed" aria-hidden="true" />
+    <img src="/fumetto/raffica.webp" alt="" /><AnimeScene scene="aura" />
     <span className="mp-top"><small>{why}</small><strong>{combo.name}</strong><Hits moves={combo.moves} /></span>
     <span className="cx-today-copy"><em>{combo.why}</em><span className="cx-go"><Play size={18} fill="currentColor" /> PROVALA COL COACH</span></span>
   </motion.button>;
@@ -39,7 +40,7 @@ export default function MmaComboPath({ state, onOpen }) {
       const list = COMBO_PATH.filter((c) => c.level === chapter.level);
       const done = list.filter((c) => comboIsClean(state, learned, c.id)).length;
       return <details key={chapter.level} className="mp-chapter" open={chapter.level === now.level}>
-        <summary><img src={`/fumetto/${chapter.art}.webp`} alt="" loading="lazy" /><span><small>CAPITOLO {index + 1} · {done}/{list.length}</small><b>{chapter.title}</b><em>{chapter.text}</em><i><u style={{ transform: `scaleX(${done / list.length})` }} /></i></span></summary>
+        <summary><img src={`/fumetto/${chapter.art}.webp`} alt="" loading="lazy" /><AnimeScene scene={['ciliegi', 'velocita', 'pioggia'][index]} /><span><small>CAPITOLO {index + 1} · {done}/{list.length}</small><b>{chapter.title}</b><em>{chapter.text}</em><i><u style={{ transform: `scaleX(${done / list.length})` }} /></i></span></summary>
         <ol>{list.map((combo, i) => {
           const x = XS[i % XS.length]; const nx = XS[(i + 1) % XS.length];
           const clean = comboIsClean(state, learned, combo.id);

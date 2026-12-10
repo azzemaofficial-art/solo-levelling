@@ -33,8 +33,13 @@ export default function PrivateBackup() {
     <h2 id="solo-cloud-title">Cloud personale</h2>
     <p><strong>Personaggio · Livello {progress.level} · {progress.exp}/{xpNeededFor(progress.level)} XP</strong><br/>{progress.workouts} {progress.workouts===1 ? 'voce' : 'voci'} nel diario allenamenti</p>
     {!status.paired ? <form onSubmit={e=>{e.preventDefault();void work(async()=>{await pairPrivateBackup(code);setCode('');});}}>
-      <p>Scrivi <strong>/salvataggio</strong> al tuo bot Telegram, poi incolla qui il codice. Vale 15 minuti.</p>
-      <label htmlFor="solo-cloud-code">Codice del tuo bot</label>
+      <p><strong>Come si fa, in 3 passi</strong></p>
+      <ol className="cloud-steps">
+        <li>Apri Telegram sul bot di Solo Levelling: <a href="https://t.me/Solo_levelling_master_bot" target="_blank" rel="noreferrer">tocca qui per aprirlo</a>.</li>
+        <li>Scrivigli <strong>/salvataggio</strong>. Ti risponde con un codice lungo: toccalo e si copia.</li>
+        <li>Torna qui, incolla il codice nel riquadro e premi il pulsante. Il codice vale 15 minuti.</li>
+      </ol>
+      <label htmlFor="solo-cloud-code">Incolla qui il codice che ti ha dato il bot</label>
       <input id="solo-cloud-code" value={code} onChange={e=>setCode(e.target.value)} autoCapitalize="characters" autoComplete="one-time-code" spellCheck={false} maxLength={45}/>
       <p>Collega una volta l’app che usi per allenarti. Recupera le copie disponibili e attiva il salvataggio automatico di personaggio, diario e replay.</p>
       <button type="submit" className="cut-primary" disabled={waiting || code.replace(/[-\s]/g,'').length!==20}>Collega e recupera</button>

@@ -1,5 +1,7 @@
 import ProgressRecovery from '../components/ProgressRecovery';
 import PrivateBackup from '../components/PrivateBackup';
+import EggCollection from '../easter/EggCollection';
+import { fireEgg, surpriseEgg } from '../easter/eggs';
 import SaveStatus from '../components/SaveStatus';
 import { updateCutSnapshot } from '../utils/cutSync.js';
 import { writeLocal } from '../utils/progressRecovery';
@@ -126,6 +128,7 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
   const trainingLog = useTrainingLog();
   const [profileForm, setProfileForm] = useState(() => emptyProfileForm(profile));
   const [profileError, setProfileError] = useState('');
+  const [profileSaved, setProfileSaved] = useState(false);
   const [saved, setSaved] = useState(readSaved);
   const previousSaved = useRef(saved);
   // Pasti si apre sempre sulla settimana in corso, non sull'ultima guardata
@@ -237,14 +240,15 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     if (!personalPlan || massPlan || family.reader || saved.recoveredWeeks10 || currentWeek < 10) return undefined;
     // 20 s di attesa: su un telefono appena reinstallato passa prima la copia del cloud, che deve trovarlo vuoto.
     const timer = setTimeout(() => {
-      const done = {}, awarded = {}; let xp = 0;
+      // Premi già pagati letti adesso: in 20 s la copia del cloud può averli riportati, e si pagherebbero due volte.
+      const done = {}, awarded = {}, paid = readSaved().xpAwarded || {}; let xp = 0;
       for (let w = 0; w < 10; w++) mainDays.forEach((session, i) => {
         if (session.type === 'recovery') return;
         const monday = weekMonday(w, planStart), friday = w >= 9 && i === 4 ? fridayDateFor(monday) : null;
         const key = friday ? 'mma-friday-' + friday : `${w}-${i}`;
         done[key] = true;
         logWorkout({ kind: friday ? 'mma' : kindForSession(session.type), title: friday ? FRIDAY_TITLE : session.short, date: friday || dateOfWeekday(i, monday), minutes: durationMinutes(session.duration) });
-        if (!saved.xpAwarded?.['session-' + key]) { awarded['session-' + key] = true; xp += XP.session; }
+        if (!paid['session-' + key]) { awarded['session-' + key] = true; xp += XP.session; }
       });
       setSaved((prev) => ({ ...prev, completed: { ...prev.completed, ...done }, xpAwarded: { ...prev.xpAwarded, ...awarded }, recoveredWeeks10: true }));
       if (xp) onGainXp?.(xp, 'Settimane 1–10 recuperate');
@@ -439,6 +443,7 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     }
     setProfileError('');
     saveProfile({ ...(profile || {}), ...next });
+    setProfileSaved(true); setTimeout(() => setProfileSaved(false), 4000);
   };
   const setProfileField = (field) => (event) => setProfileForm((prev) => ({ ...prev, [field]: event.target.value }));
   const kcalRange = [0, 1, 2, 3, 4, 5, 6].map((index) => dayTarget(index, plannedWeeks[week][index].target));
@@ -612,9 +617,11 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
           <div className="cut-form-row"><label>Peso di partenza (kg)<input inputMode="decimal" value={profileForm.startWeightKg} onChange={setProfileField('startWeightKg')} placeholder="es. 80" required /></label><label>Obiettivo (kg)<input inputMode="decimal" value={profileForm.targetWeightKg} onChange={setProfileField('targetWeightKg')} placeholder="es. 76" required /></label></div>
           <label>Girovita iniziale (cm, facoltativo)<input inputMode="decimal" value={profileForm.startWaistCm} onChange={setProfileField('startWaistCm')} placeholder="es. 88" /></label>
           {profileError && <p className="cut-error" role="alert">{profileError}</p>}
-          <button className="cut-primary" type="submit">Salva profilo <Check size={17} /></button>
+          <button className="cut-primary" type="submit">{profileSaved ? 'Profilo salvato!' : 'Salva profilo'} <Check size={17} /></button>
         </form>
       </details>
+      {profileSaved && <p className="cut-saved-note" role="status">✓ Profilo salvato su questo telefono</p>}
+      {personalPlan && <EggCollection />}
       <section className="cut-section"><div className="cut-section-title"><span>CHECK OGNI 4 SETTIMANE</span></div><p className="cut-rule">Segna anche quante trazioni e piegamenti consecutivi riesci a fare e i carichi usati. Se forza, energia o prestazioni calano troppo, alleggerisci l’allenamento e rivedi l’apporto energetico.</p><p className="cut-rule">Le stime di massa grassa della bilancia OKOK servono solo come riferimento: peso medio, girovita e prestazioni sono più utili per questo percorso.</p></section>
       <section className="cut-section"><div className="cut-section-title"><span>FONTI DEL PROTOCOLLO</span></div>{(massPlan ? massaEvidence : evidence).map((source) => <a className="cut-source" href={source.url} key={source.url} target="_blank" rel="noreferrer">{source.label}<ArrowRight size={15} /></a>)}</section>
         </>,
@@ -629,7 +636,7 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     })()}
     {playing && guided && <ComicSession id={`${scheduledDate}-${shownExercises.length}`} title={scheduledDay.short} exercises={shownExercises} field={liftField} video={(name, info) => { const first = (info?.videos || videosFor(name))[0]; return first && videoSrc(first); }} onClose={() => setPlaying(false)}
       onFinish={() => { setPlaying(false); if (!completed[sessionKey]) completeSession(canMakeUpToday ? calendarDay : scheduledDate); }} />}
-    {win && <ComicWin win={win} log={trainingLog} onClose={() => setWin(null)} />}
+    {win && <ComicWin win={win} log={trainingLog} onClose={() => { setWin(null); fireEgg(surpriseEgg()); }} />}
     {altSlot && <MealAlternatives slot={altSlot} dishes={alternativesFor(altSlot, mealPrefs)} plannedTitle={recipeFor(altSlot.swappedFrom)?.title} missingImages={missingImages} onImageMissing={imageMissing} onPick={(id) => setMealPick(altSlot, id)} onReset={() => setMealPick(altSlot, null)} onOpen={(dish) => setSelectedRecipe({ ...dish, tag: `${altSlot.label} • ${dish.time}` })} onClose={() => setAltSlot(null)} />}
     {voteAll && personalPlan && !massPlan && !family.reader && !saved.voteAllSeen && ['today', 'food'].includes(view) &&
       <RecipeVoteAll ids={MY_DISHES} titles={DISH_TITLE} images={DISH_IMAGE} prefs={mealPrefs} thumbs={thumbs}

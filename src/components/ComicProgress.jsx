@@ -4,6 +4,7 @@ import CountUp from './CountUp';
 import { dayStreak, weekPanels, weekScore, weekSessionsDone } from '../utils/comic';
 import { PLAN_WEEKS } from '../utils/planWeeks';
 import { slam, slideIn } from './ComicHome';
+import AnimeScene from './AnimeScene';
 
 const kg = (n) => n.toLocaleString('it-IT', { maximumFractionDigits: 1 });
 
@@ -31,7 +32,7 @@ export default function ComicProgress({ log, days, week, start, profile, weight,
     <section className="cut-page-head"><span className="cut-kicker">SETTIMANA {week + 1} DI {PLAN_WEEKS}</span><h1>A che punto<br /><em>sei.</em></h1></section>
 
     <motion.section className="px-week" {...slam(0)}>
-      <img src="/fumetto/scalata.webp" alt="" /><span className="cx-speed" aria-hidden="true" />
+      <img src="/fumetto/scalata.webp" alt="" /><AnimeScene scene="alba" />
       <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" /><motion.circle cx="60" cy="60" r="50" className="fill" initial={{ pathLength: 0 }} animate={{ pathLength: Math.max(0.001, Math.min(1, done / planned)) }} transition={{ duration: 1.3, delay: 0.3, ease: [0.16, 1, 0.3, 1] }} /></svg>
       <div className="px-count"><b><CountUp value={done} /></b><small>su {planned}</small></div>
       <p><b>{done >= planned ? 'Settimana piena!' : done ? `Ne ${planned - done === 1 ? 'manca' : 'mancano'} ${planned - done}` : 'Si parte!'}</b><span>Sedute di questa settimana</span></p>
@@ -39,7 +40,7 @@ export default function ComicProgress({ log, days, week, start, profile, weight,
 
     <div className="px-duo">
       <motion.div {...slam(1)}><small>PESO</small><b>{weight ? `${kg(weight)} kg` : '—'}</b><p>{lost == null ? 'Segnalo qui sotto' : left <= 0 ? 'Obiettivo raggiunto!' : `${lost > 0 ? `−${kg(lost)}` : `+${kg(-lost)}`} kg dall’inizio. Ne mancano ${kg(left)}.`}</p></motion.div>
-      <motion.div {...slam(2)} className={streak ? 'hot' : ''}><small>DI FILA</small><b><i aria-hidden="true">🔥</i> <CountUp value={streak} /></b><p>{streak === 1 ? 'giorno' : 'giorni'} senza saltare. In tutto {total} sedute.</p></motion.div>
+      <motion.div {...slam(2)} className={streak ? 'hot an-host' : ''}>{streak > 0 && <AnimeScene scene="braci" />}<small>DI FILA</small><b><i aria-hidden="true">🔥</i> <CountUp value={streak} /></b><p>{streak === 1 ? 'giorno' : 'giorni'} senza saltare. In tutto {total} sedute.</p></motion.div>
     </div>
 
     <section className="px-road" aria-label={`Sedute per settimana: ${bars.slice(0, week + 1).join(', ')}`}>

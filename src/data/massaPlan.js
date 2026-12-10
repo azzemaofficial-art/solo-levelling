@@ -76,7 +76,8 @@ export const massaRules = [
 
 // Il suo primo lunedì coincide con la settimana 7 di Emanuele: stessi piatti negli stessi giorni.
 export const MASSA_START = new Date(2026, 10, 9);
-export const massaWeeksSince = (now = new Date()) => Math.max(0, Math.floor((now - MASSA_START) / (7 * 864e5)));
+// Giorni interi tra due mezzanotti: con l'ora legale (dal 28/03/2027) il lunedì tra le 00:00 e le 01:00 restava la settimana prima.
+export const massaWeeksSince = (now = new Date()) => Math.max(0, Math.floor(Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - MASSA_START) / 864e5) / 7));
 export const massaWeekIndex = (now = new Date(), total = 10) => massaWeeksSince(now) % total;
 
 export const massaEvidence = [

@@ -5,6 +5,7 @@ import useScreenAwake from '../hooks/useScreenAwake';
 import { sessionCards, stepArt } from '../utils/comic';
 import { playComboHit, playEpicDing } from '../utils/sfx';
 import { Sheet } from './ComicHome';
+import AnimeScene, { BreathScene, sceneOfArt } from './AnimeScene';
 
 const KEY = 'shadow_monarch_session_step'; // se il telefono chiude l'app in palestra si riparte da qui
 const SHOUTS = ['BAM!', 'COSÌ!', 'FORTE!', 'ANCORA!', 'SÌ!', 'VAI!'];
@@ -52,7 +53,7 @@ export default function ComicSession({ id, title, exercises, field, video, onFin
     <header><i><motion.b animate={{ scaleX: at / cards.length }} transition={{ type: 'spring', stiffness: 180, damping: 18 }} /></i><button type="button" onClick={onClose} aria-label="Chiudi la seduta guidata"><X size={22} /></button></header>
     <AnimatePresence mode="wait" initial={false}>
       <motion.section key={`${at}-${resting}`} initial={{ x: 90, rotate: 3, opacity: 0 }} animate={{ x: 0, rotate: 0, opacity: 1 }} exit={{ x: -90, rotate: -3, opacity: 0, transition: { duration: 0.14 } }} transition={{ type: 'spring', stiffness: 320, damping: 24 }}>
-        <div className="cx-lesson-art"><img className="cx-kb" src={resting ? '/fumetto/medita.webp' : stepArt(card.name)} alt="" /><span className="cx-speed" aria-hidden="true" /><em>{resting ? 'RECUPERA' : card.block && card.block.length < 25 ? card.block : title}</em></div>
+        <div className="cx-lesson-art"><img className="cx-kb" src={resting ? '/fumetto/medita.webp' : stepArt(card.name)} alt="" />{resting ? <BreathScene /> : <AnimeScene scene={sceneOfArt(stepArt(card.name))} episode={at === 0 ? { kicker: 'IN ONDA ADESSO', title } : undefined} />}<em>{resting ? 'RECUPERA' : card.block && card.block.length < 25 ? card.block : title}</em></div>
         {resting ? <div className="cx-lesson-copy rest">{ring}<p>Dopo: <strong>{card.name}</strong>{card.sets > 1 && ` · serie ${card.set} di ${card.sets}`}</p></div>
           : <div className="cx-lesson-copy">
             <h2>{card.name}</h2>
@@ -64,6 +65,7 @@ export default function ComicSession({ id, title, exercises, field, video, onFin
           </div>}
       </motion.section>
     </AnimatePresence>
+    {shout > 0 && <AnimeScene key={`colpo${shout}`} scene="colpo" />}
     <AnimatePresence>{shout > 0 && <motion.em key={shout} className="cx-shout" aria-hidden="true" initial={{ scale: 3.2, rotate: -22, opacity: 0 }} animate={{ scale: [3.2, 1, 1, 1.3], opacity: [0, 1, 1, 0], rotate: -9 }} transition={{ duration: 0.95, times: [0, 0.22, 0.7, 1] }}>{SHOUTS[shout % SHOUTS.length]}</motion.em>}</AnimatePresence>
     <footer>
       {at > 0 && !resting && <button type="button" className="cx-back" onClick={() => go(at - 1)} aria-label="Torna indietro">←</button>}

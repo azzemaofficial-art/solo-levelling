@@ -1,6 +1,7 @@
 import MmaPreparationVideo from './MmaPreparationVideo';
 import MmaCameraPreview from './MmaCameraPreview';
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AnimeScene, { BreathScene } from './AnimeScene';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, GraduationCap, Pause, Play, RotateCcw, ThumbsDown, ThumbsUp, Video, Volume2, VolumeX, X } from 'lucide-react';
 import useMmaArchive from '../hooks/useMmaArchive';
@@ -425,6 +426,8 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
         {phase === 'calibrate' && camera.status === 'ready' && <div className="mma-train-calib"><strong>{framing || 'Mettiti in guardia'}</strong><div role="progressbar" aria-valuenow={Math.round(calib * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${calib * 100}%` }} /></div></div>}
         {phase === 'bag' && camera.status === 'ready' && <MmaBagStep bag={bag} onDone={calibrate} onSkip={() => { setBagOn(false); bag.reset(); calibrate(); }} />}
         {phase === 'demo' && <div className="mma-train-demo"><GhostDemo combo={combo} speed={0.7} /><span>Guarda la combo…</span></div>}
+        {phase === 'countdown' && <BreathScene className="over" phase="in" sec={2.1} label="Inspira…" />}
+        {phase === 'go' && <AnimeScene scene="colpo" />}
         {phase === 'countdown' && <div className="mma-train-count" key={count}>{count || 'VIA!'}</div>}
         {['go', 'result', 'countdown'].includes(phase) && torso && <MmaStrikeHud hit={hit} source={torso.source} sideOn={bagOn && bag.ready()} />}
         {phase === 'go' && <div className="mma-train-go">VAI!</div>}

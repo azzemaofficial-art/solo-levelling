@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Camera, Check, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import MmaFigure, { useSkeletonPlayer } from './MmaFigure';
+import AnimeScene from './AnimeScene';
 import { MOVES, comboKeys } from '../data/mmaMoves';
 import { LEVELS } from '../data/mmaCombos';
 import { localDateKey, logWorkout, readTrainingLog, unlogWorkout } from '../utils/trainingLog';
@@ -112,6 +113,7 @@ export default function MmaComboPlayer({ phone, combo, learned, onLearned, onClo
     </div>
 
     <div className="mma-combo-stage">
+      <AnimeScene bg scene={finished ? 'alba' : (mode === 'learn' ? current.speed : loopSpeed) >= 1 ? 'velocita' : 'ciliegi'} />
       <MmaFigure frame={frame} stance={stance} highlight={activeMove?.limb} caption={activeMove ? `${activeIndex + 1}/${combo.moves.length} · ${activeMove.name.toUpperCase()}` : 'GUARDIA'} label={`${combo.name}: ${activeMove?.name || 'guardia'}`} />
       <p className="mma-combo-phase">{phaseText}</p>
     </div>

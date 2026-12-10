@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Lock, X } from 'lucide-react';
 import { Confetti, Sheet } from './ComicHome';
+import AnimeScene from './AnimeScene';
+import { fireEgg } from '../easter/eggs';
 import { playComboHit, playEpicDing } from '../utils/sfx';
 
 const buzz = (ms) => navigator.vibrate?.(ms);
@@ -35,6 +37,7 @@ function Timing({ onScore, onEnd }) {
     else { buzz(60); next(s.scale > 1 ? 'Presto!' : 'Tardi!', false); }
   };
   return <button type="button" className="cxg-field" onPointerDown={hit} aria-label="Colpisci">
+    <AnimeScene scene="velocita" hit={g.current.hits} />
     <img src="/fumetto/pugno.webp" alt="" key={view.n} className="cxg-punch" />
     <span className="cxg-target"><i /><b ref={ring} /></span>
     <em key={`w${view.n}`} className="cxg-word">{view.word}</em><span className="cxg-lives">{'❤️'.repeat(Math.max(0, view.lives))}</span>
@@ -104,7 +107,7 @@ function Memory({ onScore, onEnd }) {
     playComboHit({ power: 0.5 }); setLit(m); setTimeout(() => setLit(-1), 140);
     if (at + 1 === seq.length) { onScore(seq.length - 1); setMine(false); setSeq((s) => [...s, Math.floor(Math.random() * 6)]); } else setAt(at + 1);
   };
-  return <div className="cxg-field cxg-memory"><p>{mine ? `Tocca a te: colpo ${at + 1} di ${seq.length}` : 'Guarda la combo…'}</p>
+  return <div className="cxg-field cxg-memory"><AnimeScene scene="vignette" /><p>{mine ? `Tocca a te: colpo ${at + 1} di ${seq.length}` : 'Guarda la combo…'}</p>
     <div>{MOVES.map(([n, name], m) => <button type="button" key={n} className={lit === m ? 'lit' : ''} onPointerDown={() => press(m)}><b>{n}</b><small>{name}</small></button>)}</div></div>;
 }
 
@@ -126,14 +129,15 @@ export default function ComicArcade({ comic, tickets, done, patch, onClose }) {
     <button type="button" className="cx-x" onClick={() => (game ? setGame(null) : onClose())} aria-label={game ? 'Torna ai giochi' : 'Chiudi la sala giochi'}><X size={22} /></button>
     {!game ? <div className="cxg-list">
       <h2>Sala giochi</h2><p>🎟 <b>{tickets}</b> {tickets === 1 ? 'gettone' : 'gettoni'}. Ogni seduta fatta ne vale uno, la cassa della settimana tre.</p>
+      <span className="an-box banner"><AnimeScene bg scene="doom-trono" episode={{ kicker: 'EPISODIO SPECIALE · DICEMBRE', title: 'Il Tiranno di Ferro', stay: true }} /></span>
       {GAMES.map((g, i) => { const locked = g.need(comic, done); return <motion.button type="button" key={g.id} disabled={Boolean(locked) || tickets < 1} className={locked ? 'locked' : ''} onClick={() => start(g)} initial={{ opacity: 0, x: i % 2 ? 80 : -80, rotate: i % 2 ? 3 : -3 }} animate={{ opacity: 1, x: 0, rotate: 0 }} transition={{ type: 'spring', stiffness: 240, damping: 19, delay: i * 0.1 }} whileTap={{ scale: 0.95 }}>
         <img src={`/fumetto/${g.art}.webp`} alt="" /><span><b>{g.title}</b><small>{locked || g.how}</small><em>{locked ? <Lock size={15} /> : comic.best?.[g.id] != null ? `Record ${comic.best[g.id]}` : 'Nuovo!'}</em></span></motion.button>; })}
       {tickets < 1 && <p className="cxg-empty">Gettoni finiti. La prossima seduta te ne dà uno.</p>}
     </div> : <div className="cxg-play"><div className="cxg-top"><b>{game.title}</b><span>{score}</span></div>
       <game.Play key={game.run} onScore={setScore} onEnd={end} />
-      {over && <motion.div className="cxg-over" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>{over.record && <Confetti n={30} />}
+      {over && <motion.div className="cxg-over" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><AnimeScene bg scene={over.record ? 'alba' : 'doom-tempesta'} />{over.record && <Confetti n={30} />}
         <motion.b className="cx-bam" initial={{ scale: 2.6, rotate: -20 }} animate={{ scale: 1, rotate: -5 }} transition={{ type: 'spring', stiffness: 380, damping: 15 }}>{over.final}</motion.b>
-        <p>{over.record ? 'Nuovo record!' : `Il tuo record: ${comic.best?.[game.id] || 0}`}</p>
+        <p onClick={() => over.record && fireEgg('record')}>{over.record ? 'Nuovo record!' : `Il tuo record: ${comic.best?.[game.id] || 0}`}</p>
         <button type="button" className="cx-go" disabled={tickets < 1} onClick={() => start(game)}>{tickets < 1 ? 'Gettoni finiti' : `Ancora · 🎟 ${tickets}`}</button>
         <button type="button" className="cxg-back" onClick={() => setGame(null)}>Torna ai giochi</button></motion.div>}
     </div>}
