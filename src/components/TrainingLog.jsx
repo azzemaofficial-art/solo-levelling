@@ -49,6 +49,12 @@ export default function TrainingLog() {
   const [minutes, setMinutes] = useState('');
   const [when, setWhen] = useState('today');
   const [showAll, setShowAll] = useState(false);
+  const [asking, setAsking] = useState(null); // primo tocco sulla ✕: chiede conferma per 4 secondi
+  useEffect(() => {
+    if (!asking) return undefined;
+    const t = setTimeout(() => setAsking(null), 4000);
+    return () => clearTimeout(t);
+  }, [asking]);
 
   const submit = (event) => {
     event.preventDefault();
@@ -89,7 +95,7 @@ export default function TrainingLog() {
           <li className="tlog-item" style={{ '--tone': k.color }}>
             <span className="tlog-icon"><ProtocolIcon name={k.icon} size={20} /></span>
             <span className="tlog-text"><b>{e.title}</b><small>{k.label}{e.minutes ? ` · ${e.minutes} min` : ''}{e.source === 'telegram' ? ' · da Telegram' : e.source === 'manual' ? ' · aggiunto a mano' : ''}</small></span>
-            <button type="button" className="tlog-del" onClick={() => deleteWorkout(e.id)} aria-label={`Elimina ${e.title}`}><X size={16} /></button>
+            <button type="button" className={`tlog-del ${asking === e.id ? 'ask' : ''}`} onClick={() => (asking === e.id ? deleteWorkout(e.id) : setAsking(e.id))} aria-label={asking === e.id ? `Conferma: elimina ${e.title}` : `Elimina ${e.title}`}>{asking === e.id ? 'Elimina?' : <X size={16} />}</button>
           </li>
         </React.Fragment>;
       })}</ul>}

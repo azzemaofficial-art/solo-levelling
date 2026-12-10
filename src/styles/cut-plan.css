@@ -117,7 +117,9 @@
 .cut-meal{display:flex;flex:1;min-width:0;align-items:center;gap:14px;padding:14px 0}
 .cut-meal-swap{display:block;margin-top:5px;color:#ffb4a2;font-size:11px;line-height:1.35}
 /* 👍 / 👎 (src/utils/mealPrefs.js): piccoli sulla scheda, grandi nella ricetta */
-.cut-thumbs{display:flex;flex:none;flex-direction:column;gap:6px}
+.cut-thumbs{display:flex;flex:none;flex-direction:column;gap:10px}
+.cut-thumbs button{position:relative}
+.cut-thumbs button:after{content:'';position:absolute;inset:-5px} /* zona di tocco da 44 px, disegno uguale */
 .cut-thumbs button{display:grid;place-items:center;width:34px;height:34px;border:1px solid #ffffff1f;border-radius:50%;background:#ffffff08;color:var(--t2);cursor:pointer;transition:background .18s,color .18s,border-color .18s,transform .12s}
 .cut-thumbs button:active{transform:scale(.92)}
 .cut-thumbs button.on.up{border-color:var(--lime);background:var(--lime);color:#11131f}
@@ -602,7 +604,8 @@
 .tlog-text{display:flex;flex:1;flex-direction:column;gap:3px;min-width:0}
 .tlog-text b{font-size:14px}
 .tlog-text small{color:var(--t3);font-size:12px}
-.cut-page .tlog-del{display:grid;place-items:center;flex:none;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:var(--t4);cursor:pointer}
+.cut-page .tlog-del{display:grid;place-items:center;flex:none;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--t4);cursor:pointer}
+.cut-page .tlog-del.ask{width:auto;padding:0 14px;border-radius:22px;background:#ff3347;color:#fff;font-weight:700}
 .tlog-del:hover{color:#ffb4a8}
 .mma-combo-done{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin-top:14px;border:0;border-radius:14px;background:linear-gradient(135deg,#6de2d3,#7aa8ff);color:#062220;font:800 14px/1 var(--font-label);letter-spacing:.03em;cursor:pointer}
 .mma-combo-done.done{background:#16393a;color:#9ff3e6;border:1px solid #6de2d3}
