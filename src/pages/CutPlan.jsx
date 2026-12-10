@@ -11,6 +11,7 @@ import { massaEvidence, massaPhaseOf, massaPhases, massaRules, massaTrainingDays
 import { alternativesFor, applyMealPrefs, applyMenu16, familyMassMenu, pickKey, recipeFor, togglePref, weekPrep, weekShopping } from '../utils/mealPrefs';
 import { menu16Dishes, menu16Weeks } from '../data/menu16';
 import LikedRecipeReview, { SuperBurst } from '../components/LikedRecipeReview';
+import RecipeVoteAll from '../components/RecipeVoteAll';
 import { queueDislike, useSharedDislikes } from '../utils/sharedDislikes';
 import useFamilyMenu from '../hooks/useFamilyMenu';
 import FamilyMenuControls from '../components/FamilyMenuControls';
@@ -41,6 +42,9 @@ const EMPTY_CHOICES = {};
 const NEW_DISHES = [...menu16Dishes, ...massaDishes].filter((dish) => dish.family);
 const SWAPPABLE = new Set([...Object.values(swapPools).flat().map((dish) => dish.id), ...NEW_DISHES.map((dish) => dish.id)]);
 const DISH_TITLE = { ...Object.fromEntries(Object.values(swapPools).flat().map((dish) => [dish.id, recipeFor(dish.meal)?.title || dish.meal])), ...Object.fromEntries(NEW_DISHES.map((dish) => [dish.id, dish.title])) };
+const DISH_IMAGE = Object.fromEntries([...Object.values(swapPools).flat(), ...NEW_DISHES].map((dish) => [dish.id, dish.image]));
+// i piatti del piano di Emanuele (senza quelli solo del piano massa): la schermata «vota tutte»
+const MY_DISHES = [...new Set([...Object.values(swapPools).flat(), ...menu16Dishes.filter((dish) => dish.family)].map((dish) => dish.id))];
 const OLD_WEEKS = mealWeeks.length;
 const TOTAL_WEEKS = OLD_WEEKS + menu16Weeks.length;
 const TRAINING_WEEKS = 16;
@@ -198,6 +202,24 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     return cutTrainingForWeek(mainDays, mma, view === 'program' && light ? day : -1, personalPlan, weekly.friday);
   }, [massPlan, personalPlan, shownWeek, weekly.dose, weekly.friday, view, light, day]);
   const scheduledDay = trainingDays[day];
+  // Recupero una tantum (10/12/2026): il reset del 4/12 ha cancellato lo storico e Emanuele dichiara
+  // fatte tutte le sedute delle settimane 1–10. Ogni spunta si può togliere dal Programma.
+  useEffect(() => {
+    if (!personalPlan || massPlan || family.reader || saved.recoveredWeeks10 || currentWeek < 10) return;
+    const done = {}, awarded = {}; let xp = 0;
+    for (let w = 0; w < 10; w++) mainDays.forEach((session, i) => {
+      if (session.type === 'recovery') return;
+      const monday = weekMonday(w, planStart), friday = w >= 9 && i === 4 ? fridayDateFor(monday) : null;
+      const key = friday ? 'mma-friday-' + friday : `${w}-${i}`;
+      done[key] = true;
+      logWorkout({ kind: friday ? 'mma' : kindForSession(session.type), title: friday ? FRIDAY_TITLE : session.short, date: friday || dateOfWeekday(i, monday), minutes: durationMinutes(session.duration) });
+      if (!saved.xpAwarded?.['session-' + key]) { awarded['session-' + key] = true; xp += XP.session; }
+    });
+    setSaved((prev) => ({ ...prev, completed: { ...prev.completed, ...done }, xpAwarded: { ...prev.xpAwarded, ...awarded }, recoveredWeeks10: true }));
+    if (xp) onGainXp?.(xp, 'Settimane 1–10 recuperate');
+  }, [personalPlan, massPlan, family.reader, saved.recoveredWeeks10, currentWeek]);
+  // Tutte le ricette a schermo intero, una volta sola: i voti erano spariti col reset (richiesta del 10/12/2026)
+  const [voteAll, setVoteAll] = useState(true);
   const lightSelected = scheduledDay.fridayDate ? weekly.friday.dose === 'light' : scheduledDay.weeklyMma ? weekly.dose === 'light' : light;
   const shownExercises = scheduledDay.weeklyStrength || scheduledDay.weeklyMma || !light ? scheduledDay.exercises :
     scheduledDay.exercises?.filter(([, , info]) => info?.light);
@@ -457,6 +479,7 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
       </section> : <section className="cut-section cut-tastes">
         <div className="cut-section-title"><span>I TUOI GUSTI</span>
           {likedIds.length > 0 ? <button type="button" onClick={() => setReviewIds(likedIds)}>Rivedi i Mi piace <Star size={15} /></button> : <ThumbsUp size={16} />}
+          {personalPlan && !massPlan && <button type="button" onClick={() => { setSaved((prev) => ({ ...prev, voteAllSeen: false })); setVoteAll(true); }}>Vota tutte</button>}
         </div>{superIds.length || likedIds.length || dislikedIds.length ? <><p className="cut-fine">⭐ e 👍 non vengono mai tolti e sono i primi sostituti (prima i ⭐). 👎 escono da tutte le settimane: al loro posto entra un piatto simile che tiene calorie, proteine, fibre, pesce e legumi in regola. Tocca ⭐ accanto a un 👍 per dargli il super like; tocca un piatto per togliere il voto.</p>{[[superIds, 'super', '⭐ Super like'], [likedIds, 'up', '👍 Ti piacciono'], [dislikedIds, 'down', '👎 Non ti piacciono']].map(([ids, value, title]) => ids.length > 0 && <div className="cut-taste-group" key={value}><small>{title} · {ids.length}</small><div>{ids.map((id) => <span key={id} className="cut-taste-item"><button type="button" className={`cut-taste ${value} ${bursting(id) ? 'pop' : ''}`} onClick={() => setMealPref(id, value)} aria-label={`Togli il voto da ${DISH_TITLE[id]}`}>{value === 'super' && '⭐ '}{DISH_TITLE[id]} <span aria-hidden="true">×</span>{bursting(id) && <SuperBurst key={superBurst.n} />}</button>{value === 'up' && <button type="button" className="cut-taste-star" onClick={() => setMealPref(id, 'super')} aria-label={`Super like a ${DISH_TITLE[id]}`}><Star size={14} /></button>}</span>)}</div></div>)}</> : <p className="cut-fine">Metti 👍 o 👎 sui piatti del menu: li ricordo qui. Un 👎 sostituisce quel piatto in tutte le settimane con uno simile, senza uscire dalla dieta.</p>}</section>}
       <section className="cut-section"><div className="cut-section-title"><span>COME USARE IL PIANO</span></div>{rules.map((rule) => <p className="cut-rule" key={rule}>{rule}</p>)}</section>
     </>}
@@ -529,6 +552,9 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
       </>}
     </>}
     {altSlot && <MealAlternatives slot={altSlot} dishes={alternativesFor(altSlot, mealPrefs)} plannedTitle={recipeFor(altSlot.swappedFrom)?.title} missingImages={missingImages} onImageMissing={imageMissing} onPick={(id) => setMealPick(altSlot, id)} onReset={() => setMealPick(altSlot, null)} onOpen={(dish) => setSelectedRecipe({ ...dish, tag: `${altSlot.label} • ${dish.time}` })} onClose={() => setAltSlot(null)} />}
+    {voteAll && personalPlan && !massPlan && !family.reader && !saved.voteAllSeen && ['today', 'food'].includes(view) &&
+      <RecipeVoteAll ids={MY_DISHES} titles={DISH_TITLE} images={DISH_IMAGE} prefs={mealPrefs} thumbs={thumbs}
+        onLater={() => setVoteAll(false)} onDone={() => setSaved((prev) => ({ ...prev, voteAllSeen: true }))} />}
     {reviewIds.length > 0 && <LikedRecipeReview ids={reviewIds} prefs={mealPrefs} titles={DISH_TITLE}
       burst={superBurst}
       onPromote={id => setMealPref(id, 'super')} onClose={() => setReviewIds([])} />}
