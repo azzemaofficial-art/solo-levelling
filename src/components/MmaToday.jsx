@@ -9,6 +9,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, BookOpen, Camera, Check, Dumbbell, ExternalLink, Flame, Pause, Play, ShieldAlert, SkipForward, Smartphone, Target, Timer, Volume2, VolumeX, Wind, X, Zap } from 'lucide-react';
 import { mmaStages } from '../data/mmaPath';
+import { readChatId } from '../../lib/mmaClips.js';
+import { usesFixedMenu } from '../utils/fuelPlan';
 import { MMA_SAFETY, PHONE_TIP } from '../data/mmaWeeks';
 import { videosFor } from '../data/exerciseVideos';
 import { blockDone, pathSummary, planToday, weekPlan } from '../../lib/mmaFighterPath';
@@ -58,8 +60,9 @@ export function MmaTodayCard({ state, now, onOpen, onMinutes, onFreeze }) {
 
 // L'MMA del mercoledì: cosa fai questa settimana, il video, e UN pulsante che apre il prossimo blocco nel coach
 export function MmaWeekCard({ state, now, onOpen, weekly }) {
+  const comic = usesFixedMenu(readChatId());
   const reviews = useMmaMatReviews(weekly);
-  const w = weekPlan({ ...state, weeklySessions: weekly.records, rotationDecisions:reviews.previous }, now, undefined, weekly.dose);
+  const w = weekPlan({ ...state, weeklySessions: weekly.records, rotationDecisions:reviews.previous }, now, undefined, weekly.dose, comic);
   const previousMat=reviews.previous?.mat, currentMat=reviews.current?.mat;
   const [review,setReview] = useState(null);
   const [video, setVideo] = useState(0);
@@ -78,10 +81,8 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
     onOpen({ ...block, warmedUp: recentPrep, baseline: physical && comparableBaseline(weekly.records, physical, weekly.monday) });
   };
   const when = next < 0 ? 'FATTO' : w.isWednesday ? 'OGGI, MERCOLEDÌ' : now < w.wednesday ? `MERCOLEDÌ ${new Date(w.wednesday).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).toUpperCase()}` : 'DA RECUPERARE ENTRO DOMENICA';
-  return <section className="mma-today mma-week" aria-labelledby="mma-week-title">
-    <div className="mma-today-top"><small>{when} · SETTIMANA {w.week}/{w.total}</small><span>{w.done.filter(Boolean).length}/{w.blocks.length}</span></div>
-    <h2 id="mma-week-title">{w.title}</h2>
-    {!w.mat && <p className="mma-week-goal">{w.goal}</p>}
+  // stessi pezzi per tutti: Emanuele vede prima cosa fare, il resto si apre a richiesta
+  const detail = <>
     <MmaShadowWeek week={w} dose={weekly.dose} current={reviews.current} onOpen={open} loading={weekly.loading || reviews.loading}/>
     {matBlock && <section className="mma-week-mat" aria-label="Esercizio MMA sul tappeto">
       <small>ROUND SUL TAPPETO</small><h3>{w.mat.title}</h3>
@@ -121,11 +122,15 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
         <a href="https://www.cdc.gov/physical-activity-basics/measuring/index.html" target="_blank" rel="noreferrer">Come valutare lo sforzo · CDC</a>
       </details>
     </section>}
+  </>;
+  const action = <>
     {w.ended && <p className="mma-week-note">Le 16 settimane sono finite: chiedimi il piano nuovo, partendo dai tuoi allenamenti salvati.</p>}
     {w.carry && <p className="mma-week-carry"><Target size={15} /><span><b>Dall’ultimo allenamento:</b> {w.carry}</span></p>}
     {!w.ended && (next >= 0
       ? <button className="mma-week-go" disabled={(weekly.loading && Boolean(physical)) || ((w.blocks[next].mat || w.blocks[next].shadow) && reviews.loading)} onClick={() => open(w.blocks[next])}><Play size={19} /><span>Apri il coach<small>{next + 1}/{w.blocks.length} · {w.blocks[next].title}</small></span><ArrowRight size={18} /></button>
       : <p className="mma-week-note">Hai completato tutti i blocchi di questa settimana.</p>)}
+  </>;
+  const media = <>
     {current && <div className="mma-week-video">
       {videos.length > 1 && <div className="mma-week-tabs">{videos.map((v, i) => <button type="button" key={v.id} className={i === video ? 'active' : ''} aria-pressed={i === video} onClick={() => setVideo(i)}>{v.label}</button>)}</div>}
       <iframe key={current.id} title={`Video: ${w.title}`} src={`https://www.youtube-nocookie.com/embed/${current.id}?rel=0&modestbranding=1&playsinline=1`} allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen loading="lazy" />
@@ -135,6 +140,8 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
       <div className="mma-reference-options">{w.library.map(b=><button type="button" key={b.id} onClick={()=>open(b)}>{b.title}</button>)}</div>
     </details> : <ul className="mma-week-tips">{w.tips.map((t) => <li key={t}>{t}</li>)}</ul>}
     <p className="mma-today-gym"><Smartphone size={15} />{PHONE_TIP[w.phone]}</p>
+  </>;
+  const list = <>
     <ol className="mma-today-blocks">{w.blocks.map((b, i) => {
       const Icon = ICON[b.kind] || Flame;
       return <li key={b.id}><button disabled={w.ended || (weekly.loading && Boolean(physical)) || ((b.mat || b.shadow) && reviews.loading)} className={`${w.done[i] ? 'done' : ''} ${i === next ? 'next' : ''}`} onClick={() => open(b)}>
@@ -143,6 +150,12 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
         <ArrowRight size={15} />
       </button></li>;
     })}</ol>
+  </>;
+  return <section className="mma-today mma-week" aria-labelledby="mma-week-title">
+    <div className="mma-today-top"><small>{when} · SETTIMANA {w.week}/{w.total}</small><span>{w.done.filter(Boolean).length}/{w.blocks.length}</span></div>
+    <h2 id="mma-week-title">{w.title}</h2>
+    {(comic || !w.mat) && <p className="mma-week-goal">{w.goal}</p>}
+    {comic ? <>{action}{list}<details className="mma-week-progression mp-more"><summary>Video, versione leggera e dettagli</summary>{detail}{media}</details></> : <>{detail}{action}{media}{list}</>}
     <p className="mma-today-gym"><ShieldAlert size={15} />{MMA_SAFETY}</p>
   </section>;
 }

@@ -61,7 +61,7 @@ export default function MmaFriday({ weekly, onOpen }) {
     <div className="mma-today-top"><small>{date.toUpperCase()} · SETTIMANA {p.week}</small><span>{durationLabel(p.totalSec)}</span></div>
     <h2 id="friday-mma-title">MMA del venerdì</h2>
     <p className="mma-week-goal">{p.weekFocus} · Round tecnici individuali</p>
-    <p>6 min di riscaldamento, {p.rounds} round da {durationLabel(p.sec)}, {durationLabel(p.rest)} di recupero tra i round e {durationLabel(p.steps.at(-1).sec)} di defaticamento.</p>
+    <p>{durationLabel(p.steps.filter(s => s.phase === 'prep').reduce((n, s) => n + s.sec, 0))} di riscaldamento, {p.rounds} round da {durationLabel(p.sec)}, {durationLabel(p.rest)} di recupero tra i round e {durationLabel(p.steps.at(-1).sec)} di defaticamento.</p>
     <div className="mma-reference-options mma-schedule-choice" role="group" aria-label="Carico del venerdì">
       <button type="button" aria-pressed={p.dose === 'standard'} onClick={() => weekly.chooseFridayDose('standard')}>In programma</button>
       <button type="button" aria-pressed={p.dose === 'light'} onClick={() => weekly.chooseFridayDose('light')}>Leggera</button>
@@ -75,7 +75,7 @@ export default function MmaFriday({ weekly, onOpen }) {
     </button>
     {last && <p>{last.routineComplete ? 'Seduta completata' : 'Seduta registrata'} · {last.completed}/{last.rounds} round · {durationLabel(last.activeMs / 1000)} di lavoro{Number.isInteger(last.effort) && ' · sforzo ' + last.effort + '/10'}.</p>}
     {baseline && <p>Con questi stessi round in settimana 10 avevi segnato uno sforzo di {baseline.effort}/10.</p>}
-    <details className="mma-week-progression"><summary>I quattro round di questa settimana</summary>
+    <details className="mma-week-progression"><summary>I {p.rounds} round di questa settimana</summary>
       <ol>{p.steps.filter(s => s.phase === 'work').map(s => <li key={s.round}><strong>{s.round}</strong>
         <span><b>{s.title.split(' · ')[1]} · {durationLabel(s.sec)}</b><small>{s.text}</small></span></li>)}</ol>
       {next && <p>Venerdì {following.toLocaleDateString('it-IT', {day:'numeric', month:'long'})} · {next.weekFocus} · {durationLabel(next.totalSec)} previsti.</p>}

@@ -7,7 +7,21 @@ import { motion } from 'framer-motion';
 //  salgono. Auto-dismiss ~3.2s, skippabile al tap.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export default function LevelUpOverlay({ level, onDone }) {
+// Salto di livello a fumetto (Emanuele): lo stile è in styles/comic.css.
+function ComicLevelUp({ level, onDone }) {
+  useEffect(() => { const t = setTimeout(() => onDone?.(), 3400); return () => clearTimeout(t); }, []);
+  return <motion.button type="button" className="cx-sheet cx-win" onClick={onDone} aria-label={`Livello ${level}. Tocca per continuare`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+    <i className="cx-rays" aria-hidden="true" />
+    <motion.span className="cx-win-art" initial={{ y: 260, rotate: 12 }} animate={{ y: 0, rotate: -2 }} transition={{ type: 'spring', stiffness: 190, damping: 15 }}><img src="/fumetto/scalata.webp" alt="" /></motion.span>
+    <motion.span className="cx-level" initial={{ scale: 4, opacity: 0, rotate: 18 }} animate={{ scale: 1, opacity: 1, rotate: -5 }} transition={{ type: 'spring', stiffness: 360, damping: 15, delay: 0.35 }}>Livello {level}!</motion.span>
+  </motion.button>;
+}
+
+export default function LevelUpOverlay(props) {
+  return document.documentElement.classList.contains('comic') ? <ComicLevelUp {...props} /> : <ClassicLevelUp {...props} />;
+}
+
+function ClassicLevelUp({ level, onDone }) {
   const ref = useRef(null);
 
   useEffect(() => {

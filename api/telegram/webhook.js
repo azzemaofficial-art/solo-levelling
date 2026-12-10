@@ -4,7 +4,7 @@
 import { GATES, GATE_IDS, nextQuestion, gradeAnswer, startBoss, bossQuestion, gradeBoss, progressLine, progressCard, initLearn, normalize as normLearn, gateButtons, levelOf, loadGen, baseCount, existingStems, safeHtml, studyLabel, difficultyForLevel } from '../../lib/learn.js';
 import { NUTRITION_PRINCIPLES, knowledgePromptFor } from '../../lib/knowledgeBase.js';
 import { kvGet, kvSet, kvPush, kvListRange, kvListReplace, KvError } from '../../lib/kv.js';
-import { handleCutCallback } from '../../lib/cutReminders.js';
+import { cutCommand, handleCutCallback } from '../../lib/cutReminders.js';
 import { safeEqual } from '../../lib/secrets.js';
 import { makeBackupCode } from '../../lib/personalVault.js';
 import { FR_ALL_UNITS, frUnitByIndex } from '../../lib/frenchCurriculum.js';
@@ -972,6 +972,8 @@ async function dispatch(req, res) {
       { command: 'polacco', description: '🇵🇱 Lezione di polacco, in ordine (A1→C1)' },
       { command: 'quizpolacco', description: '🧠 Quiz veloce di polacco (+XP, senza cambiare Gate)' },
       { command: 'progressi', description: '📈 Livello, streak, ripassi e avanzamento' },
+      { command: 'spesa', description: '🛒 La spesa della prossima settimana' },
+      { command: 'gusti', description: '🍽️ Le ricette che ti piacciono, salvate' },
       { command: 'salvataggio', description: 'Collega il tuo telefono al backup privato' },
       { command: 'oggi', description: '📅 Totale calorie e macro di oggi' },
       { command: 'integratori', description: '💊 Lista integratori consigliati' },
@@ -1148,6 +1150,13 @@ async function dispatch(req, res) {
     if (code) await sendTelegramMessage(botToken, incomingChatId,
       'In Solo Levelling apri <b>Progressi → Cloud personale</b> e incolla <code>'+code+'</code>. Il codice vale 15 minuti per un solo dispositivo. Aprilo solo sul tuo telefono.');
     return res.status(200).json({ok:true});
+  }
+
+  const cutText = text.match(/^\/(spesa|gusti)(?:@\w+)?$/i);
+  if (cutText) {
+    const reply = await cutCommand(cutText[1].toLowerCase(), incomingChatId).catch(() => '⚠️ Archivio non raggiungibile, riprova tra poco.');
+    await sendTelegramMessage(botToken, incomingChatId, reply);
+    return res.status(200).json({ ok: true });
   }
 
   // 🎤 Messaggio vocale → Whisper (Groq)

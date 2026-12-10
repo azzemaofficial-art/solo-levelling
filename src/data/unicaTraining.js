@@ -37,8 +37,48 @@ const lower = {
       cue:'Collega la cavigliera al cavo basso e tieniti a un sostegno stabile. Porta la gamba indietro mantenendo il bacino fermo.'}],finish],
 };
 
+// ── Sedute da circa un'ora, settimane 12–16 (10/12/2026). Si alternano una stazione della Unica e un manubrio:
+// mentre un muscolo riposa lavora l'altro. Il martedì, dopo il calcio del lunedì, gambe leggere.
+const LOAD = { trackLoad:true }, BASE = { trackLoad:true, light:true };
+const move = (name, dose, block, cue, extra = {}) => [name, dose, { block, cue, ...extra }];
+const cueOf = (day, name) => day.exercises.find(row=>row[0]===name)[2].cue;
+const warm8 = [warmup[0], '8 min', warmup[2]], cool5 = [finish[0], '5 min', finish[2]];
+const A1 = 'Superserie 1', A2 = 'Superserie 2', A3 = 'Superserie 3', A4 = 'Superserie 4';
+
+const upperLong = {
+  duration:'≈ 60 min', baselineWeek:10,
+  detail:'Parte alta completa: petto, schiena, spalle e braccia, a coppie. Ieri hai giocato, quindi per le gambe solo un richiamo leggero.',
+  exercises:[warm8,setup,
+    move('Chest press alla Unica','4 × 6–10',A1,cueOf(upper,'Chest press alla Unica')+' Finita la serie passa subito al rematore.',BASE),
+    move('Rematore a un braccio','4 × 8–10 / lato',A1,'Ginocchio e mano in appoggio, schiena piatta. Tira il gomito verso l’anca e scendi in due secondi. Poi recupera 75 secondi.',BASE),
+    move('Lat pulldown alla Unica','4 × 8–10',A2,cueOf(upper,'Lat pulldown alla Unica')+' Se hai una sbarra puoi fare trazioni.',BASE),
+    move('Spinte spalle manubri','3 × 8–12',A2,'In piedi, addome stretto. Spingi sopra la testa senza inarcare la schiena. Poi recupera 75 secondi.',LOAD),
+    move('Curl bicipiti alla Unica','3 × 10–12',A3,cueOf(upper,'Curl bicipiti alla Unica'),LOAD),
+    move('Estensioni tricipiti sopra la testa','3 × 10–12',A3,'Gomiti vicini alla testa. Scendi dietro il collo finché senti tirare, poi recupera un minuto.',LOAD),
+    move('Leg extension alla Unica','2 × 12–15',A4,cueOf(upper,'Leg extension alla Unica'),LOAD),
+    move('Plank laterale','2 × 30–40 s / lato',A4,cueOf(upper,'Plank laterale'),{light:true}),
+    cool5, move('Stretching finale parte alta','5 min','Defaticamento','Respira lento e allunga petto, dorso e spalle senza forzare.',{light:true})],
+};
+
+const lowerLong = {
+  duration:'≈ 60 min', baselineWeek:10,
+  detail:'Il giorno vero delle gambe: si rigioca lunedì, hai tempo di recuperare. Manubri per le gambe, Unica per schiena e petto.',
+  exercises:[warm8,setup,
+    move('Squat con un manubrio al petto','3 × 8–12',A1,cueOf(lower,'Squat con un manubrio al petto'),BASE),
+    move('Rematore alla Unica, presa stretta','3 × 8–12',A1,cueOf(lower,'Rematore alla Unica, presa stretta')+' Poi recupera 90 secondi.',BASE),
+    move('Stacco rumeno manubri','3 × 8–12',A2,cueOf(lower,'Stacco rumeno manubri'),BASE),
+    move('Pectoral fly alla Unica','3 × 10–15',A2,cueOf(lower,'Pectoral fly alla Unica')+' Poi recupera 75 secondi.',BASE),
+    move('Affondo bulgaro','2 × 8 / lato',A3,'Piede dietro su un appoggio basso, scendi in tre secondi. Prima serie senza peso, poi aggiungi i manubri.',LOAD),
+    move('Alzate laterali','2 × 12–15',A3,'Braccia quasi dritte, fino all’altezza delle spalle, senza slancio.',LOAD),
+    move('Nordic curl','2 × 4','Protezione per il calcio','Piedi bloccati, scendi più lento che puoi e risali con le mani. Protegge i femorali negli scatti.'),
+    move('Polpacci su gradino','2 × 12 / lato','Protezione per il calcio','Una gamba: giù lento fino allo stiramento, un secondo fermo, su.'),
+    move('Copenhagen','2 × 6–8 / lato','Protezione per il calcio','Ginocchio appoggiato, fianco alto. Protegge l’inguine. Se tira, accorcia la leva.'),
+    cool5, move('Stretching finale gambe','5 min','Defaticamento','Respira lento e allunga anche, femorali e polpacci senza forzare.',{light:true})],
+};
+
 export function unicaStrengthSession(week, day) {
   if (week<10 || week>16) return null;
+  if (week>=12) return day===5 ? lowerLong : day===1 ? upperLong : null;
   if (day===5) return lower;
   return day===1 ? upper : null;
 }
@@ -46,7 +86,7 @@ export function unicaStrengthSession(week, day) {
 export const unicaProgression = {
   10:'Prima settimana sulla Unica. Fai una serie di prova leggera prima del primo esercizio alla macchina. Scegli un carico con cui avresti ancora 2–3 ripetizioni e annotalo insieme alla regolazione.',
   11:'Scarico. Fai al massimo due serie per esercizio e lascia circa tre ripetizioni di margine. Sulle stazioni nuove prova prima la regolazione con un carico leggero.',
-  12:'Riprendi le serie indicate. Registra il carico e le ripetizioni del primo giro con due ripetizioni di margine, così avrai un riferimento personale.',
+  12:'Da questa settimana la seduta dura quasi un’ora: gli esercizi vanno a coppie, uno riposa mentre l’altro lavora. Registra il carico e le ripetizioni del primo giro con due ripetizioni di margine, così avrai un riferimento personale.',
   13:'Conserva carico e regolazione. Se la serie è fluida, aggiungi una ripetizione restando nell’intervallo indicato.',
   14:'Cerca di ripetere le stesse ripetizioni in tutte le serie con circa due di margine. Annota dove il ritmo comincia a calare.',
   15:'Quando raggiungi il limite alto in tutte le serie con due ripetizioni di margine, prova lo scatto successivo del pacco pesi. Se perdi controllo, torna al carico precedente.',

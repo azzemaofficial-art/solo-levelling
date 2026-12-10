@@ -56,7 +56,7 @@ export default async function handler(req, res) {
   if (!cronSecret) return res.status(500).json({ error: 'CRON_SECRET non impostato su Vercel' });
   const provided = req.query?.secret || (req.headers?.authorization || '').replace('Bearer ', '');
   if (!safeEqual(String(provided || ''), cronSecret)) return res.status(401).json({ error: 'unauthorized' });
-  if (['cut-morning', 'cut-training', 'cut-nudge'].includes(req.query?.task)) return sendCutReminders(req.query.task, res, { only: req.query.only });
+  if (['cut-morning', 'cut-training', 'cut-nudge', 'cut-spesa'].includes(req.query?.task)) return sendCutReminders(req.query.task, res, { only: req.query.only });
 
   const botToken = process.env.SHADOW_BOT_TOKEN;
   // SHADOW_BOT_CHAT_ID può contenere più ID (allow-list multi-utente, separati da

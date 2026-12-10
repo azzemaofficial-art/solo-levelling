@@ -11,4 +11,7 @@ test('riassunto del salvataggio: sedute passate, cloud collegato o no', () => {
   assert.equal(off.safe, false);
   assert.equal(saveSummary({ log: [], cloud: null }).cloud, null);
   assert.equal(saveSummary({ log, cloud: { paired: true, saved: { at: Date.now() } } }).safe, true);
+  const old = saveSummary({ log, cloud: { paired: true, saved: { at: Date.now() - 3 * 864e5 } } });
+  assert.equal(old.safe, false);
+  assert.match(old.cloud, /copia vecchia/);
 });

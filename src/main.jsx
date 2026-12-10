@@ -24,6 +24,9 @@ function Application() {
   return new URLSearchParams(location.search).has('recupera') ? <RecoveryEntry/> : <App/>;
 }
 
+// Chiede al telefono di non cancellare i dati dell'app quando lo spazio scarseggia.
+navigator.storage?.persist?.().catch(()=>{});
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <RootErrorBoundary>

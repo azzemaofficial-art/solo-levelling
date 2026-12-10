@@ -323,7 +323,7 @@
 @keyframes cut-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 @keyframes cut-breathe{50%{transform:scale(1.1);opacity:.7}}
 @keyframes mma-mark{50%{transform:rotate(7deg) scale(1.05);box-shadow:0 0 22px #6de2d333}}
-@media (prefers-reduced-motion:reduce){.cut-page *,.cut-page *:before,.cut-page *:after{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){html:not(.motion-on) .cut-page *,html:not(.motion-on) .cut-page *:before,html:not(.motion-on) .cut-page *:after{animation:none!important;transition:none!important}}
 
 @media (min-width:600px){.cut-page{padding-left:26px;padding-right:26px}}
 
@@ -699,8 +699,13 @@
 .cut-people button.active{border-color:var(--lime);background:var(--lime);color:#11131f}
 .cut-week-tools details{margin-top:8px;padding:10px 0;border-top:1px solid #ffffff1c}
 .cut-week-tools summary{min-height:28px;color:var(--t1,#fff);font-size:13px;cursor:pointer}
+.cut-shop-title{margin:14px 0 0;font-size:13px}
 .cut-shop{display:grid;gap:4px;margin:8px 0 0;padding:0;list-style:none;font-size:12px}
-.cut-shop li{display:flex;justify-content:space-between;gap:12px;color:var(--t2)}
+.cut-shop li,.cut-shop label{display:flex;justify-content:space-between;gap:12px;color:var(--t2)}
+.cut-shop label{flex:1;align-items:center;min-height:44px;cursor:pointer}
+.cut-shop label>span{flex:1;min-width:0}
+.cut-shop input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--lime)}
+.cut-shop .got label{opacity:.42;text-decoration:line-through}
 .cut-shop b{flex:none;color:var(--t1,#fff);font-weight:600}
 
 /* ── Lato di Alessandro: un anime a tutto schermo (.manga, solo per lui) ──

@@ -18,7 +18,8 @@ test('il venerdì ha una seduta completa di almeno 30 minuti per ciascuna settim
       const p = fridayPlan(friday, { choice });
       assert.equal(p.week, 10 + count);
       assert.ok(p.year >= 1 && p.year <= 5);
-      assert.ok(p.totalSec >= 1800 && p.totalSec <= 36 * 60);
+      assert.ok(p.totalSec >= 1800 && p.totalSec <= 64 * 60);
+      assert.equal(p.rounds, choice === 'standard' && friday >= '2026-12-18' && p.sec !== 180 ? 8 : 4);
       assert.equal(p.steps.reduce((n, s) => n + s.sec, 0), p.totalSec);
       assert.equal(p.steps.filter(s => s.phase === 'rest').length, p.rounds - 1);
       const clock = advanceGuidedClock(p.steps, initialGuidedClock(), p.totalSec * 1000);
@@ -38,6 +39,8 @@ test('il venerdì ha una seduta completa di almeno 30 minuti per ciascuna settim
   assert.equal(fridayDateFor(new Date(2026, 10, 27, 12)), null);
   assert.equal(fridayPlan('2026-12-04').totalSec, 1800);
   assert.equal(fridayPlan('2026-12-11').sec, 180);
+  assert.ok(fridayPlan('2026-12-18').totalSec >= 50 * 60);
+  assert.equal(new Set(fridayPlan('2026-12-18').steps.filter(s=>s.phase==='work').map(s=>s.text)).size, 8);
   assert.ok(fridayPlan('2026-12-25').sec > fridayPlan('2026-12-18').sec);
   assert.equal(fridayPlan('2027-01-15').sec, fridayPlan('2026-12-04').sec);
   assert.equal(fridayPlan('2027-12-03').year, 1);

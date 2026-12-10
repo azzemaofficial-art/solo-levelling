@@ -2,11 +2,13 @@ import { writeLocal } from '../utils/progressRecovery';
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowRight, Camera, Check, ChevronDown, Focus, Volume2, Zap } from 'lucide-react';
 import MmaWeeklyArchive from './MmaWeeklyArchive';
+import MmaComboPath, { MmaComboToday } from './MmaComboPath';
 import MmaFriday from './MmaFriday';
 import ProtocolIcon from './ProtocolIcon';
 import { mmaLessons, mmaRoundPlans, mmaStages } from '../data/mmaPath';
 import { readMmaStore } from '../../lib/mmaCoachStorage';
 import { readChatId } from '../../lib/mmaClips.js';
+import { usesFixedMenu } from '../utils/fuelPlan';
 import { durationMinutes, localDateKey, logWorkout, unlogWorkout } from '../utils/trainingLog';
 import { currentStage, fighterState, freezeToday, markTodayDone, saveFighter, saveReached, toggleGym } from '../../lib/mmaFighterPath';
 import { MmaFighterPath, MmaGuided, MmaTodayCard, MmaWeekCard } from './MmaToday';
@@ -38,6 +40,7 @@ export default function MmaAcademy({ onNavigate, weekly, initialDay, onFridayDon
   const closeStudio = () => { setStudioLesson(null); setDone(read().done || {}); refresh(); };
   const refresh = () => { setRevision(value => value + 1); weekly.refresh(); };
   const now = Date.now();
+  const comic = usesFixedMenu(readChatId()); // pagina a fumetto: solo Emanuele
   const fighter = fighterState({ mmaStore: store, now });
   // una tappa superata resta superata (il diario del Coach Studio tiene solo le ultime 80 sedute)
   useEffect(() => { saveReached(currentStage(fighter)); }, [revision]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -80,19 +83,23 @@ export default function MmaAcademy({ onNavigate, weekly, initialDay, onFridayDon
     onNavigate('coach');
   };
 
+  const comboLibrary = <Suspense fallback={<p className="cut-fine">Carico le combo…</p>}><MmaComboLibrary request={comboRequest} onClosed={refresh} /></Suspense>;
+  const fighterPath = <MmaFighterPath state={fighter} onToggleGym={(id) => { toggleGym(id); refresh(); }} />;
+
   return <>
     {mat && <Suspense fallback={<p role="status">Apro la seduta…</p>}><MmaMatStudio block={mat} onFridayDone={onFridayDone} onClose={()=>{setMat(null);refresh();}}/></Suspense>}
     {studioLesson && <Suspense fallback={<div className="mma-pro" role="status"><div className="mma-pro-shell"><p>Preparo il Coach Studio…</p></div></div>}><MmaProCoach key={`${studioLesson.id}-${studioLesson.rounds}-${studioLesson.roundSeconds}`} lesson={studioLesson} onClose={closeStudio} /></Suspense>}
     {reflexOpen && <Suspense fallback={<div className="mma-pro" role="status"><div className="mma-pro-shell"><p>Preparo il laboratorio riflessi…</p></div></div>}><MmaReflexLab initialDrill={reflexDrill} onClose={() => { setReflexOpen(false); setReflexDrill(null); refresh(); }} /></Suspense>}
     {guided && <MmaGuided block={guided} onDone={() => { markTodayDone(guided.id); setGuided(null); refresh(); }} onClose={() => { setGuided(null); refresh(); }} />}
-    <section className="cut-page-head mma-head"><span className="cut-kicker">ACCADEMIA / MMA</span><h1>Impara.<br /><em>Combatti meglio.</em></h1><p>Parti da zero. Una tecnica, un errore da correggere, una sessione alla volta.</p><img src="/avatar7.png" alt="" /></section>
-    <MmaWeeklyArchive key={revision} />
+    <section className="cut-page-head mma-head"><span className="cut-kicker">ACCADEMIA / MMA</span><h1>Impara.<br /><em>Combatti meglio.</em></h1><p>{comic ? 'La combo di oggi, la seduta, e la strada fino al primo incontro.' : 'Parti da zero. Una tecnica, un errore da correggere, una sessione alla volta.'}</p><img src="/avatar7.png" alt="" /></section>
+    {comic ? <MmaComboToday state={fighter} onOpen={openBlock} /> : <MmaWeeklyArchive key={revision} />}
     {weekly.friday && <div className="mma-reference-options mma-schedule-choice" role="group" aria-label="Giorno MMA">
       <button type="button" aria-pressed={!showFriday} onClick={()=>setPickedDay(2)}>Mercoledì</button>
       <button type="button" aria-pressed={Boolean(showFriday)} onClick={()=>setPickedDay(4)}>Venerdì</button>
     </div>}
     {showFriday ? <MmaFriday weekly={weekly} onOpen={openBlock}/> : <MmaWeekCard key={readChatId()+'/'+weekly.weekKey} state={fighter} now={now} onOpen={openBlock} weekly={weekly} />}
-    {(!showFriday || comboRequest) && <Suspense fallback={<p className="cut-fine">Carico le combo…</p>}><MmaComboLibrary request={comboRequest} onClosed={refresh} /></Suspense>}
+    {comic && <><MmaComboPath state={fighter} onOpen={openBlock} />{fighterPath}</>}
+    {!comic && (!showFriday || comboRequest) && comboLibrary}
     {/* tutto il resto, chiuso: il mercoledì basta la card sopra (25/11, «il coach è confusionario») */}
     <details className="mma-more"><summary>Allenamento libero e tutto il resto</summary>
     <MmaTodayCard state={fighter} now={now} onOpen={openBlock} onMinutes={(m) => { saveFighter({ minutes: m }); refresh(); }} onFreeze={(picks) => { freezeToday(picks); refresh(); }} />
@@ -101,7 +108,8 @@ export default function MmaAcademy({ onNavigate, weekly, initialDay, onFridayDon
     <div className="mma-signal"><div><small>IL TUO PERCORSO</small><strong>{practiced}/{mmaLessons.length}</strong><span>lezioni praticate</span></div><div className="mma-signal-mark"><ProtocolIcon name="mma" size={29} /></div></div>
     {lastSession && <section className="mma-last-session"><div><small>ULTIMA PRATICA</small><strong>{mmaLessons.find((item) => item.id === lastSession.lessonId)?.title || 'Lezione MMA'}</strong><span>{new Date(lastSession.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} · {lastSession.version === 2 ? `${lastSession.completed}/${lastSession.rounds} round` : `${lastSession.rounds || 3} round completati`}</span></div><div className="mma-last-score"><small>{lastSession.version === 2 ? 'TEMPO ATTIVO' : 'POSA MEDIA'}</small><strong>{lastSession.version === 2 ? `${Math.round(lastSession.activeMs / 60000)} min` : lastSession.score == null ? '—' : `${lastSession.score}%`}</strong></div></section>}
     {lastSession?.focus && <p className="mma-pro-recommendation"><strong>Da portare nella prossima seduta:</strong> {lastSession.focus}</p>}
-    <MmaFighterPath state={fighter} onToggleGym={(id) => { toggleGym(id); refresh(); }} />
+    {!comic && fighterPath}
+    {comic && <><MmaWeeklyArchive key={revision} />{comboLibrary}</>}
     <div className="cut-section-title mma-section-title"><span>IL VIAGGIO</span><span>BASE → PRATICA</span></div>
     <div className="mma-stage-list">{mmaStages.map((item, index) => <button key={item.id} onClick={() => chooseStage(index)} className={`mma-stage ${stage === index ? 'active' : ''} mma-tone-${item.tone}`}><span className="mma-stage-no">0{index + 1}</span><span><small>{item.period}</small><b>{item.name}</b></span><ChevronDown size={16} /></button>)}</div>
     <p className="mma-stage-goal">{mmaStages[stage].objective}</p>

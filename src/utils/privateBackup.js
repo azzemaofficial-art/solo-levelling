@@ -13,7 +13,7 @@ const restorePendingKey='solo_backup_recover_pending';
 export { archiveKey };
 export const backupEvent='solo-private-backup-state';
 const encoder=new TextEncoder(), decoder=new TextDecoder();
-const transient=['tg_sync','ls_version','auto_backup_meta','daily_restore_meta','archivio_verificato_v1'];
+const transient=['tg_sync','ls_version','auto_backup_meta','daily_restore_meta','archivio_verificato_v1','session_step','shop'];
 let state={phase:'idle'}, active, localSignature, replayDirty=true, queued=false, restoring=false;
 const allowed=()=>{
   try {
@@ -210,6 +210,10 @@ async function synchronize(restore,force) {
     publish({phase:'pending',message:'Progressi e diario salvati. Il backup dei replay riprende alla chiusura della camera.'});
     return;
   }
+  // Personaggio, diario, gusti e carichi sono già al sicuro: la data si segna ora, i replay seguono.
+  const stamp=(repCount,frameCount)=>{ try { localStorage.setItem(lastKey,JSON.stringify({at:Date.now(),repCount,frameCount})); } catch { /* memoria del telefono piena: la copia nel cloud è comunque fatta */ } };
+  const last=privateBackupState().saved;
+  stamp(last?.repCount || 0,last?.frameCount || 0);
   let repCount=0,frameCount=0;
   for (const session of await sessions()) {
     if (session.owner!==owner) continue;
@@ -225,15 +229,14 @@ async function synchronize(restore,force) {
       if (!docs.has(name)) {
         const record=await getFrames(rep.id);
         if (!record || !Array.isArray(record.saved) || record.saved.length!==rep.count)
-          throw new Error('Il replay locale è incompleto. La copia dei progressi è conservata.');
+          continue; // un replay rovinato non deve fermare gli altri
         await upload(name,await packFrames(record),docs);
       }
       frameCount+=rep.count || 0;
     }
   }
   check();
-  const saved={at:Date.now(),repCount,frameCount};
-  localStorage.setItem(lastKey,JSON.stringify(saved));
+  stamp(repCount,frameCount);
   if (restore) {
     localStorage.setItem(recoveryVersionKey,recoveryVersion);
     localStorage.removeItem(restorePendingKey);

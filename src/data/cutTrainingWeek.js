@@ -24,9 +24,10 @@ function setsOf(prescription) {
 function strengthDay(day, week, light, equipment) {
   if (equipment) day = {...day,...equipment,unica:true};
   const progression = strengthWeeks[week];
+  const full = day.unica && week >= 13 && week <= 15; // sedute da un'ora: serie intere
   const rows = light ? day.exercises.filter(([, , info]) => info.light) : day.exercises;
   const exercises = rows.map(([name, prescription, info]) => {
-    const cap = light ? 2 : info.block === 'Esplosività' && week === 11 ? 2 : progression.cap;
+    const cap = light ? 2 : info.block === 'Esplosività' && week === 11 ? 2 : full ? null : progression.cap;
     if (cap && setsOf(prescription) > cap) prescription = prescription.replace(setsPattern, cap + ' ×');
     if (!light && week === 11 && info.deloadMinutes) prescription = info.deloadMinutes+' min';
     return [name, prescription, info];

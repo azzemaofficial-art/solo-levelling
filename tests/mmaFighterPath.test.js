@@ -6,7 +6,7 @@ import { mmaLessons } from '../src/data/mmaPath.js';
 import { mmaCoaching } from '../src/data/mmaCoaching.js';
 import { SECRET_MOVES, PATH_KEY } from '../lib/mmaSecretPath.js';
 import { REFLEX_KEY, addSession, emptyHistory } from '../lib/mmaReflex.js';
-import { COMBO_SCORES_KEY, FIGHTER_KEY, GATES, blockDone, comboForToday, currentStage, fighterState, freezeToday, gatesOf, markTodayDone, pathSummary, planToday, readFighter, recordComboScore, saveReached, toggleGym } from '../lib/mmaFighterPath.js';
+import { COMBO_SCORES_KEY, FIGHTER_KEY, GATES, blockDone, comboForToday, comboToTry, COMBO_PATH, currentStage, fighterState, freezeToday, gatesOf, markTodayDone, pathSummary, planToday, readFighter, recordComboScore, saveReached, toggleGym } from '../lib/mmaFighterPath.js';
 
 const DAY = 86400000;
 const NOW = Date.parse('2026-10-21T18:00:00');
@@ -240,12 +240,28 @@ test('mercoledì: settimana giusta dalla data, piano finito dopo la 16', async (
   }
 });
 
+test('mercoledì di Emanuele: dalla settimana 12 quasi un’ora con lezione e due combo, gli altri restano com’erano', async () => {
+  const { weekPlan } = await import('../lib/mmaFighterPath.js');
+  for (let week = 10; week <= 16; week += 1) {
+    const at = Date.parse('2026-12-02T09:00:00') + (week - 10) * 7 * DAY;
+    const short = weekPlan({}, at), long = weekPlan({}, at, undefined, 'standard', true);
+    assert.ok(short.library.length > 0);
+    if (week < 12) { assert.deepEqual(long.blocks, short.blocks); continue; }
+    assert.equal(long.library.length, 0);
+    assert.equal(new Set(long.blocks.filter((b) => b.combo).map((b) => b.combo)).size, 2);
+    assert.ok(long.totalSec >= 45 * 60 && long.totalSec <= 65 * 60, `settimana ${week}: ${long.totalSec / 60} min`);
+    assert.equal(long.blocks.at(-1).id, 'cooldown');
+    assert.deepEqual(weekPlan({}, at, undefined, 'light', true).blocks, weekPlan({}, at, undefined, 'light').blocks);
+  }
+});
+
 test('mercoledì: ogni lezione, combo e video esiste davvero', async () => {
   const { mmaWeeks } = await import('../src/data/mmaWeeks.js');
   const { exerciseVideos } = await import('../src/data/exerciseVideos.js');
   assert.deepEqual(mmaWeeks.map((w) => w.week), [9, 10, 11, 12, 13, 14, 15, 16]);
   for (const w of mmaWeeks) {
     assert.ok(COMBOS.some((c) => c.id === w.combo), `combo ${w.combo}`);
+    if (w.week >= 12) assert.ok(w.nuova !== w.combo && COMBOS.some((c) => c.id === w.nuova), `combo nuova ${w.nuova}`);
     assert.ok(w.rounds || mmaLessons.some((l) => l.id === w.lesson), `lezione ${w.lesson}`);
     assert.ok(exerciseVideos[w.video]?.length, `video ${w.video}`);
     assert.ok(['front', 'side'].includes(w.phone));
@@ -281,4 +297,12 @@ test('dalla settimana 10 il calendario usa i secondi del timer e passa al coach 
       assert.ok(plan.totalSec>=1800);
     }
   }
+});
+
+test('percorso combo: prima quelle della settimana, poi la prossima non ancora pulita', () => {
+  assert.equal(COMBO_PATH.length, COMBOS.length);
+  assert.equal(comboToTry({}, {}, 12).combo.id, '1-2-3');
+  assert.equal(comboToTry({ comboScores: clean(['1-2-3']) }, {}, 12).combo.id, '1-2');
+  assert.equal(comboToTry({}, { '1-2-3': 1, '1-2': 1 }, 12).combo.id, '1-1-2');
+  assert.equal(comboToTry({}, Object.fromEntries(COMBOS.map((c) => [c.id, 1])), 12).why, 'RIPASSO');
 });

@@ -6,6 +6,7 @@ import DragonSky, { summonChase, summonDragon } from './components/DragonSky';
 import { applyCutRemote } from './utils/cutSync';
 import { parseFamilyLink, openFamilyLink, readConnection } from './utils/familyMenuLink';
 import { usesFixedMenu, usesMassPlan } from './utils/fuelPlan';
+import { motionAllowed } from './utils/motion';
 import { playSfx } from './utils/sfx';
 import { formatAiErrorDetail, requestSystemAI, subscribeAiStatus } from './utils/aiClient';
 import { runStorageMigrations } from './utils/storageMigrations';
@@ -727,7 +728,11 @@ useEffect(() => { writeLocal('shadow_monarch_macros', JSON.stringify(macroGoals)
   // Cut e draghi sono solo transform/opacity: niente modalità leggera automatica sui
   // telefoni (quella serve agli effetti pesanti del System). Si spengono solo con
   // FX lite scelto a mano o con "riduci movimento" di sistema.
-  const cutFxLite = fxMode === 'lite' || prefersReducedMotion;
+  const cutFxLite = fxMode === 'lite' || (prefersReducedMotion && !motionAllowed());
+  // Le cinque pagine di Emanuele scorrono anche sul telefono: solo transform e opacity.
+  const comic = usesFixedMenu(localStorage.getItem('shadow_monarch_tg_chat_id'));
+  const comicPage = comic && ['cut', 'food', 'program', 'mma', 'progress'].includes(activePage);
+  const calmPage = comicPage ? cutFxLite : shouldReduceFx;
   // Draghi: 'auto' segue le regole sopra; 'on' li mostra anche con Riduci movimento / FX lite
   // (scelta esplicita dell'utente, vince sul sistema); 'off' li spegne.
   const [dragonMode, setDragonMode] = useState(() => {
@@ -986,7 +991,7 @@ useEffect(() => { writeLocal('shadow_monarch_macros', JSON.stringify(macroGoals)
     });
   }, []);
   const handleTabChange = (nextPage, options) => {
-    if (nextPage === 'mma') setMmaDay(options?.mmaDay ?? null);
+    if (nextPage === 'mma' || nextPage === 'program') setMmaDay(options?.mmaDay ?? null);
     if (nextPage === activePage) {
       setMenuOpen(false);
       return;
@@ -1511,8 +1516,8 @@ useEffect(() => { writeLocal('shadow_monarch_macros', JSON.stringify(macroGoals)
 
   return (
     <div
-      className={`app-shell-fs gameframe-shell premium-shell system-scanlines neon-cinema theme-${activePage} ${['cut', 'food', 'program', 'mma', 'progress'].includes(activePage) ? 'cut-app-shell' : ''} ${shouldReduceFx ? 'fx-lite' : ''} ${cutFxLite ? 'cut-fx-lite' : ''} ${dragonMode === 'on' ? 'dragons-forced' : ''} max-w-[390px] mx-auto bg-void-black relative shadow-2xl overflow-hidden border-x border-white/5 flex flex-col`}>
-      {showIntro && activePage === 'system' && <NeuralIntro onDone={() => setShowIntro(false)} />}
+      className={`app-shell-fs gameframe-shell premium-shell system-scanlines neon-cinema theme-${activePage} ${['cut', 'food', 'program', 'mma', 'progress'].includes(activePage) ? 'cut-app-shell' : comic ? 'comic-old' : ''} ${shouldReduceFx ? 'fx-lite' : ''} ${cutFxLite ? 'cut-fx-lite' : ''} ${dragonMode === 'on' ? 'dragons-forced' : ''} max-w-[390px] mx-auto bg-void-black relative shadow-2xl overflow-hidden border-x border-white/5 flex flex-col`}>
+      {showIntro && !comic && activePage === 'system' && <NeuralIntro onDone={() => setShowIntro(false)} />}
       {tgBindPrompt ? (
         <div className="fixed inset-0 z-[999] bg-black/95 backdrop-blur-sm p-5 flex flex-col items-center justify-center gap-4 text-center">
           <p className="text-[10px] uppercase tracking-[0.3em] text-cyan-300">Chi sei?</p>
@@ -1613,7 +1618,7 @@ useEffect(() => { writeLocal('shadow_monarch_macros', JSON.stringify(macroGoals)
           {aiStatusDetail}
         </div>
       ) : null}
-      {contextualReminder && !['cut', 'food', 'program', 'mma', 'progress', 'coach'].includes(activePage) ? (
+      {contextualReminder && !comic && !['cut', 'food', 'program', 'mma', 'progress', 'coach'].includes(activePage) ? (
         <div className="absolute top-10 right-2 z-[80] max-w-[230px] border border-amber-300/40 bg-black/70 p-2 backdrop-blur-md">
           <p className="text-[9px] uppercase tracking-widest text-amber-200">{contextualReminder.title}</p>
           <p className="text-[10px] text-amber-100 mt-1">{contextualReminder.text}</p>
@@ -1767,7 +1772,7 @@ useEffect(() => { writeLocal('shadow_monarch_macros', JSON.stringify(macroGoals)
           </div>
         </div>
       ) : null}
-      {!onboardingState.done && activePage === 'systemplus' ? (
+      {!onboardingState.done && !comic && activePage === 'systemplus' ? (
         <div className="absolute inset-0 z-[95] flex items-end bg-black/70 p-3">
           <div className="w-full rounded-sm border border-cyan-300/40 bg-black/90 p-4">
             <p className="text-[9px] uppercase tracking-[0.25em] text-cyan-200">Onboarding</p>
@@ -1835,13 +1840,13 @@ useEffect(() => { writeLocal('shadow_monarch_macros', JSON.stringify(macroGoals)
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={activePage}
-              initial={shouldReduceFx ? false : { opacity: 0, x: pagesOrder.indexOf(activePage) >= lastPageIndex ? 30 : -30, y: 8, scale: 0.982, filter: 'blur(5px)' }}
-              animate={shouldReduceFx ? { opacity: 1, x: 0, y: 0, scale: 1, filter: 'none' } : { opacity: 1, x: 0, y: 0, scale: 1, filter: 'blur(0px)' }}
-              exit={shouldReduceFx ? { opacity: 0, x: 0, y: 0, scale: 1, filter: 'none' } : { opacity: 0, x: pagesOrder.indexOf(activePage) >= lastPageIndex ? -30 : 30, y: -8, scale: 0.982, filter: 'blur(5px)' }}
-              transition={shouldReduceFx ? { duration: 0.14, ease: 'linear' } : { duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+              initial={calmPage ? false : { opacity: 0, x: pagesOrder.indexOf(activePage) >= lastPageIndex ? 30 : -30, y: 8, scale: 0.982, filter: comicPage ? 'none' : 'blur(5px)' }}
+              animate={calmPage ? { opacity: 1, x: 0, y: 0, scale: 1, filter: 'none' } : { opacity: 1, x: 0, y: 0, scale: 1, filter: comicPage ? 'none' : 'blur(0px)' }}
+              exit={calmPage ? { opacity: 0, x: 0, y: 0, scale: 1, filter: 'none' } : { opacity: 0, x: pagesOrder.indexOf(activePage) >= lastPageIndex ? -30 : 30, y: -8, scale: 0.982, filter: comicPage ? 'none' : 'blur(5px)' }}
+              transition={calmPage ? { duration: 0.14, ease: 'linear' } : comicPage ? { duration: 0.24, ease: [0.16, 1, 0.3, 1] } : { duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
               className={`min-h-full page-shell page-shell-${activePage}`}
             >
-            {['cut', 'food', 'program', 'mma', 'progress'].includes(activePage) && <CutPlan view={activePage === 'cut' ? 'today' : activePage} mmaDay={mmaDay} onNavigate={handleTabChange} systemLogs={systemLogs} onGainXp={grantCutXp} onFoodEvent={applyTgImport} onFuelTargets={applyFuelTargets} />}
+            {['cut', 'food', 'program', 'mma', 'progress'].includes(activePage) && <CutPlan view={activePage === 'cut' ? 'today' : activePage} mmaDay={mmaDay} onNavigate={handleTabChange} systemLogs={systemLogs} level={playerStats.level} onGainXp={grantCutXp} onFoodEvent={applyTgImport} onFuelTargets={applyFuelTargets} />}
             {activePage === 'system' && (
               <SystemHub
                 systemLogs={systemLogs}
@@ -1956,7 +1961,7 @@ useEffect(() => { writeLocal('shadow_monarch_macros', JSON.stringify(macroGoals)
           </div>
         </>
       ) : null}
-      {!['cut', 'food', 'program', 'mma', 'progress'].includes(activePage) && <div className="pointer-events-none absolute top-11 left-1/2 z-[82] -translate-x-1/2 rounded-full border border-fuchsia-300/40 bg-black/55 px-3 py-1 backdrop-blur-md">
+      {!comic && !['cut', 'food', 'program', 'mma', 'progress'].includes(activePage) && <div className="pointer-events-none absolute top-11 left-1/2 z-[82] -translate-x-1/2 rounded-full border border-fuchsia-300/40 bg-black/55 px-3 py-1 backdrop-blur-md">
         <p className="text-[9px] uppercase tracking-[0.22em] text-fuchsia-200">Combo {comboProgress.count}/3</p>
       </div>}
       {!['cut', 'food', 'program', 'mma', 'progress'].includes(activePage) && <div key={`surge-${surgeKey}`} className={`pointer-events-none absolute inset-0 z-[84] shadow-surge ${!shouldReduceFx && surgeKey > 0 ? 'shadow-surge-active' : ''}`}>
@@ -2154,6 +2159,8 @@ useEffect(() => { writeLocal('shadow_monarch_macros', JSON.stringify(macroGoals)
 
       {/* ⚔ Maestria globale 0-100 — fissa sopra la nav */}
       {!['cut', 'food', 'program', 'mma', 'progress', 'coach'].includes(activePage) && <GlobalMasteryBar />}
+
+      {comicPage && !calmPage && tapPulseTick > 0 && <span key={`wipe-${activePage}`} className="cx-wipe" aria-hidden="true" style={{ '--wc': { cut: '#ff6a1a', food: '#ffd60a', program: '#ff3347', mma: '#2ee6d6', progress: '#ffd60a' }[activePage] }}><i /><i /></span>}
 
       {/* Barra delle cinque sezioni principali */}
       <nav

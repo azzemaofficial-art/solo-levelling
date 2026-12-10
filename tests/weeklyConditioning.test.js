@@ -93,14 +93,15 @@ test('Unica personale dal martedì della settimana 10, con scarico, storico e di
   assert.deepEqual(firstTuesday.exercises,plan(10)[1].exercises);
   assert.ok(trainingText('2026-12-01',{},EMANUELE_CHAT_ID).includes('Chest press alla Unica'));
   assert.equal(unicaStrengthForDate('2026-12-05').weekIndex,9);
+  for (const week of [13,14,15]) for (const index of [1,5]) assert.equal(plan(week)[index].duration,'≈ 60 min');
   for (const week of [10,11,12,16]) {
     const days=plan(week),other=plan(week,-1,false);
     for (const index of [0,2,3,4,6]) assert.deepEqual(days[index],other[index]);
     for (const index of [1,5]) {
       const full=days[index],light=plan(week,index)[index];
       assert.equal(full.unica,true);assert.ok(!other[index].unica);
-      assert.match(full.duration,/^≈ 4[0-5] min$/);
-      assert.match(light.duration,/^≈ 3\d min$/);
+      assert.match(full.duration,week<12 ? /^≈ 4[0-5] min$/ : /^≈ (5\d|60) min$/);
+      assert.match(light.duration,week<12 ? /^≈ 3\d min$/ : /^≈ [34]\d min$/);
       assert.ok(full.exercises.length>light.exercises.length);
       assert.ok(full.exercises.every(([name])=>videosFor(name).length>0));
       for (const [name,dose,info] of full.exercises) {

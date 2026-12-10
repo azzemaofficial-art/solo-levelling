@@ -32,10 +32,9 @@ test('la whey al cioccolato-wafer è dentro almeno 4 ricette ogni settimana, mai
   assert.ok(!menu16Dishes.some((d) => d.whey && /piatto|pesce|calcio|pollo-riso/.test(d.family)));
 });
 
-test('supercut: dalla 14 si mangia meno, dalla 15 niente sgarri', () => {
+test('ultime settimane: dosi piene fino alla fine, dalla 15 niente sgarri', () => {
   const avg = (w) => menu16Weeks[w].reduce((a, d) => a + d.slots.reduce((b, s) => b + dish(s).kcal, 0), 0) / 7;
-  assert.ok(avg(7) < avg(6) - 100);
-  assert.ok(avg(8) < avg(7) - 100);
+  for (const w of [5, 6, 7, 8, 9]) assert.ok(avg(w) > 2250, 'settimana ' + (w + 7) + ' troppo bassa');
   for (const w of [8, 9]) for (const d of menu16Weeks[w]) for (const s of d.slots) assert.doesNotMatch(s.meal, /McDonald|Pizza|cocktail|Gocciole/);
 });
 

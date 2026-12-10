@@ -136,7 +136,7 @@ def build(seed):
     humm = R['hummus-proteico-con-pita']
     used = collections.Counter(); W = []; ib = 0
     for w in range(7, 17):
-        ph = 's' if w >= 14 else 'm'; nosg = w >= 15
+        ph = 'm'; nosg = w >= 15  # niente supercut dal 10/12/2026: stesse dosi fino alla fine, si tolgono solo gli sgarri
         rec = lambda r: {**FIT[r['id'], ph], 'fisso': False, 'red': r['red'], 'leg': r['leg'], 'tuna': r['tuna'], 'pesce': r['fonte'] == 'pesce', 'fam': famiglia(r), 'phase': ph}
         mod, thd = mon[(w - 7) % len(mon)], thu[(w - 7) % len(thu)]
         if mod['red'] and thd['red']: raise ValueError  # con cavallo e McDonald's sarebbero 4 rosse
@@ -168,6 +168,9 @@ def build(seed):
         ]
         for d, day in enumerate(days):
             if d == 6 and not nosg: day.insert(2, ('Spuntino', fx('f_shake0')))
+            if w >= 12 and d == 2: day.append(('Dopo MMA', fx('f_shake0')))
+            if nosg and d == 4: day.insert(2, ('Spuntino', rec(snacks[w % len(snacks)])))
+            if nosg and d == 6: day.insert(2, ('Merenda', rec(snacks[(w + 2) % len(snacks)]))); day.append(('Prima di dormire', fx('f_shake0')))
             lack = lambda D: sum(m['fv'] for _, m in D) < 400 or sum(m['fib'] for _, m in D) < 25
             if lack(day):
                 day.append(('Contorno', fx('f_contorno')))
@@ -185,7 +188,7 @@ def score(W):
     return bad
 
 best = None
-for s in range(800):
+for s in (31,):  # seme bloccato: cambiarlo rimescola i piatti delle settimane già in corso
     try: W = build(s)
     except (ValueError, StopIteration): continue
     x = score(W)
@@ -200,8 +203,8 @@ for i, wk in enumerate(W):
     for d, day in enumerate(wk):
         k = sum(m['kcal'] for _, m in day); p = sum(m['p'] for _, m in day); totali.append((k, p, sum(m['fib'] for _, m in day), sum(m['fv'] for _, m in day)))
         note = None
-        if d == 0 and n == 14: note = 'Supercut, dal 28/12: meno cereali e condimenti, stesse proteine. Gli sgarri restano ancora per questa settimana.'
-        if d == 0 and n == 15: note = 'Ultime due settimane: niente McDonald’s, pizza, cocktail e Gocciole.'
+        if d == 0 and n == 14: note = 'Da qui alla fine le dosi restano le stesse: così perdi grasso e tieni i muscoli. Gli sgarri restano ancora per questa settimana.'
+        if d == 0 and n == 15: note = 'Ultime due settimane: niente McDonald’s, pizza, cocktail e Gocciole. In più, uno spuntino il venerdì e la domenica.'
         if d in (0, 3) and note is None: note = 'Calcio alle 21:30: i carboidrati stanno nella cena delle 18:45 e nel pre-partita. Creatina a fine partita, nello shake.'
         days.append({'day': DN[d], 'target': round(k / 50) * 50, 'note': note, 'slots': [{'id': m['id'], 'label': l, 'meal': next(x for x in DISHES if x['id'] == m['id'] and x['phase'] == m['phase'])['meal'] if not m['fisso'] else m['meal'], 'image': (f"/recipes/{m['id']}.webp" if not m['fisso'] else m['image']), 'family': m.get('fam'), 'phase': m.get('phase')} for l, m in day]})
         for _, m in day:

@@ -108,3 +108,23 @@ test('un diario Telegram sospeso o illeggibile conserva l’ultimo dato e differ
   const empty=await fetchTelegramLogs(7,async()=>({ok:true,json:async()=>({logs:[]})}));
   assert.deepEqual(telegramSyncStatus(empty,prior,'04/12',789),{ts:789,ok:true,count:0,kcal:0});
 });
+
+test('gusti, piatti scelti, carichi e combo imparate si uniscono voce per voce e il telefono vince',()=>{
+  const combos='shadow_monarch_mma_combos_v1';
+  const local=data('a',{[c]:{mealPrefs:{pita:'down'},liftWeeks:{11:{Rematore:'20 kg'}},completed:{}},[combos]:{jab:true}});
+  const old=data('a',{[c]:{mealPrefs:{pita:'up',poke:'super'},mealPicks:{'9-1-Pranzo':'poke'},lifts:{Affondi:'10 kg'},liftWeeks:{11:{Rematore:'18 kg',Affondi:'8 kg'}}},[combos]:{cross:true}});
+  const merged=mergedProgress(local,[{data:old}],'a'), cut=JSON.parse(merged[c]);
+  assert.deepEqual(cut.mealPrefs,{pita:'down',poke:'super'});
+  assert.deepEqual(cut.mealPicks,{'9-1-Pranzo':'poke'});
+  assert.deepEqual(cut.lifts,{Affondi:'10 kg'});
+  assert.deepEqual(cut.liftWeeks,{11:{Rematore:'20 kg',Affondi:'8 kg'}});
+  assert.deepEqual(JSON.parse(merged[combos]),{jab:true,cross:true});
+});
+
+test('gettoni, casse e record del fumetto tornano dal cloud anche se il telefono ha già ripreso a giocare',()=>{
+  const k='shadow_monarch_comic_v1';
+  const local=data('a',{[k]:{spent:1,best:{timing:9},seen:{'2026-12-10':true}}});
+  const copy={data:data('a',{[k]:{spent:4,best:{timing:5,dodge:30},chests:{10:true}}})};
+  assert.deepEqual(JSON.parse(mergedProgress(local,[copy],'a')[k]),
+    {spent:4,best:{timing:9,dodge:30},chests:{10:true},seen:{'2026-12-10':true}});
+});

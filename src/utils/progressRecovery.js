@@ -11,11 +11,18 @@ const logs = prefix + 'logs', academy = prefix + 'mma_academy_v1', workouts = wo
 const secret = prefix + 'mma_secret_path_v1', fighter = prefix + 'mma_fighter_v1', scores = prefix + 'mma_combo_scores_v1';
 export const historyKeys = [prefix + 'auto_backups', prefix + 'daily_restore_points'];
 const excluded = new Set([...historyKeys, prefix + 'auto_backup_meta', prefix + 'daily_restore_meta', prefix + 'mma_train_queue']);
-const speed = prefix + 'mma_speed_v1', reflex = prefix + 'mma_reflex_v1';
-const recoveryKeys = [training, cut, stats, logs, workouts, academy, fighter, secret, scores, speed, reflex];
+const speed = prefix + 'mma_speed_v1', reflex = prefix + 'mma_reflex_v1', combos = prefix + 'mma_combos_v1', comic = prefix + 'comic_v1';
+const recoveryKeys = [training, cut, stats, logs, workouts, academy, fighter, secret, scores, speed, reflex, combos, comic];
 const obj = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const array = value => Array.isArray(value) ? value : [];
 const parse = (raw, fallback) => { try { return JSON.parse(raw) ?? fallback; } catch { return fallback; } };
+// Piatti votati, piatti scelti e carichi: si uniscono voce per voce, il dato sul telefono vince.
+const cutMaps = ['mealPrefs','mealPicks','lifts','liftWeeks'];
+const joinMaps = (older, newer) => Object.fromEntries(cutMaps.filter(k=>obj(older?.[k]) || obj(newer?.[k])).map(k=>{
+  const joined = {...older?.[k],...newer?.[k]};
+  if (k==='liftWeeks') for (const week of Object.keys(joined)) joined[week] = {...older?.[k]?.[week],...newer?.[k]?.[week]};
+  return [k,joined];
+}));
 const isoDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 export const backupKey = key => typeof key === 'string' && (key.startsWith(prefix) || key.startsWith('shadow_mma_club_review_') || key.startsWith('shadow_mma_friday_') || key.startsWith('shadow_mma_conditioning_dose_') || key==='shadow_body_zone_calibration') &&
   !excluded.has(key) && !key.startsWith(prefix + 'cloud_') && !/api[_-]?key|access_token|refresh_token|password/i.test(key);
@@ -147,11 +154,15 @@ function mergeKey(key, current, saved) {
     for (const id of Object.keys(drills)) drills[id]=union(now.drills?.[id],saved.drills?.[id],r=>r.at || rowId(r)).sort((a,b)=>a.at-b.at);
     return {...saved,...now,drills};
   }
-  if (key === cut) return {...saved,...now, completed:{...saved.completed,...now.completed},
+  if (key === cut) return {...saved,...now, ...joinMaps(saved,now), completed:{...saved.completed,...now.completed},
     xpAwarded:{...saved.xpAwarded,...now.xpAwarded},
     progress:union(now.progress, saved.progress, r=>r.id || JSON.stringify([r.date,r.weight,r.waist,r.pushups,r.pullups,r.load]), r=>obj(r)&&isoDate(r.date)).sort((a,b)=>a.date.localeCompare(b.date))};
   if (key === academy) return {...saved,...now, done:{...saved.done,...now.done},
     history:union(now.history, saved.history, rowId).sort((a,b)=>String(b.date).localeCompare(String(a.date)))};
+  if (key === comic) { // gettoni, casse e record dei giochi: vince sempre il più alto
+    const most = (a, b) => Object.fromEntries(Object.keys({...a,...b}).map(k=>[k,Math.max(finite(a?.[k]),finite(b?.[k]))]));
+    return {...saved,...now, spent:Math.max(finite(saved.spent),finite(now.spent)), best:most(saved.best,now.best), chests:{...saved.chests,...now.chests}, seen:{...saved.seen,...now.seen}};
+  }
   if (key === secret) return {...saved,...now, learned:{...saved.learned,...now.learned}};
   if (key === fighter) return {...saved,...now, gym:{...saved.gym,...now.gym}, reached:Math.max(finite(now.reached),finite(saved.reached))};
   return {...saved,...now};
@@ -163,7 +174,7 @@ export function progressCounts(data) {
   return { workouts:array(read(training)).length, measures:array(c?.progress).length, level:level(s), exp:finite(s?.exp),
     loggedDays:array(read(logs)).filter(meaningfulLog).length, sessions:array(a?.history).length,
     metrics:array(read(logs)).filter(meaningfulLog).reduce((n,r)=>n+Object.entries(r).filter(([k,v])=>!k.startsWith('_') && (v===true || typeof v==='number' && v>0)).length,0),
-    other:array(read(workouts)).length + array(read(speed)?.sessions).length + Object.values(read(reflex)?.drills || {}).reduce((n,v)=>n+array(v).length,0) + [c?.completed,c?.xpAwarded,a?.done,read(secret)?.learned,read(fighter)?.gym,read(scores)].reduce((n,m)=>n+Object.values(m || {}).filter(Boolean).length,0) + finite(read(fighter)?.reached) };
+    other:array(read(workouts)).length + array(read(speed)?.sessions).length + Object.values(read(reflex)?.drills || {}).reduce((n,v)=>n+array(v).length,0) + [c?.completed,c?.xpAwarded,a?.done,read(secret)?.learned,read(fighter)?.gym,read(scores),read(combos),read(comic)?.chests,read(comic)?.best,...cutMaps.map(k=>c?.[k])].reduce((n,m)=>n+Object.values(m || {}).filter(Boolean).length,0) + finite(read(fighter)?.reached) };
 }
 export const hasProgress = data => Object.entries(progressCounts(data)).some(([key, n]) => n > (key === 'level' ? 1 : 0));
 export function mergedProgress(current, copies, owner) {
@@ -256,7 +267,8 @@ export function restorePrivateData(copies, storage = localStorage) {
     if (copy.data[cut]) {
       const saved=parse(copy.data[cut],{}), local=parse(current[cut],{});
       const merged=fresh ? {...local,...saved} : {...saved,...local};
-      for (const k of ['mealPrefs','mealPicks','completed','xpAwarded'])
+      Object.assign(merged,fresh ? joinMaps(local,saved) : joinMaps(saved,local));
+      for (const k of ['completed','xpAwarded'])
         merged[k]=fresh ? {...local[k],...saved[k]} : {...saved[k],...local[k]};
       base[cut]=JSON.stringify(merged);
     }
