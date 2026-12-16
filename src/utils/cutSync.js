@@ -14,18 +14,24 @@ const mondayIndex = (isoDate) => (new Date(`${isoDate}T12:00:00`).getDay() + 6) 
 
 // A second tab may have recorded a workout since this screen was opened.
 // Apply just this screen's edits to the latest stored version.
+function mergeEdits(old, value, stored, nested = false) {
+  const field = {...stored};
+  for (const id of new Set([...Object.keys(old || {}), ...Object.keys(value)])) {
+    if (JSON.stringify(old?.[id]) === JSON.stringify(value[id])) continue;
+    if (!Object.hasOwn(value, id)) delete field[id];
+    else if (nested && value[id]) field[id] = mergeEdits(old?.[id], value[id], stored?.[id]);
+    else field[id] = value[id];
+  }
+  return field;
+}
+
 export function updateCutSnapshot(before, after, stored) {
   const result = {...stored};
   for (const [key,value] of Object.entries(after)) {
     const old = before[key];
     if (JSON.stringify(value) === JSON.stringify(old)) continue;
-    if (['completed','xpAwarded','mealPicks','mealPrefs'].includes(key) && value && !Array.isArray(value) && typeof value === 'object') {
-      const field = {...stored[key]};
-      for (const id of new Set([...Object.keys(old || {}),...Object.keys(value)])) {
-        if (JSON.stringify(old?.[id]) === JSON.stringify(value[id])) continue;
-        if (Object.hasOwn(value,id)) field[id] = value[id]; else delete field[id];
-      }
-      result[key] = field;
+    if (['completed','xpAwarded','mealPicks','mealPrefs','lifts','liftWeeks'].includes(key) && value && !Array.isArray(value) && typeof value === 'object') {
+      result[key] = mergeEdits(old, value, stored[key], key === 'liftWeeks');
     } else if (key === 'progress' && Array.isArray(value)) {
       const prior = new Set((Array.isArray(old) ? old : []).map(r=>JSON.stringify(r)));
       const incoming = new Set(value.map(r=>JSON.stringify(r)));

@@ -1,6 +1,7 @@
 import { getFrames, repetitions, replayPhotoBlob, restoreReplayRecord, sessions } from '../../lib/mmaReplay.js';
 import { cameraReplay, reviewExcerpt } from '../../lib/archivedCamera.js';
 import { readConnection } from './familyMenuLink.js';
+import { backupLiftCount } from './liftMemory.js';
 import { cloudPull, getCloudSession } from './cloudSync.js';
 import { EMANUELE_CHAT_ID as owner } from './fuelPlan.js';
 import { announceProgressRestore, archiveKey, archivedWorkouts, checkpoint, createBackupPayload, hasProgress, ownerKey,
@@ -205,15 +206,17 @@ async function synchronize(restore,force) {
   let recovered=0;
   if (restore) recovered=await pull(docs);
   const data=coreData(); await upload(core,data,docs);
+  // Solo dopo la conferma del profilo. Nel frattempo il telefono potrebbe
+  // già contenere un altro peso: conta la copia inviata, non la memoria live.
+  const liftCount=backupLiftCount(data);
+  const stamp=(repCount,frameCount)=>{ try { localStorage.setItem(lastKey,JSON.stringify({at:Date.now(),liftCount,repCount,frameCount})); } catch { /* la ricevuta locale può non avere spazio */ } };
+  const last=privateBackupState().saved;
+  stamp(last?.repCount || 0,last?.frameCount || 0);
   if (deferReplay) {
     localSignature=JSON.stringify(data); replayDirty=true;
     publish({phase:'pending',message:'Progressi e diario salvati. Il backup dei replay riprende alla chiusura della camera.'});
     return;
   }
-  // Personaggio, diario, gusti e carichi sono già al sicuro: la data si segna ora, i replay seguono.
-  const stamp=(repCount,frameCount)=>{ try { localStorage.setItem(lastKey,JSON.stringify({at:Date.now(),repCount,frameCount})); } catch { /* memoria del telefono piena: la copia nel cloud è comunque fatta */ } };
-  const last=privateBackupState().saved;
-  stamp(last?.repCount || 0,last?.frameCount || 0);
   let repCount=0,frameCount=0;
   for (const session of await sessions()) {
     if (session.owner!==owner) continue;

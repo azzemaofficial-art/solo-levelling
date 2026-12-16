@@ -30,6 +30,8 @@ import TrainingLog, { useTrainingLog } from '../components/TrainingLog';
 import { StrengthPanel, ThisWeekCard, WeeksHistory, YearStats } from '../components/WeeksPanel';
 import { PLAN_START, planWeekIndex, weekMonday, weekRangeLabel } from '../utils/planWeeks';
 import { cutTrainingForWeek, previousLift } from '../data/cutTrainingWeek';
+import LiftField from '../components/LiftField';
+import { confirmLifts, liftEntry, liftFor, recordLift, tracksLift } from '../utils/liftMemory';
 import { weekPlan } from '../../lib/mmaFighterPath.js';
 import { FRIDAY_TITLE, fridayDateFor } from '../../lib/mmaFriday.js';
 import useWeeklyConditioning from '../hooks/useWeeklyConditioning';
@@ -130,6 +132,7 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
   const [profileError, setProfileError] = useState('');
   const [profileSaved, setProfileSaved] = useState(false);
   const [saved, setSaved] = useState(readSaved);
+  const [beforeFailedSave, setBeforeFailedSave] = useState(null);
   const previousSaved = useRef(saved);
   // Pasti si apre sempre sulla settimana in corso, non sull'ultima guardata
   const [selectedWeek, setWeek] = useState(() => massPlan && !family.reader ? massaWeekIndex() : planWeekIndex());
@@ -283,11 +286,15 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     return () => window.removeEventListener('keydown', onKey);
   }, [selectedRecipe]);
   const [videoId, setVideoId] = useState('1763945815001');
-  useEffect(() => {
+  function persistPlan() {
     const next = {...saved, ...(!family.reader && {week}), trainingWeek};
-    const updated = updateCutSnapshot(previousSaved.current, next, readSaved());
-    if (writeLocal(KEY,JSON.stringify(updated))) previousSaved.current = next;
-  }, [saved, week, trainingWeek, family.reader]);
+    const stored = readSaved();
+    const updated = updateCutSnapshot(previousSaved.current, next, stored);
+    const written = writeLocal(KEY, JSON.stringify(updated));
+    setBeforeFailedSave(written ? null : stored);
+    if (written) previousSaved.current = next;
+  }
+  useEffect(persistPlan, [saved, week, trainingWeek, family.reader]);
   // Promemoria Telegram serali (lib/cutReminders.js via remind): il server riceve solo
   // due date, e solo quando cambiano. Senza chat_id collegato non parte nulla.
   const lastWeighDate = [...(saved.progress || [])].reverse().find((entry) => entry.weight)?.date || null;
@@ -360,6 +367,7 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
   const currentPhase = massPlan ? massaPhaseOf(shownWeek) : phases[shownWeek < 7 ? 0 : shownWeek < 10 ? 1 : shownWeek === 10 ? 2 : shownWeek < 13 ? 3 : 4];
   const completed = saved.completed || {};
   const sessionKey = scheduledDay.fridayDate ? 'mma-friday-' + scheduledDay.fridayDate : `${trainingWeek}-${day}`;
+  const liftSlot = { week: shownWeek + 1, currentWeek: currentWeek + 1, day: massPlan ? day : null };
   const scheduledDate = scheduledDay.fridayDate || dateOfWeekday(day, weekMonday(trainingWeek, planStart));
   const guided = personalPlan && shownExercises?.length > 0 && !scheduledDay.weeklyMma && !scheduledDay.fridayDate;
   const canMakeUpToday = scheduledDay.unica && !completed[sessionKey] &&
@@ -378,7 +386,10 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
   };
   const completeSession = (performedDate = scheduledDate) => {
     const nowDone = !completed[sessionKey];
-    setSaved((prev) => ({ ...prev, completed: { ...prev.completed, [sessionKey]: nowDone } }));
+    setSaved((prev) => ({
+      ...(nowDone ? confirmLifts(prev, liftSlot, shownExercises) : prev),
+      completed: { ...prev.completed, [sessionKey]: nowDone },
+    }));
     const entry = { kind: kindForSession(scheduledDay.type), title: scheduledDay.short };
     if (nowDone) {
       logWorkout({ ...entry, date: performedDate, scheduledDate, minutes: scheduledDay.scheduledMinutes ?? durationMinutes(scheduledDay.duration) });
@@ -396,24 +407,12 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     rewardOnce('session-' + key, XP.session, FRIDAY_TITLE + ' completata');
   }
   function liftField(name) {
-    const number = shownWeek + 1;
-    const prior = scheduledDay.weeklyStrength && previousLift(saved.liftWeeks, number, name, scheduledDay.baselineWeek);
-    const value = scheduledDay.weeklyStrength ? saved.liftWeeks?.[number]?.[name] : saved.lifts?.[name];
-    return <>
-      {prior && <small className="cut-exercise-cue">Settimana {prior.week} · {prior.value}</small>}
-      {!prior && scheduledDay.weeklyStrength && !value && saved.lifts?.[name] &&
-        <small className="cut-exercise-cue">Ultimo carico annotato · {saved.lifts[name]}</small>}
-      <input className="cut-lift" aria-label={'Carico e ripetizioni · ' + name} placeholder={scheduledDay.unica ? "Kg × ripetizioni · eventuale regolazione" : "Carico × ripetizioni, es. 16 kg × 12"} value={value || ''}
-        onChange={event => {
-          const text = event.target.value.slice(0, 40);
-          setSaved(prev => {
-            const next = { ...prev };
-            if (!scheduledDay.weeklyStrength || shownWeek === currentWeek) next.lifts = { ...prev.lifts, [name]: text };
-            if (scheduledDay.weeklyStrength) next.liftWeeks = { ...prev.liftWeeks, [number]: { ...prev.liftWeeks?.[number], [name]: text } };
-            return next;
-          });
-        }}/>
-    </>;
+    const baseline = scheduledDay.weeklyStrength && liftSlot.week === 16 &&
+      previousLift(saved.liftWeeks, liftSlot.week, name, scheduledDay.baselineWeek);
+    const failed = beforeFailedSave && liftEntry(beforeFailedSave, liftSlot, name) !== liftEntry(saved, liftSlot, name);
+    return <LiftField key={sessionKey + name} name={name} lift={liftFor(saved, liftSlot, name)}
+      baseline={baseline} onRetry={failed ? persistPlan : null}
+      onSave={text => setSaved(prev => recordLift(prev, liftSlot, name, text))} />;
   }
   const saveMeasure = (event) => {
     event.preventDefault();
@@ -462,7 +461,7 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
   };
 
   const planInfo = view === 'program' && <>
-      <p className="cut-fine">{scheduledDay.unica ? 'Tocca ▶ accanto a ogni esercizio per vedere la tecnica. Sotto le serie annota peso, ripetizioni e regolazione della Unica per ritrovarli la settimana successiva.' : massPlan ? 'Scrivi il carico sotto ogni esercizio: più ripetizioni o più peso con la stessa tecnica vuol dire che stai crescendo. Quando arrivi in cima alle ripetizioni in tutte le serie, aumenta.' : 'Finché sei in deficit il muscolo cresce poco per tutti: se braccia e cosce non calano e le ripetizioni salgono, sta funzionando. Scrivi il carico sotto ogni esercizio, così vedi se avanzi.'}</p>
+      <p className="cut-fine">{scheduledDay.unica ? 'Tocca ▶ accanto a ogni esercizio per vedere la tecnica. Segna il peso una volta. Lo ritrovi alla prossima seduta e puoi cambiarlo con la matita. Nelle note puoi aggiungere ripetizioni e regolazione della Unica.' : massPlan ? 'Scrivi il carico sotto ogni esercizio: più ripetizioni o più peso con la stessa tecnica vuol dire che stai crescendo. Quando arrivi in cima alle ripetizioni in tutte le serie, aumenta.' : 'Finché sei in deficit il muscolo cresce poco per tutti: se braccia e cosce non calano e le ripetizioni salgono, sta funzionando. Scrivi il carico sotto ogni esercizio, così vedi se avanzi.'}</p>
       <p className="cut-note"><strong>{currentPhase.name}</strong> · {scheduledDay.coaching || currentPhase.detail}</p>
       <div className="cut-phase-list">{phases.map((phase) => <details key={phase.weeks}><summary><span>SETTIMANE {phase.weeks}</span><b>{phase.name}</b></summary><p>{phase.detail}</p></details>)}</div>
   </>;
@@ -568,7 +567,7 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
         onClick={() => scheduledDay.fridayDate ? weekly.chooseFridayDose(lightSelected ? 'standard' : 'light') : scheduledDay.weeklyMma ? weekly.chooseDose(lightSelected ? 'standard' : 'light') : setLight(n => !n)}>
         {lightSelected ? 'Versione leggera attiva' : 'Scegli la versione leggera'} <RotateCcw size={15} /></button>
         {scheduledDay.weeklyMma && trainingWeek === currentWeek && <button className="cut-secondary" onClick={() => onNavigate('mma', { mmaDay: day })}>{scheduledDay.fridayDate ? 'Apri il coach del venerdì' : 'Apri il coach della settimana'} <ArrowRight size={16}/></button>}
-        <div className="cut-exercises" key={personalPlan ? day : undefined}>{shownExercises.map(([name, prescription, info = {}], index, list) => <React.Fragment key={name}>{info.block && info.block !== list[index - 1]?.[2]?.block && <h3 className="cut-block-title">{info.block}</h3>}<div className={`cut-exercise ${exerciseVideo?.name === name ? 'open' : ''}`}><span>{String(index + 1).padStart(2, '0')}</span><div className="cut-exercise-main"><b>{name}</b><small>{scheduledDay.weeklyStrength ? prescription : light && info.block?.startsWith('Superserie') ? '2 serie facili, 3 ripetizioni di margine' : (trainingWeek < 7 || trainingWeek === 10) && info.block?.startsWith('Superserie') ? prescription.replace(/^3 ×/, '2 ×') : prescription}</small>{info.cue && <small className="cut-exercise-cue">{info.cue}</small>}{(info.trackLoad || info.block?.startsWith('Superserie')) && liftField(name)}
+        <div className="cut-exercises" key={personalPlan ? day : undefined}>{shownExercises.map(([name, prescription, info = {}], index, list) => <React.Fragment key={name}>{info.block && info.block !== list[index - 1]?.[2]?.block && <h3 className="cut-block-title">{info.block}</h3>}<div className={`cut-exercise ${exerciseVideo?.name === name ? 'open' : ''}`}><span>{String(index + 1).padStart(2, '0')}</span><div className="cut-exercise-main"><b>{name}</b><small>{scheduledDay.weeklyStrength ? prescription : light && info.block?.startsWith('Superserie') ? '2 serie facili, 3 ripetizioni di margine' : (trainingWeek < 7 || trainingWeek === 10) && info.block?.startsWith('Superserie') ? prescription.replace(/^3 ×/, '2 ×') : prescription}</small>{info.cue && <small className="cut-exercise-cue">{info.cue}</small>}{tracksLift(info) && liftField(name)}
         {exerciseVideo?.name === name && (() => { const videos = info.videos || videosFor(name); const current = videos[exerciseVideo.index] || videos[0]; return <div className="cut-exercise-video">
           {videos.length > 1 && <div className="cut-video-tabs">{videos.map((video, videoIndex) => <button type="button" key={video.id} className={videoIndex === exerciseVideo.index ? 'active' : ''} onClick={() => setExerciseVideo({ name, index: videoIndex })}>{video.label}</button>)}</div>}
           <iframe key={current.id} className="cut-video-frame" title={`Video tecnica: ${name}`} src={videoSrc(current)} allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen loading="lazy" />

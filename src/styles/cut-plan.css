@@ -313,6 +313,8 @@
 
 /* ── Guscio dell'app quando una vista Cut è attiva (App.jsx) ── */
 .cut-app-shell{background:#0b0d19!important;border-color:#ffffff10!important}
+/* In Training il bagliore sporge dal bordo e WebKit scorre di lato quando apre la tastiera. */
+.cut-app-shell.theme-program::before{display:none}
 .cut-app-shell .game-nav{background:#121524!important;border-top:1px solid #b8a4ff33!important;box-shadow:0 -10px 28px #0008}
 .cut-app-shell .game-nav button{min-width:0;padding-left:10px;padding-right:10px}
 .cut-app-shell .game-nav button span{letter-spacing:.04em!important}
@@ -512,8 +514,23 @@
 .cut-block-title{margin:14px 0 2px;color:var(--lime);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 .cut-block-title:first-child{margin-top:0}
 .cut-exercise .cut-exercise-cue{display:block;margin-top:4px;color:var(--t3);font-size:12px;line-height:1.4}
-.cut-lift{display:block;width:100%;margin-top:8px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--lime) 25%,transparent);border-radius:6px;background:transparent;color:inherit;font-size:16px}
-.cut-lift::placeholder{color:var(--t4)}
+.lift-field{--lift-accent:var(--lime,var(--sun,#ffd184));display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin-top:8px;text-align:left}
+.lift-display,.lift-number,.lift-note,.lift-confirm{min-height:46px;min-width:0;border:1px solid color-mix(in srgb,var(--lift-accent) 36%,transparent);border-radius:6px;background:color-mix(in srgb,var(--lift-accent) 6%,transparent);font-size:16px;line-height:1.25;color:inherit}
+.lift-display,.lift-number{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;text-align:left;font-weight:700}
+.lift-display>span{min-width:0;overflow-wrap:anywhere}
+.lift-display svg{flex:none;color:var(--lift-accent)}
+.lift-detail{display:block;color:var(--t2,#c9c5bb);font-size:13px;font-weight:400;line-height:1.4;overflow-wrap:anywhere}
+.lift-edit{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:6px}
+.lift-number input{flex:1 1 0;min-width:0;background:transparent;padding:0;border:0;outline:none;font-size:18px;color:inherit}
+.lift-number:focus-within,.lift-note:focus,.lift-display:focus-visible{outline:2px solid var(--lift-accent);outline-offset:1px}
+.lift-confirm{display:grid;place-items:center;background:var(--lift-accent);color:#101019}
+.lift-confirm:disabled{opacity:.5}
+.lift-note,.lift-field [role=alert]{grid-column:1/-1}
+.lift-note{width:100%;padding:8px 10px}
+.lift-field input::placeholder{color:var(--t2,#c9c5bb);font-weight:400}
+.lift-field [role=alert]{font-size:14px;color:#ffaba6}
+.lift-field [role=alert] button{min-height:44px;text-decoration:underline;font-weight:700}
+.cut-page .lift-number input:focus-visible{outline:none}
 
 /* ── Video per esercizio ── */
 .cut-exercise{align-items:flex-start}

@@ -524,7 +524,7 @@ button.cx-sheet{width:100%;height:100%;border:0}
 .cx-lesson header>i{flex:1;height:18px;overflow:hidden;border:3px solid var(--paper);border-radius:3px;background:#000;transform:skewX(-12deg)}
 .cx-lesson header b{display:block;height:100%;transform-origin:0 50%;background:repeating-linear-gradient(115deg,var(--fire) 0 12px,var(--sun) 12px 24px)}
 .cx-lesson header button{display:grid;place-items:center;width:46px;height:46px;border:2px solid var(--paper);border-radius:50%;background:#000;color:var(--paper)}
-.cx-lesson section{flex:1;display:flex;flex-direction:column}
+.cx-lesson>section{flex:1;display:flex;flex-direction:column}
 .cx-lesson-art{position:relative;flex:none;height:min(33vh,290px);margin:0 14px;overflow:hidden;border:3px solid var(--paper);background:#000;clip-path:polygon(0 0,100% 0,100% 91%,0 100%)}
 .cx-lesson-art img{width:100%;height:100%;object-fit:cover;object-position:50% 22%}
 .cx-lesson-art em{position:absolute;left:10px;bottom:34px;padding:5px 12px 4px;background:var(--sun);color:#0b0b10;font:400 19px/1 var(--bang);letter-spacing:.06em;transform:skewX(-8deg)}
@@ -536,7 +536,7 @@ button.cx-sheet{width:100%;height:100%;border:0}
 .cx-lesson .cx-pips i{width:26px;height:26px}
 .cx-lesson .cx-pips i.now{background:var(--cy);animation:cxg-hit .7s ease-in-out infinite alternate}
 .cx-lesson p{margin:0 0 12px;color:#e6e0d2;font-size:16px;line-height:1.5}
-.cx-lesson .cut-lift{min-height:50px;border:2px solid #f6f1e459;border-radius:2px;background:#15151d;color:var(--paper);font-size:16px}
+.comic .lift-field :is(.lift-display,.lift-number,.lift-note,.lift-confirm){border-radius:2px}
 .cx-lesson-copy.rest{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;text-align:center}
 .cx-ringtime{position:relative;display:grid;place-items:center;width:104px;height:104px}
 .rest .cx-ringtime{width:210px;height:210px;margin-bottom:16px}

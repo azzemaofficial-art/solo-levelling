@@ -5,6 +5,7 @@ import { cameraReplay, reviewExcerpt } from '../lib/archivedCamera.js';
 import { progressRetention } from '../lib/kv.js';
 import { EMANUELE_CHAT_ID } from '../src/utils/fuelPlan.js';
 import { createBackupPayload, ownerKey, restorePrivateData, restoreProgress } from '../src/utils/progressRecovery.js';
+import { backupLiftCount, liftFor, recordLift } from '../src/utils/liftMemory.js';
 
 class Storage {
   constructor(values) {this.map=new Map(Object.entries(values));}
@@ -15,6 +16,23 @@ class Storage {
   removeItem(k) {this.map.delete(k);}
 }
 const stats='shadow_monarch_stats', cut='shadow_monarch_cut_plan_v1', fuel='shadow_monarch_fuel_log_v1';
+test('copia personale dei carichi su un altro telefono, poi recupero dopo una modifica locale', () => {
+  const phone = new Storage({ [ownerKey]: '1' });
+  const slot = { week: 12, currentWeek: 12 };
+  phone.setItem(cut, JSON.stringify(recordLift({}, slot, 'Rematore', '12,5 kg · 8 rip.')));
+  const old = createBackupPayload(phone);
+  phone.setItem(cut, JSON.stringify(recordLift(JSON.parse(phone.getItem(cut)), slot, 'Rematore', '15 kg · 9 rip.')));
+  const recent = createBackupPayload(phone);
+  const other = new Storage({ [ownerKey]: '1' });
+  restorePrivateData([recent, old], other);
+  const restored = JSON.parse(other.getItem(cut));
+  assert.equal(backupLiftCount(createBackupPayload(other).data), 1);
+  assert.equal(liftFor(restored, slot, 'Rematore').note, '9 rip.');
+  assert.equal(liftFor(restored, { week: 13, currentWeek: 13 }, 'Rematore').kg, '15');
+  other.setItem(cut, JSON.stringify(recordLift(restored, slot, 'Rematore', '17,5 kg')));
+  restorePrivateData([old, recent], other);
+  assert.equal(liftFor(JSON.parse(other.getItem(cut)), slot, 'Rematore').kg, '17,5');
+});
 test('riprende il personaggio dalla copia più avanzata e riporta il vecchio allenamento nel diario una sola volta',()=>{
   const log='shadow_monarch_training_log_v1', workouts='shadow_monarch_workout_history';
   const phone=new Storage({[ownerKey]:'1',[stats]:'{"level":8,"exp":19}',[log]:JSON.stringify([

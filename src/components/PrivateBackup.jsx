@@ -41,10 +41,12 @@ export default function PrivateBackup() {
       </ol>
       <label htmlFor="solo-cloud-code">Incolla qui il codice che ti ha dato il bot</label>
       <input id="solo-cloud-code" value={code} onChange={e=>setCode(e.target.value)} autoCapitalize="characters" autoComplete="one-time-code" spellCheck={false} maxLength={45}/>
-      <p>Collega una volta l’app che usi per allenarti. Recupera le copie disponibili e attiva il salvataggio automatico di personaggio, diario e replay.</p>
+      <p>Collega una volta l’app che usi per allenarti. Recupera le copie disponibili e attiva il salvataggio automatico di personaggio, diario, pesi e replay.</p>
       <button type="submit" className="cut-primary" disabled={waiting || code.replace(/[-\s]/g,'').length!==20}>Collega e recupera</button>
     </form> : <>
-      {status.saved && <p><strong>Ultima copia confermata</strong> · {new Date(status.saved.at).toLocaleString('it-IT')}<br/>{status.saved.repCount} replay · {status.saved.frameCount} fotogrammi</p>}
+      {status.saved && <p><strong>Ultima copia confermata</strong> · {new Date(status.saved.at).toLocaleString('it-IT')}
+        {status.saved.liftCount != null && <><br/>{status.saved.liftCount} {status.saved.liftCount === 1 ? 'carico salvato' : 'carichi salvati'}</>}
+        <br/>{status.saved.repCount} replay · {status.saved.frameCount} fotogrammi</p>}
       <p>Salvataggio automatico attivo. Se sei offline, la copia riprende quando riapri con connessione.</p>
       <div className="mma-reference-options">
         <button type="button" disabled={waiting} onClick={()=>work(()=>syncPrivateBackup({force:true}))}>Salva ora</button>

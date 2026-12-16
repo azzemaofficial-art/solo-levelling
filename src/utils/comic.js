@@ -3,6 +3,7 @@
 import { localDateKey, plannedWorkoutDate } from './trainingLog.js';
 import { weekDates } from './planWeeks.js';
 import { writeLocal } from './progressRecovery.js';
+import { tracksLift } from './liftMemory.js';
 
 export const COMIC_KEY = 'shadow_monarch_comic_v1';
 export const COMIC_START = '2026-12-10'; // da qui le sedute valgono un gettone
@@ -89,7 +90,7 @@ export function sessionCards(exercises) {
     if (block.startsWith('Superserie')) while (exercises[end]?.[2]?.block === block) end += 1;
     const group = exercises.slice(i, end).map(([name, dose, info = {}]) => {
       const [, sets, reps] = dose.match(/^(\d+) ?× ?(.+)$/) || [];
-      return { name, info, block, cue: info.cue, load: Boolean(info.trackLoad), sets: Number(sets) || 1, dose: reps || dose, seconds: 60 * (Number(dose.match(/^(\d+) min$/)?.[1]) || 0) };
+      return { name, info, block, cue: info.cue, load: tracksLift(info), sets: Number(sets) || 1, dose: reps || dose, seconds: 60 * (Number(dose.match(/^(\d+) min$/)?.[1]) || 0) };
     });
     const rest = group.length > 1 ? 75 : block === 'Forza' ? 90 : 60;
     for (let set = 1; set <= Math.max(...group.map((g) => g.sets)); set += 1) {
