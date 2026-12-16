@@ -86,7 +86,10 @@ del sacco, i contatti e il movimento del sacco a ogni fotogramma. Dopo ogni ripe
 **«Ha capito?»**: 👍 sì, 👎 no; dopo il 👎 si toccano i colpi letti male. Il 👎 fa anche quello che
 faceva «Il coach ha sbagliato».
 
-- Logica: `lib/mmaTrain.js` (clip, giudizio, coda offline: al massimo 20 clip o ~1,5 MB sul telefono).
+- `lib/mmaTrain.js` e `lib/mmaReplay.js` salvano ogni ripetizione in IndexedDB prima di attendere il giudizio.
+  La coda è separata per profilo, resta fino alla conferma del numero di clip ricevute e riprova al ritorno
+  in rete, alla riapertura e ogni minuto con l'app visibile. Il registro può essere spento nel trainer.
+  Se lo spazio locale è esaurito, l'app segnala il problema e tenta l'invio dalla memoria finché è aperta.
 - Server: `api/nvidia/visual.js` con `poseClip` kind `train` → lista `mma_train:<chatId>` (ultime 800,
   180 giorni; regole in `lib/mmaClipStore.js`). Una clip pesa ~30–45 mila caratteri a vuoto, fino a
   ~80 mila in una ripetizione lunga al sacco (limite 150 mila: oltre si toglie prima il 3D).
@@ -163,3 +166,50 @@ classificato). Il nome nell'allenamento libero non cambia.
   al secondo anca→spalla→pugno è rumore (presa ~20%, AUC 0,3–0,6, Lite e AlphaPose non concordano); anche, stinco e 3D
   separano peggio delle spalle; la soglia personale (55% dei tuoi primi colpi) non batte i 12° fissi. Entrato solo il
   controllo dei piedi (linea delle caviglie entro 20°): di fronte i gradi inventati passano da 27 a 1 colpo dietro su 38.
+
+## Controllare le stime di rotazione del Coach Studio
+
+Dalla radice del progetto si possono ripetere le verifiche di geometria anche senza le clip private.
+
+```bash
+node scripts/punch-training/verifica-rotazioni.mjs
+node scripts/punch-training/verifica-rotazioni.mjs --stress
+node --test tests/mmaBodyTurn.test.js tests/mmaFraming.test.js tests/mmaReplayTiming.test.js
+```
+
+La prova genera quattro assi con rotazioni note, varia il formato dell'immagine, la fase
+di campionamento, il verso e il rumore. Usa sei cadenze tra 10 e 50 fotogrammi al secondo.
+La variante `--stress` rende il gesto più rapido e aumenta il rumore. Non usa la camera,
+non legge l'archivio e non invia dati.
+
+- Nel movimento simulato conta quante rotazioni hanno una stima e quante hanno il verso
+  sbagliato. Il 95° percentile dell'errore assoluto in gradi riguarda solo le stime emesse.
+- Nei controlli conta quante stime passano anche se il corpo è fermo, cambia un solo segnale,
+  mancano i campioni al picco, la sequenza si interrompe o cambia lo zoom.
+  Gli ultimi tre controlli simulano una rotazione con dati insufficienti.
+- La visibilità di una parte è distinta dal numero di rotazioni stimate. Una parte può
+  rimanere inquadrata per tutta la seduta senza che una rotazione sia misurabile.
+
+Il test misura la regola di confronto, non la precisione della stima della posa su una
+persona. La proiezione e le coordinate 3D del telefono derivano dalla stessa immagine.
+Le ripetizioni storiche non hanno un riferimento angolare indipendente. Per verificarne
+l'accuratezza servirebbero riprese di riferimento sincronizzate con angoli misurati.
+
+### Archivio delle combo del mercoledì
+
+Nel progetto collegato a Vercel, per il mercoledì corrente in Italia, eseguire
+
+```sh
+vercel env run -e production -- node scripts/punch-training/mercoledi.mjs --archive --previous
+```
+
+Per una data specifica aggiungere `--day AAAA-MM-GG`. L'opzione `--previous` include il mercoledì
+precedente per recuperare invii tardivi. `--detail` aggiunge le misure e i tempi delle singole ripetizioni.
+I due registri cloud sono letti senza modificarli. L'orario della seduta ha precedenza su quello di invio.
+A parità di sessione e ripetizione vale l'ultima revisione. I riepiloghi e le singole clip si confrontano
+senza sommarli. Non assumere che un gesto senza dati sia un errore tecnico.
+
+Le copie locali dei dati di movimento e dei commenti sono private, senza foto, in
+`tests/fixtures/private/mercoledi/`, escluse da Git e dal deploy. Il nome contiene la data e l'impronta SHA-256.
+La rilettura verifica ogni copia. Nessun file viene sovrascritto e nessun registro vuoto sostituisce un archivio.
+Per rianalizzare una copia locale usare `node scripts/punch-training/mercoledi.mjs --day AAAA-MM-GG --file PERCORSO`.

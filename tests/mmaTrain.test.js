@@ -7,7 +7,7 @@ import { createComboJudge } from '../lib/mmaComboJudge.js';
 import { createBagContacts, createBagMotion, BAG } from '../lib/mmaBag.js';
 import {
   FREE_LIMITS, NO_VOTE, QUEUE_KEY, TRAIN_MAX_CHARS, WAIT, buildFreeClip, buildTrainClip, castVote, clipChars, createTrainPending,
-  createTrainSender, fitClip, mergeQueue, toggleWrong, voteWait, withVote,
+  createTrainSender, fitClip, postTrain, toggleWrong, voteWait, withVote,
 } from '../lib/mmaTrain.js';
 import { planPoseClip } from '../lib/mmaClipStore.js';
 import { dedupe, replayClip, summarize } from '../scripts/punch-training/allenamenti-veri.mjs';
@@ -160,50 +160,85 @@ test('invio in sospeso: parte col giudizio (dopo l\'attesa), alla ripetizione do
   assert.equal(sent.length, 5);
 });
 
-test('coda offline: al massimo 20 clip o 1,5 MB, le più vecchie escono, niente doppioni', () => {
-  const clip = (rep, size = 10) => ({ rep, session: 1, pad: 'x'.repeat(size) });
-  const list = mergeQueue([], Array.from({ length: 25 }, (_, i) => clip(i)));
-  assert.equal(list.length, 20);
-  assert.equal(list[0].rep, 5); // le 5 più vecchie fuori
-  const big = mergeQueue([clip(1, 600000), clip(2, 600000)], [clip(3, 600000)]);
-  assert.deepEqual(big.map((c) => c.rep), [2, 3]);
-  const same = mergeQueue([clip(1), clip(2)], [{ ...clip(1), ok: true }]);
-  assert.deepEqual(same.map((c) => [c.rep, c.ok]), [[2, undefined], [1, true]]);
-  assert.deepEqual(mergeQueue(null, [null, 'x', clip(9)]).map((c) => c.rep), [9]);
+function testOutbox(){
+  const data=new Map();
+  return {
+    async list(owner){return [...data.values()].filter(row=>row.owner===owner);},
+    async put(rows){for (const row of rows) data.set(row.id,row);},
+    async remove(rows){for(const row of rows) if(data.get(row.id)?.token===row.token) data.delete(row.id);},
+  };
+}
+const item=rep=>({session:1,rep,t:[0]});
+
+test('salvataggio immediato, riapertura, nessun taglio a 20 clip e profili distinti',async()=>{
+  const outbox=testOutbox();
+  let active='A', enabled=true;
+  const calls=[];
+  const opts={outbox,chatId:()=>active,enabled:()=>enabled,post:async (items,owner)=>{calls.push([items.length,owner]); return 'ok';}};
+  const sender=createTrainSender(opts);
+  const p=createTrainPending({stage:sender.stage,send:sender.retry,later:()=>0,cancel:()=>{}});
+  p.hold(item(1));
+  p.vote({ok:false,wrong:[1]});
+  await sender.stage(Array.from({length:38},(_,i)=>item(i+2)));
+  const list=await outbox.list('A');
+  assert.equal(list.length,39);
+  assert.deepEqual(list[0].clip.wrong,[1]);
+  assert.equal(calls.length,0);
+  const reopened=createTrainSender(opts);
+  active='B';await reopened.retry();
+  active='A';enabled=false;await reopened.retry();
+  assert.equal(calls.length,0);
+  enabled=true;await reopened.retry();
+  assert.deepEqual(calls.map(c=>c[0]),[6,6,6,6,6,6,3]);
+  assert.equal((await outbox.list('A')).length,0);
 });
 
-test('invio: rete assente → in coda sul telefono; alla volta dopo parte tutto, in ordine', async () => {
-  const mem = new Map();
-  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
-  let online = false;
-  const calls = [];
-  const post = async (items, chatId) => { calls.push({ reps: items.map((c) => c.rep), chatId }); return online ? 'ok' : 'retry'; };
-  const s = createTrainSender({ storage: () => storage, post, chatId: () => '42' });
-  const c = (rep) => ({ rep, session: 7, t: [0] });
-  let r = await s.send([c(1)]);
-  assert.deepEqual(r, { sent: 0, queued: 1, dropped: 0 });
-  r = await s.send(Array.from({ length: 8 }, (_, i) => c(2 + i)));
-  assert.equal(r.queued, 9);
-  assert.equal(calls.length, 2); // al primo errore di rete niente altri tentativi
-  assert.equal(s.queued(), 9);
-  online = true;
-  r = await s.send([c(20)]);
-  assert.deepEqual(r, { sent: 10, queued: 0, dropped: 0 });
-  assert.deepEqual(calls.slice(2).map((x) => x.reps), [[1, 2, 3, 4, 5, 6], [7, 8, 9, 20]]); // a gruppi di 6, le vecchie prima
-  assert.equal(calls[2].chatId, '42');
-  assert.equal(mem.has(QUEUE_KEY), false);
-  // rifiutata dal server (400): non torna in coda
-  const s2 = createTrainSender({ storage: () => storage, post: async () => 'drop' });
-  assert.deepEqual(await s2.send([c(30)]), { sent: 0, queued: 0, dropped: 1 });
-  // niente localStorage, post che esplode: nessun errore fuori
-  const s3 = createTrainSender({ storage: () => { throw new Error('no'); }, post: async () => { throw new Error('rete'); } });
-  assert.deepEqual(await s3.send([c(31)]), { sent: 0, queued: 1, dropped: 0 });
-  // in fila: due invii insieme non si pestano
-  const mem2 = new Map();
-  const st2 = { getItem: (k) => mem2.get(k) ?? null, setItem: (k, v) => mem2.set(k, v), removeItem: (k) => mem2.delete(k) };
-  const s4 = createTrainSender({ storage: () => st2, post: async () => 'retry' });
-  await Promise.all([s4.send([c(40)]), s4.send([c(41)]), s4.retry()]);
-  assert.deepEqual(JSON.parse(mem2.get(QUEUE_KEY)).map((x) => x.rep), [40, 41]);
+test('la vecchia coda resta recuperabile e solo la conferma completa libera il disco',async()=>{
+  const outbox=testOutbox(), legacy=new Map([[QUEUE_KEY,JSON.stringify([item(1),item(2)])],['shadow_monarch_tg_chat_id','42']]);
+  let online=false;
+  const sender=createTrainSender({outbox,chatId:()=>'42',storage:()=>({getItem:k=>legacy.get(k),removeItem:k=>legacy.delete(k)}),
+    post:async()=>online?'ok':'retry'});
+  await sender.send([item(3)]);
+  assert.equal(legacy.has(QUEUE_KEY),false);
+  assert.equal((await outbox.list('42')).length,3);
+  online=true;await sender.retry();
+  assert.equal((await outbox.list('42')).length,0);
+  const old=globalThis.fetch;
+  try {
+    for(const reply of [{},{ok:true,stored:0},{ok:false,stored:1},{ok:true,stored:1}]) {
+      globalThis.fetch=async()=>({ok:true,json:async()=>reply});
+      assert.equal(await postTrain([item(1)],'42'),reply.ok&&reply.stored===1?'ok':'retry');
+    }
+  } finally {globalThis.fetch=old;}
+});
+
+test('un voto durante la richiesta sopravvive alla risposta per la vecchia versione',async()=>{
+  const outbox=testOutbox(), started=Promise.withResolvers(), ack=Promise.withResolvers();
+  let wait=true;
+  const s=createTrainSender({outbox,chatId:()=>'42',post:async()=>{
+    started.resolve();return wait?ack.promise:'ok';
+  }});
+  const first=s.send([item(1)]);
+  await started.promise;
+  assert.equal((await outbox.list('42')).length,1);
+  await s.stage([{...item(1),ok:false,wrong:[0]}]);
+  ack.resolve('ok');await first;
+  const remaining=await outbox.list('42');
+  assert.deepEqual(remaining[0].clip.wrong,[0]);
+  wait=false;await s.retry();
+  assert.deepEqual(await outbox.list('42'),[]);
+});
+
+test('disco pieno e rete assente non producono una falsa conferma',async()=>{
+  let online=false;
+  const updates=[], outbox=testOutbox();
+  outbox.put=async()=>{throw new Error('quota');};
+  const s=createTrainSender({outbox,chatId:()=>'42',post:async()=>online?'ok':'retry'});
+  s.subscribe((_,state)=>updates.push(state));
+  await s.send([item(1)]);
+  assert.deepEqual(updates,['saving','volatile']);
+  online=true;await s.retry();
+  assert.equal(updates.at(-1),'confirmed');
 });
 
 test('server: kind train → lista mma_train (800, 180 giorni); gli altri kind come prima', () => {

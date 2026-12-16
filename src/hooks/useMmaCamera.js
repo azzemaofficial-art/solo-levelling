@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { watchCameraPreview } from '../../lib/cameraPreview.js';
 import { createFrameSync, createPoseView, SYNC, toImagePoint as mapToImage } from '../../lib/poseView.js';
-const CONNECTIONS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32],[15,19],[16,20]];
+const CONNECTIONS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32],[15,19],[16,20]];
 // lato sinistro del corpo turchese, destro viola: capisci subito quale braccio ha visto
 const LITE_ONLY = 'shadow_monarch_pose_lite_only'; // questo telefono non regge il modello full
 // lato lungo dell'immagine passata al modello: MediaPipe la riduce comunque a 256 px intorno al
@@ -9,8 +9,8 @@ const LITE_ONLY = 'shadow_monarch_pose_lite_only'; // questo telefono non regge 
 const ANALYSIS_SIDE = 640;
 // se copiare un fotogramma costa più di così (ms, in media) il telefono fatica: si torna al video in diretta
 const HEAVY_COPY_MS = 8;
-const LEFT = [11,13,15,19,23,25,27,31], RIGHT = [12,14,16,20,24,26,28,32];
-const sideColor = (a, b) => (LEFT.includes(a) && LEFT.includes(b) ? '109,226,211' : RIGHT.includes(a) && RIGHT.includes(b) ? '184,164,255' : '224,240,255');
+const LEFT = [11,13,15,19,23,25,27,29,31], RIGHT = [12,14,16,20,24,26,28,30,32];
+const sideColor = (a, b) => (a===11 && b===12 ? '255,213,122' : a===23 && b===24 ? '211,152,255' : LEFT.includes(a) && LEFT.includes(b) ? '109,226,211' : RIGHT.includes(a) && RIGHT.includes(b) ? '184,164,255' : '224,240,255');
 function drawSkeleton(ctx, points, W, H) {
   if (!points?.length) return;
   const lw = Math.max(3, W / 160);
@@ -34,7 +34,7 @@ function drawSkeleton(ctx, points, W, H) {
     }
   }
   ctx.setLineDash([]);
-  for (const i of [0,11,12,13,14,15,16,23,24,25,26,27,28]) {
+  for (const i of [0,11,12,13,14,15,16,23,24,25,26,27,28,29,30,31,32]) {
     const p = points[i]; if (!p) continue;
     const k = Math.min(1, Math.max(0, ((p.visibility ?? 1) - .3) / .35)); if (k <= 0) continue;
     const r = i === 0 ? lw * 2.4 : i === 15 || i === 16 ? lw * 1.9 : lw * 1.1;

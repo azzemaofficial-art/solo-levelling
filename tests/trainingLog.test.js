@@ -74,3 +74,35 @@ test('telegram ✅: la sessione finisce nel diario con fonte telegram', () => {
   assert.equal(entry.source, 'telegram');
   assert.equal(entry.minutes, 42);
 });
+
+test('coach MMA, una lezione completa entra nel diario una sola volta e non duplica la spunta',()=>{
+  store.clear();
+  const report={date:'2026-12-16T12:00:00Z',rounds:4,completed:4,practiced:true,activeMs:480000};
+  assert.equal(log.recordStudioWorkout({...report,completed:2},'1–2'),null);
+  assert.equal(log.recordStudioWorkout({...report,practiced:false},'1–2'),null);
+  assert.equal(log.readTrainingLog().length,0);
+  assert.equal(log.recordStudioWorkout(report,'1–2'),'saved');
+  assert.equal(log.recordStudioWorkout(report,'1–2'),'existing');
+  assert.equal(log.logWorkout({date:'2026-12-16',kind:'mma',title:'Lezione MMA · 1–2'}),false);
+  assert.equal(log.readTrainingLog().length,1);
+  assert.equal(log.readTrainingLog()[0].minutes,8);
+  assert.equal(log.recordStudioWorkout({...report,date:'2026-12-17T12:00:00Z'},'1–2'),'saved');
+  assert.equal(log.readTrainingLog().length,2);
+  store.clear();
+});
+
+test('la conferma del diario MMA richiede di rileggere il dato e preserva un archivio non decifrabile',()=>{
+  store.clear();
+  const entry={title:'Combo test',minutes:4};
+  store.set(log.TRAINING_LOG_KEY,'{');
+  assert.equal(log.recordMmaWorkout(entry),'failed');
+  assert.equal(store.get(log.TRAINING_LOG_KEY),'{');
+  store.clear();
+  const set=globalThis.localStorage.setItem;
+  try {
+    globalThis.localStorage.setItem=()=>{};
+    assert.equal(log.recordMmaWorkout(entry),'failed');
+    globalThis.localStorage.setItem=()=>{throw new Error('spazio esaurito');};
+    assert.equal(log.recordMmaWorkout(entry),'failed');
+  } finally { globalThis.localStorage.setItem=set; }
+});

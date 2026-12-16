@@ -58,6 +58,25 @@ export function logWorkout({ date = localDateKey(), scheduledDate, kind = 'other
   return Boolean(write([entry, ...list]));
 }
 
+// Lezioni e combo mostrano una conferma solo se la voce si rilegge.
+// Il titolo è lo stesso della spunta manuale nell'Accademia.
+export function recordMmaWorkout({ title, minutes, date=localDateKey(), note }) {
+  const entry={kind:'mma',title:String(title).slice(0,80),minutes,date,note};
+  try {
+    const raw=localStorage.getItem(TRAINING_LOG_KEY);
+    if (raw!=null && !Array.isArray(JSON.parse(raw))) return 'failed';
+    const present=()=>readTrainingLog().some(e=>sameWorkout(e,entry));
+    if (present()) return 'existing';
+    return logWorkout(entry) && present() ? 'saved' : 'failed';
+  } catch { return 'failed'; }
+}
+
+export function recordStudioWorkout(report,title) {
+  if (!report?.practiced || report.completed!==report.rounds || !report.rounds) return null;
+  return recordMmaWorkout({title:'Lezione MMA · '+title, date:localDateKey(new Date(report.date)),
+    minutes:report.activeMs/60000});
+}
+
 // Toglie la voce quando togli la spunta "fatto" dallo stesso allenamento.
 export function unlogWorkout({ date, kind, title }) {
   const list = readTrainingLog();

@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
+import { startTrainingSync } from '../lib/mmaTrain.js'
 import ProgressRecovery from './components/ProgressRecovery.jsx'
 import PrivateBackup from './components/PrivateBackup.jsx'
 import { startPrivateBackup } from './utils/privateBackup.js'
@@ -21,6 +22,7 @@ function RecoveryEntry() {
 }
 function Application() {
   useEffect(()=>startPrivateBackup(),[]);
+  useEffect(()=>startTrainingSync(),[]);
   return new URLSearchParams(location.search).has('recupera') ? <RecoveryEntry/> : <App/>;
 }
 

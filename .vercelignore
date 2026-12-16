@@ -3,3 +3,5 @@ fly.toml
 Dockerfile
 netlify.toml
 netlify/
+
+tests/fixtures/private/
