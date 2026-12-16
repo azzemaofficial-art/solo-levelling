@@ -320,8 +320,10 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     if (!/^\d+$/.test(chatId)) return undefined;
     const timer = setTimeout(() => {
       const removed = [...removedVotes];
+      let key = '';
+      try { key = localStorage.getItem('shadow_monarch_tg_key') || ''; } catch { /* storage bloccato */ }
       fetch('/api/telegram/remind', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-solo-key': key },
         body: JSON.stringify({ chat_id: chatId, plan: massPlan ? 'massa' : null, ...(!family.reader && { menu: { prefs: mealPrefs, removed, picks: mealPicks, people } }), creatineDate: saved.creatineDate || null, sessionDoneDate, lastWeighDate, kcalTargets: kcalTargetsKey.split(',').map(Number), client: clientInfo() }),
       }).then((res) => (res.ok ? res.json() : null)).then((data) => {
         if (!data) return;

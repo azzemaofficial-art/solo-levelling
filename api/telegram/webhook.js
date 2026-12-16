@@ -7,6 +7,7 @@ import { kvGet, kvSet, kvPush, kvListRange, kvListReplace, KvError } from '../..
 import { cutCommand, handleCutCallback } from '../../lib/cutReminders.js';
 import { safeEqual } from '../../lib/secrets.js';
 import { makeBackupCode } from '../../lib/personalVault.js';
+import { deviceCode } from '../../lib/telegramDevice.js';
 import { FR_ALL_UNITS, frUnitByIndex } from '../../lib/frenchCurriculum.js';
 import { PL_ALL_UNITS, plUnitByIndex } from '../../lib/polishCurriculum.js';
 
@@ -976,6 +977,7 @@ async function dispatch(req, res) {
       { command: 'gusti', description: '🍽️ Le ricette che ti piacciono, salvate' },
       { command: 'salvataggio', description: 'Collega il tuo telefono al backup privato' },
       { command: 'oggi', description: '📅 Totale calorie e macro di oggi' },
+      { command: 'collega', description: '🔗 Codice per collegare il telefono all’app' },
       { command: 'integratori', description: '💊 Lista integratori consigliati' },
       { command: 'analisi', description: '🔍 Analisi AI del tuo profilo + dati di oggi' },
       { command: 'help', description: 'ℹ️ Cosa posso fare' },
@@ -1152,6 +1154,13 @@ async function dispatch(req, res) {
     return res.status(200).json({ok:true});
   }
 
+  if (/^\/collega(?:@\w+)?$/i.test(text)) {
+    await sendTelegramMessage(botToken, incomingChatId, message.chat?.type !== 'private'
+      ? 'Scrivimi /collega in privato: il codice è solo tuo.'
+      : 'Apri Solo Levelling e incolla <code>' + deviceCode(incomingChatId) + '</code> nel riquadro <b>Collega Telegram</b>. Serve una volta per telefono. Non darlo a nessuno.');
+    return res.status(200).json({ ok: true });
+  }
+
   const cutText = text.match(/^\/(spesa|gusti)(?:@\w+)?$/i);
   if (cutText) {
     const reply = await cutCommand(cutText[1].toLowerCase(), incomingChatId).catch(() => '⚠️ Archivio non raggiungibile, riprova tra poco.');
@@ -1254,6 +1263,7 @@ Consiglia SOLO integratori presenti nei PRINCIPI scientifici. Ricorda: gli integ
       '💊 <b>Integratori</b> — foto dei tuoi integratori con didascalia "integratori" → ti dico cosa vale e cosa manca. Oppure scrivimi come ti senti (es. "sono stanco e dormo male") → consigli science-based\n' +
       '🎤 <b>Vocale</b> — dimmi a voce cosa hai mangiato\n\n' +
       '📅 /oggi — totale calorie e macro di oggi\n' +
+      '🔗 /collega — codice per collegare il telefono all\'app\n' +
       '💊 /integratori — lista integratori consigliati\n' +
       '🧠 /quiz — Gate della Conoscenza: impara a pillole (+XP, livelli, streak)\n' +
       '🔬 /scienza — quiz Scienza & Biohacking (dai paper veri)\n' +

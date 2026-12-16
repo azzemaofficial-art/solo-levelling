@@ -5,12 +5,13 @@
 // Era un GET: pericoloso perché fa LRANGE+DEL e un <img>/prefetch poteva
 // svuotare la coda di un utente a sua insaputa. Ora è POST + guard.
 import { guardApi } from '../../lib/apiGuard.js';
+import { trustedDevice } from '../../lib/telegramDevice.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-solo-client');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-solo-client, x-solo-key');
     return res.status(204).end();
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -20,6 +21,8 @@ export default async function handler(req, res) {
   // della allow-list SHADOW_BOT_CHAT_ID (non la stringa multi-utente intera).
   const chatId = req.query.chat_id || String(process.env.SHADOW_BOT_CHAT_ID || '').split(/[\s,]+/)[0];
   if (!chatId) return res.status(400).json({ error: 'chat_id mancante' });
+  // Senza codice la coda resta intatta: i pasti aspettano il telefono collegato.
+  if (!(await trustedDevice(req, chatId).catch(() => false))) return res.status(401).json({ error: 'collega', items: [], data: null });
 
   const url = process.env.KV_REST_API_URL;
   const token = process.env.KV_REST_API_TOKEN;

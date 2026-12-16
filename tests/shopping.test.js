@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { cleanMenu, cutCommand, likesText, saveCutState, shoppingText } from '../lib/cutReminders.js';
 import { shoppingList } from '../src/utils/shopping.js';
 import { applyMenu16 } from '../src/utils/mealPrefs.js';
+import { deviceCode } from '../lib/telegramDevice.js';
 
 test('domenica 13 dicembre arriva la spesa della settimana 12, dopo la 16 più niente', () => {
   const text = shoppingText(null, '2026-12-13');
@@ -37,7 +38,7 @@ test('dal telefono passano solo piatti, pasti e voti che esistono', () => {
 test('i voti restano per sempre anche se un telefono vuoto manda il suo stato', async () => {
   const db = new Map(), sent = [];
   const before = { fetch: globalThis.fetch, env: { ...process.env } };
-  Object.assign(process.env, { SHADOW_BOT_CHAT_ID: '264863579', KV_REST_API_URL: 'https://kv.test', KV_REST_API_TOKEN: 'x' });
+  Object.assign(process.env, { SHADOW_BOT_TOKEN: '1:test', SHADOW_BOT_CHAT_ID: '264863579', KV_REST_API_URL: 'https://kv.test', KV_REST_API_TOKEN: 'x' });
   globalThis.fetch = async (url, init) => {
     const get = String(url).match(/\/get\/(.+)$/);
     if (get) return { ok: true, json: async () => ({ result: db.get(decodeURIComponent(get[1])) ?? null }) };
@@ -47,7 +48,7 @@ test('i voti restano per sempre anche se un telefono vuoto manda il suo stato', 
   const post = async (menu) => {
     let out;
     const res = { setHeader() {}, status: () => res, json: (v) => { out = v; return res; }, end: () => res };
-    await saveCutState({ method: 'POST', headers: { origin: 'https://solo-levelling-steel.vercel.app', host: 'solo-levelling-steel.vercel.app' }, body: { chat_id: '264863579', menu } }, res);
+    await saveCutState({ method: 'POST', headers: { origin: 'https://solo-levelling-steel.vercel.app', host: 'solo-levelling-steel.vercel.app', 'x-solo-key': deviceCode('264863579') }, body: { chat_id: '264863579', menu } }, res);
     return out;
   };
   try {

@@ -19,6 +19,7 @@ import { cloudPushAutomatic, getCloudSession, refreshCloudSession } from './util
 import { fetchTelegramLogs, telegramSyncStatus } from './utils/personalAgentSync';
 import NeuralIntro from './components/NeuralIntro';
 import TouchSparks from './components/TouchSparks';
+const TG_KEY = 'shadow_monarch_tg_key'; // codice di /collega: senza, il server non consegna la coda
 const EasterEggs = lazy(() => import('./easter/EasterEggs'));
 import LevelUpOverlay from './components/LevelUpOverlay';
 import MealBurst from './components/MealBurst';
@@ -117,6 +118,8 @@ function App() {
   const [toastState, setToastState] = useState(null);
   const [toastDurationMs, setToastDurationMs] = useState(9000);
   const [tgBindPrompt, setTgBindPrompt] = useState(false);
+  const [tgKeyPrompt, setTgKeyPrompt] = useState(false);
+  const [tgKeyInput, setTgKeyInput] = useState('');
   const [tgBindCustom, setTgBindCustom] = useState('');
   const { fxPulseKey, fxBurstKey, surgeKey, comboProgress, triggerFxBurst } = useFxCombo();
   const pagesOrder = ['cut', 'food', 'program', 'mma', 'progress', 'system', 'systemplus', 'training', 'recovery', 'quests', 'boss', 'calendar', 'stats', 'help', 'coach'];
@@ -611,8 +614,10 @@ useEffect(() => { writeLocal('shadow_monarch_macros', JSON.stringify(macroGoals)
       if (usesFixedMenu(chatId) && family?.view && !family.edit) return;
       polling = true;
       // POST: il claim svuota la coda (DEL), non deve essere un GET innescabile da prefetch
-      fetch(`/api/telegram/claim-import?chat_id=${chatId}`, { method: 'POST' })
-        .then((r) => r.json())
+      let key = '';
+      try { key = window.localStorage.getItem(TG_KEY) || ''; } catch {}
+      fetch(`/api/telegram/claim-import?chat_id=${chatId}`, { method: 'POST', headers: { 'x-solo-key': key } })
+        .then((r) => { if (r.status === 401) setTgKeyPrompt(true); return r.json(); })
         .then(({ items, data }) => {
           const list = Array.isArray(items) && items.length ? items : (data ? [data] : []);
           list.forEach((p) => applyTgImport(p));
@@ -1562,6 +1567,36 @@ useEffect(() => { writeLocal('shadow_monarch_macros', JSON.stringify(macroGoals)
           >
             Conferma
           </button>
+        </div>
+      ) : null}
+      {tgKeyPrompt && !tgBindPrompt ? (
+        <div role="dialog" aria-label="Collega Telegram" className="fixed bottom-4 inset-x-4 z-[998] mx-auto max-w-sm border border-cyan-300/40 bg-black/95 p-3 flex flex-col gap-2 text-center">
+          <p className="text-[11px] text-white">
+            Per ricevere pasti e XP da Telegram scrivi <b>/collega</b> al bot e incolla qui il codice. Nel frattempo restano in attesa sul bot, non si perdono.
+          </p>
+          <input
+            value={tgKeyInput}
+            onChange={(e) => setTgKeyInput(e.target.value.trim().toLowerCase())}
+            placeholder="Codice di /collega"
+            aria-label="Codice di /collega"
+            autoComplete="off"
+            className="bg-black/60 border border-white/20 text-white text-xs p-2 text-center outline-none focus:border-cyan-300/60"
+          />
+          <div className="flex gap-2">
+            <button onClick={() => setTgKeyPrompt(false)} className="flex-1 border border-white/20 text-white text-xs uppercase tracking-widest py-2">
+              Più tardi
+            </button>
+            <button
+              onClick={() => {
+                try { window.localStorage.setItem(TG_KEY, tgKeyInput); } catch {}
+                window.location.reload();
+              }}
+              disabled={!/^[a-f0-9]{24}$/.test(tgKeyInput)}
+              className="flex-1 border border-cyan-300/40 bg-cyan-300/10 text-white text-xs uppercase tracking-widest py-2 disabled:opacity-30"
+            >
+              Collega
+            </button>
+          </div>
         </div>
       ) : null}
       <TouchSparks />
