@@ -1,0 +1,42 @@
+/* Lettura del risultato, fuori dall'inquadratura. */
+.aura-panel,.aura-pulse,.aura-lesson{--arc:#c5abff;--arc-dim:#abb2d2;--arc-type:var(--font-display,system-ui);min-width:0;color:#f6f5ff;font-size:14px}
+.aura-panel{position:relative;isolation:isolate;overflow:hidden;padding:15px 16px 0;margin:6px 0 12px;border:1px solid #625798;border-radius:16px;background:radial-gradient(ellipse at 9% 12%,#42288690,transparent 52%),linear-gradient(140deg,#171933,#0a1021 68%);text-align:left}
+.aura-panel:before{content:"";position:absolute;inset:0 40% auto 0;height:127px;z-index:-1;background:repeating-linear-gradient(123deg,transparent 0 12px,#c3afff10 13px,transparent 14px 22px);mask-image:linear-gradient(to right,#000,transparent)}
+.aura-main{display:flex;align-items:center;gap:14px}
+.aura-crest{position:relative;display:grid;place-items:center;flex:0 0 min(30%,104px);aspect-ratio:1;color:var(--arc);animation:aura-strike .42s cubic-bezier(.16,1,.3,1) both}
+.aura-crest svg{position:absolute;inset:0;width:100%;height:100%}
+.aura-panel .aura-crest b{position:relative;font:900 clamp(32px,10.5vw,47px)/1 var(--arc-type);color:white;transform:skewX(-9deg);text-shadow:0 2px #ad75ff,0 0 18px #9865fa}
+.aura-read{flex:1;min-width:0;padding:4px 0}
+.aura-tag{color:var(--arc);font:800 11px/1.35 var(--font-label,system-ui);letter-spacing:.1em}
+.aura-num{color:#fff;font:800 44px/1.18 var(--arc-type);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.aura-num span,.aura-row b span{font:600 14px/1.2 var(--font-label,system-ui);color:var(--arc-dim);letter-spacing:normal}
+.aura-track{height:9px;overflow:hidden;transform:skew(-22deg);margin:5px 2px;background:#323750;mask-image:repeating-linear-gradient(to right,black 0 calc(10% - 3px),transparent calc(10% - 3px) 10%)}
+.aura-track i{display:block;width:100%;height:100%;background:linear-gradient(90deg,#8965ff,#e1ccff);transform-origin:left;transform:scaleX(var(--charge));animation:aura-charge .62s cubic-bezier(.2,.8,.25,1) both}
+.aura-row{display:flex;justify-content:space-between;gap:6px;margin:12px 0 9px;color:#c2c8e3;font-size:12px;line-height:1.3}
+.aura-panel .aura-row b{display:block;color:white;font:700 21px/1.25 var(--arc-type);font-variant-numeric:tabular-nums}
+.aura-caption,.aura-lesson div{font-size:13px;line-height:1.42;color:#c0c6e0}
+.aura-cloud{display:flex;gap:7px;align-items:center;color:#ffda99;font-size:12px;line-height:1.4;margin-top:8px}
+.aura-cloud svg{flex-shrink:0}
+.aura-cloud.verified{color:#8ce5c5}
+.aura-details{margin-top:12px;border-top:1px solid #b1a3ff3a}
+.aura-details summary{cursor:pointer;min-height:48px;display:flex;gap:8px;align-items:center;justify-content:space-between;list-style:none;color:var(--arc);font-weight:750}
+.aura-details summary::-webkit-details-marker{display:none}
+.aura-details[open] summary svg{transform:rotate(180deg)}
+.aura-details label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.aura-details select{color:#f4f1ff;max-width:100%;background:#1c1b38;border:1px solid #625798;border-radius:8px;padding:8px 10px;min-height:44px;font-size:16px}
+.aura-chart{font-size:12px;color:#d4cbff;margin:14px 0 0}
+.aura-chart>div{display:flex;gap:5px;align-items:flex-end;justify-content:flex-start;min-height:82px;padding-bottom:4px;border-bottom:1px solid #5b557a}
+.aura-chart>div>div{flex:1;max-width:32px;text-align:center;min-width:0}
+.aura-chart i{display:block;width:75%;max-width:17px;margin:4px auto 0;border-radius:2px;background:linear-gradient(#c9acff,#704cd9);transform-origin:bottom;animation:aura-rise .4s ease-out both}
+.aura-chart i.blank{background:#828aaf}
+.aura-chart b{font-size:11px;color:#ece9ff}
+.aura-details dl{display:grid;grid-template-columns:1fr auto;gap:8px;font-size:13px;line-height:1.4;color:#d8daf0;margin:14px 0}
+.aura-details dd{text-align:right;font-weight:700;color:white;margin:0}
+.aura-details .aura-caption{margin-bottom:13px}
+.aura-pulse{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;color:var(--arc);font:700 12px/1.2 var(--font-label,system-ui);padding:11px 12px;background:linear-gradient(100deg,#362261,#191c39);border-left:3px solid #b798ff;animation:aura-strike .32s ease-out both}
+.aura-pulse strong{color:white;font:700 19px/1.2 var(--arc-type)}
+.aura-lesson button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;color:#e5daff;background:#262345;border:1px solid #8476c9;border-radius:12px;font-weight:700;margin-bottom:6px}
+@keyframes aura-charge{from{transform:scaleX(0)}}
+@keyframes aura-rise{from{transform:scaleY(0)}}
+@keyframes aura-strike{from{transform:translateY(4px) scale(.93);opacity:.2}}
+@media(prefers-reduced-motion:reduce){.aura-panel *,.aura-pulse{animation:none!important}}

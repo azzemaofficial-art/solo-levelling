@@ -2,6 +2,8 @@ import { getFrames, repetitions, replayPhotoBlob, restoreReplayRecord, sessions 
 import { cameraReplay, reviewExcerpt } from '../../lib/archivedCamera.js';
 import { readConnection } from './familyMenuLink.js';
 import { backupLiftCount } from './liftMemory.js';
+import { AURA_KEY } from '../../lib/mmaAura.js';
+import { LESSON_KEY, TEMPLATE_KEY } from '../../lib/mmaTemplates.js';
 import { cloudPull, getCloudSession } from './cloudSync.js';
 import { EMANUELE_CHAT_ID as owner } from './fuelPlan.js';
 import { announceProgressRestore, archiveKey, archivedWorkouts, checkpoint, createBackupPayload, hasProgress, ownerKey,
@@ -9,7 +11,7 @@ import { announceProgressRestore, archiveKey, archivedWorkouts, checkpoint, crea
 
 const endpoint='/api/telegram/remind?task=backup-personale';
 const deviceKey='solo_backup_device_v1', lastKey='solo_backup_confirmed_v1';
-const recoveryVersionKey='solo_backup_recovery_version', recoveryVersion='3';
+const recoveryVersionKey='solo_backup_recovery_version', recoveryVersion='4';
 const restorePendingKey='solo_backup_recover_pending';
 export { archiveKey };
 export const backupEvent='solo-private-backup-state';
@@ -51,6 +53,12 @@ function unb64(text) {return Uint8Array.from(atob(text),ch=>ch.charCodeAt(0));}
 async function digest(text) {
   const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(text)));
   return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+}
+export async function comboReceipt(data) {
+  const rows=JSON.parse(data[AURA_KEY] || '[]');
+  const examples=JSON.parse(data[TEMPLATE_KEY] || 'null');
+  return {auraCount:rows?.length ?? 0,exampleCount:examples?.items?.length ?? 0,
+    auraHash:await digest(data[AURA_KEY] || '[]'),templateHash:await digest(data[TEMPLATE_KEY] || 'null')};
 }
 async function inventory() {
   const docs=new Map(); let cursor='0',device;
@@ -128,6 +136,13 @@ async function pull(docs) {
   for (const e of entries.filter(e=>e.name.startsWith('profilo/'))) {
     copies.push({data:await download(e.hash)}); historySeen.add(e.hash);
   }
+  for (const e of entries.filter(e=>e.name.startsWith('combo/'))) {
+    const source=await download(e.hash);
+    if(source?.format!=='statistiche-combo-v1' || source.owner!==owner || !Array.isArray(source.rows))
+      throw new Error('Archivio statistiche combo non valido.');
+    copies.push({data:{[ownerKey]:owner,[AURA_KEY]:JSON.stringify(source.rows),
+      ...(source.lesson && {[LESSON_KEY]:JSON.stringify(source.lesson)})}});
+  }
   for (const e of entries.filter(e=>e.name.startsWith('origine/'))) {
     const source=await download(e.hash);
     copies.push(historicalCopy(source));
@@ -200,16 +215,20 @@ async function synchronize(restore,force) {
   publish({phase:'working',message:restore ? 'Cerco le copie e recupero i dati del tuo profilo…' : 'Salvo le modifiche nel cloud…'});
   const {docs,device}=await inventory();
   if (localStorage.getItem(deviceKey)!==device) throw new Error('Ricollega questo dispositivo al cloud personale.');
-  // Keep the installed version intact before merging in records from other devices.
+  // Prima del recupero conserva il punto locale senza spostare la versione
+  // corrente del cloud. Se la lettura si interrompe nessun profilo è sostituito.
   const core='profilo/'+device;
-  if (restore && hasProgress(before)) await upload(core,before,docs);
+  if (restore && hasProgress(before)) await checkpoint().catch(()=>{});
   let recovered=0;
   if (restore) recovered=await pull(docs);
+  check();
+  if (localStorage.getItem(deviceKey)!==device) throw new Error('Il dispositivo collegato è cambiato. Riprova il recupero.');
   const data=coreData(); await upload(core,data,docs);
   // Solo dopo la conferma del profilo. Nel frattempo il telefono potrebbe
   // già contenere un altro peso: conta la copia inviata, non la memoria live.
   const liftCount=backupLiftCount(data);
-  const stamp=(repCount,frameCount)=>{ try { localStorage.setItem(lastKey,JSON.stringify({at:Date.now(),liftCount,repCount,frameCount})); } catch { /* la ricevuta locale può non avere spazio */ } };
+  const receipt=await comboReceipt(data).catch(()=>({}));
+  const stamp=(repCount,frameCount)=>{ try { localStorage.setItem(lastKey,JSON.stringify({at:Date.now(),liftCount,repCount,frameCount,...receipt})); } catch { /* la ricevuta locale può non avere spazio */ } };
   const last=privateBackupState().saved;
   stamp(last?.repCount || 0,last?.frameCount || 0);
   if (deferReplay) {
@@ -250,6 +269,14 @@ async function synchronize(restore,force) {
 }
 export async function syncPrivateBackup({restore=false,force=false}={}) {
   if (!allowed() || !localStorage.getItem(deviceKey)) return;
+  // Anche un invio accodato, manuale o al rientro online deve completare
+  // l'eventuale recupero interrotto prima di caricare lo stato del telefono.
+  if (restore) {
+    try { localStorage.setItem(restorePendingKey,'1'); }
+    catch { publish({phase:'pending',message:'Spazio insufficiente per avviare il recupero. Copia cloud invariata.'}); return; }
+  }
+  restore=restore || localStorage.getItem(restorePendingKey)==='1' ||
+    localStorage.getItem(recoveryVersionKey)!==recoveryVersion;
   if (active) {
     if (restore && !restoring) {await active; return syncPrivateBackup({restore:true,force:true});}
     queued=true; return active;
@@ -262,7 +289,13 @@ export async function syncPrivateBackup({restore=false,force=false}={}) {
     replayDirty=true; publish({phase:'pending',message:err.message || 'Salvataggio in attesa.'});
   }).finally(()=>{
     active=null; restoring=false;
-    if (queued) {queued=false; setTimeout(()=>void syncPrivateBackup(),1000);}
+    if (queued) {
+      queued=false;
+      // Dopo un errore il normale controllo periodico o il ritorno online
+      // ritentano il recupero. Evita una seconda catena di tentativi rapidi.
+      if (!restore || localStorage.getItem(restorePendingKey)!=='1')
+        setTimeout(()=>void syncPrivateBackup(),1000);
+    }
   });
   return active;
 }

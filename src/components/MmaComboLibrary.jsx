@@ -2,6 +2,8 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { ArrowRight, Check, GraduationCap } from 'lucide-react';
 import { loadTemplates } from '../../lib/mmaTemplates';
 import MmaComboPlayer from './MmaComboPlayer';
+import MmaAura from './MmaAura';
+import { progressRestoredEvent } from '../utils/progressRecovery';
 import { COMBOS, COMBO_CATEGORIES, LEVELS } from '../data/mmaCombos';
 import { MOVES } from '../data/mmaMoves';
 
@@ -26,6 +28,12 @@ export default function MmaComboLibrary({ request, onClosed }) {
   const [taught, setTaught] = useState(() => loadTemplates(readStance()));
   const list = COMBOS.filter((combo) => combo.category === category);
   const open = COMBOS.find((combo) => combo.id === openId);
+  useEffect(()=>{
+    const refresh=()=>setTaught(loadTemplates(readStance()));
+    refresh();
+    window.addEventListener(progressRestoredEvent,refresh);
+    return ()=>window.removeEventListener(progressRestoredEvent,refresh);
+  },[openId]);
   useEffect(() => {
     const combo = request && COMBOS.find((c) => c.id === request.id);
     if (!combo) return;
@@ -41,6 +49,7 @@ export default function MmaComboLibrary({ request, onClosed }) {
   return <section className="cut-section mma-combos">
     {open && <MmaComboPlayer phone={phone} combo={open} learned={Boolean(learned[open.id])} onLearned={() => toggleLearned(open.id)} onClose={() => { setOpenId(null); onClosed?.(); }} />}
     <div className="cut-section-title mma-section-title"><span>COMBO MMA · IL COACH TE LE INSEGNA</span><span>{Object.keys(learned).filter((id) => COMBOS.some((c) => c.id === id)).length}/{COMBOS.length}</span></div>
+    <MmaAura />
     {teachOpen && <Suspense fallback={null}><MmaTeach onClose={() => { setTeachOpen(false); setTaught(loadTemplates(readStance())); }} /></Suspense>}
     <button className={`mma-teach-banner ${taught ? 'done' : ''}`} onClick={() => { unlockVoice(); setTeachOpen(true); }}><GraduationCap size={22} /><span><b>{taught ? `Il coach conosce ${new Set(taught.items.map((it) => it.move)).size} tuoi colpi` : 'Insegna i tuoi colpi al coach'}</b><small>{taught ? 'Rifallo se cambi posto o angolo della camera.' : '2 minuti con la camera: poi riconosce te, i tuoi colpi e il tuo angolo.'}</small></span><ArrowRight size={17} /></button>
     <div className="mma-combo-cats" role="tablist">{COMBO_CATEGORIES.map((cat) => <button key={cat.id} role="tab" aria-selected={category === cat.id} className={category === cat.id ? 'active' : ''} style={{ '--tone': cat.tone }} onClick={() => setCategory(cat.id)}>{cat.name}<em>{COMBOS.filter((c) => c.category === cat.id).length}</em></button>)}</div>

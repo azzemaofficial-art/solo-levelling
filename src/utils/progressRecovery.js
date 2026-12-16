@@ -1,4 +1,6 @@
 import { localDateKey, plannedWorkoutDate, TRAINING_LOG_EVENT } from './trainingLog.js';
+import { AURA_KEY, mergeAura } from '../../lib/mmaAura.js';
+import { TEMPLATE_KEY } from '../../lib/mmaTemplates.js';
 
 const prefix = 'shadow_monarch_';
 export const ownerKey = prefix + 'tg_chat_id';
@@ -12,7 +14,7 @@ const secret = prefix + 'mma_secret_path_v1', fighter = prefix + 'mma_fighter_v1
 export const historyKeys = [prefix + 'auto_backups', prefix + 'daily_restore_points'];
 const excluded = new Set([...historyKeys, prefix + 'auto_backup_meta', prefix + 'daily_restore_meta', prefix + 'mma_train_queue']);
 const speed = prefix + 'mma_speed_v1', reflex = prefix + 'mma_reflex_v1', combos = prefix + 'mma_combos_v1', comic = prefix + 'comic_v1';
-const recoveryKeys = [training, cut, stats, logs, workouts, academy, fighter, secret, scores, speed, reflex, combos, comic];
+const recoveryKeys = [training, cut, stats, logs, workouts, academy, fighter, secret, scores, speed, reflex, combos, comic, AURA_KEY];
 const obj = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const array = value => Array.isArray(value) ? value : [];
 const parse = (raw, fallback) => { try { return JSON.parse(raw) ?? fallback; } catch { return fallback; } };
@@ -119,6 +121,7 @@ function union(current, saved, id, valid = obj) {
 }
 const rowId = row => row.id || row.ts || JSON.stringify(row);
 function mergeKey(key, current, saved) {
+  if (key===AURA_KEY) return mergeAura(current,saved);
   if (key === training) {
     const valid = row => obj(row) && isoDate(row.date) && typeof row.title === 'string';
     const rows = union(current, saved, r => [r.kind, plannedWorkoutDate(r), r.title].join('/'), valid);
@@ -147,7 +150,7 @@ function mergeKey(key, current, saved) {
     }
     return higher;
   }
-  if (key === speed) return {...saved,...now,best:{...saved.best,...now.best},
+  if (key === speed) return {...saved,...now,best:Object.fromEntries(Object.keys({...saved.best,...now.best}).map(id=>[id,Math.max(finite(saved.best?.[id]),finite(now.best?.[id]))])),
     sessions:union(now.sessions,saved.sessions,r=>r.at).sort((a,b)=>a.at-b.at)};
   if (key === reflex) {
     const drills = {...saved.drills,...now.drills};
@@ -174,7 +177,7 @@ export function progressCounts(data) {
   return { workouts:array(read(training)).length, measures:array(c?.progress).length, level:level(s), exp:finite(s?.exp),
     loggedDays:array(read(logs)).filter(meaningfulLog).length, sessions:array(a?.history).length,
     metrics:array(read(logs)).filter(meaningfulLog).reduce((n,r)=>n+Object.entries(r).filter(([k,v])=>!k.startsWith('_') && (v===true || typeof v==='number' && v>0)).length,0),
-    other:array(read(workouts)).length + array(read(speed)?.sessions).length + Object.values(read(reflex)?.drills || {}).reduce((n,v)=>n+array(v).length,0) + [c?.completed,c?.xpAwarded,a?.done,read(secret)?.learned,read(fighter)?.gym,read(scores),read(combos),read(comic)?.chests,read(comic)?.best,...cutMaps.map(k=>c?.[k])].reduce((n,m)=>n+Object.values(m || {}).filter(Boolean).length,0) + finite(read(fighter)?.reached) };
+    other:mergeAura(read(AURA_KEY),[]).length + array(read(workouts)).length + array(read(speed)?.sessions).length + Object.values(read(reflex)?.drills || {}).reduce((n,v)=>n+array(v).length,0) + [c?.completed,c?.xpAwarded,a?.done,read(secret)?.learned,read(fighter)?.gym,read(scores),read(combos),read(comic)?.chests,read(comic)?.best,...cutMaps.map(k=>c?.[k])].reduce((n,m)=>n+Object.values(m || {}).filter(Boolean).length,0) + finite(read(fighter)?.reached) };
 }
 export const hasProgress = data => Object.entries(progressCounts(data)).some(([key, n]) => n > (key === 'level' ? 1 : 0));
 export function mergedProgress(current, copies, owner) {
@@ -182,6 +185,7 @@ export function mergedProgress(current, copies, owner) {
   for (const payload of copies) {
     if (!obj(payload?.data) || !owner || payload.data[ownerKey] && payload.data[ownerKey] !== owner) continue;
     for (const key of recoveryKeys) {
+      if (key===AURA_KEY && payload.data[ownerKey]!==owner) continue;
       if (typeof payload.data[key] !== 'string') continue;
       const saved = parse(payload.data[key], null);
       if (saved == null || !hasProgress({[key]:payload.data[key]})) continue;
@@ -261,6 +265,8 @@ export function restorePrivateData(copies, storage = localStorage) {
   const base={...current}, fresh=!hasProgress(current);
   for (const copy of [...compatible].reverse()) {
     for (const [k,v] of Object.entries(copy.data)) {
+      if (k===AURA_KEY) continue; // unione per ripetizione anche su un telefono vuoto
+      if (k===TEMPLATE_KEY && parse(current[k],null)?.items?.length) continue;
       if (!backupKey(k) || k===ownerKey || typeof v!=='string') continue;
       if (k===archiveKey || !(k in current) || fresh) base[k]=v;
     }

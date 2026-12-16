@@ -46,6 +46,7 @@ export default function PrivateBackup() {
     </form> : <>
       {status.saved && <p><strong>Ultima copia confermata</strong> · {new Date(status.saved.at).toLocaleString('it-IT')}
         {status.saved.liftCount != null && <><br/>{status.saved.liftCount} {status.saved.liftCount === 1 ? 'carico salvato' : 'carichi salvati'}</>}
+        {status.saved.auraCount != null && <><br/>{status.saved.auraCount} prove combo · {status.saved.exampleCount} esempi personali</>}
         <br/>{status.saved.repCount} replay · {status.saved.frameCount} fotogrammi</p>}
       <p>Salvataggio automatico attivo. Se sei offline, la copia riprende quando riapri con connessione.</p>
       <div className="mma-reference-options">

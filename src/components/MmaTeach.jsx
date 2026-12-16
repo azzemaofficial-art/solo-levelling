@@ -1,4 +1,5 @@
 import MmaCameraPreview from './MmaCameraPreview';
+import { ExampleStatus } from './MmaAura';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, RotateCcw, SkipForward, Video, Volume2, VolumeX } from 'lucide-react';
@@ -47,6 +48,7 @@ export default function MmaTeach({ onClose, onDone, initialStance }) {
   const [groups, setGroups] = useState(() => TEACH_GROUPS.filter((g) => g.default).map((g) => g.id));
   const [facing, setFacing] = useState('user');
   const [share, setShare] = useState(true);
+  const [stored,setStored]=useState(false);
   const [voice, setVoice] = useState(true);
   const [phase, setPhase] = useState('setup'); // setup calibrate move done
   const [progress, setProgress] = useState(0), [hint, setHint] = useState('');
@@ -158,7 +160,7 @@ export default function MmaTeach({ onClose, onDone, initialStance }) {
     camera.stop();
     const taught = new Set(items.map((it) => it.move));
     const merged = [...(existing?.items || []).filter((it) => !taught.has(it.move)), ...items];
-    if (merged.length) saveTemplates({ stance, at: new Date().toISOString(), items: merged });
+    setStored(Boolean(merged.length && saveTemplates({ stance, at: new Date().toISOString(), items: merged })));
     const acc = check?.accuracy;
     speak(cam && !cam.ok ? 'Fatto. Ma i tuoi colpi si vedono poco: sposta il telefono di lato e rifai l’insegnamento.' : acc == null ? 'Fatto. Ho imparato i tuoi colpi.' : `Fatto. Riconosco i tuoi colpi al ${Math.round(acc * 100)} per cento.`);
     if (share) { const clips = L.current.clips; L.current.clips = []; sendClips(clips, { chatId: readChatId(), kind: 'teach' }); }
@@ -219,7 +221,7 @@ export default function MmaTeach({ onClose, onDone, initialStance }) {
       {cam && !cam.ok && <div className="mma-teach-warn"><b>I tuoi colpi si vedono poco</b> (ampiezza {cam.median?.toFixed(2)}): quasi sicuramente stai colpendo <b>verso il telefono</b>. Spostalo di lato come nello schema e rifai l’insegnamento.<MmaCameraSetup stance={stance} compact /></div>}
       {check?.accuracy != null && <p>Li distinguo tra loro al <b>{Math.round(check.accuracy * 100)}%</b>{check.accuracy >= 0.9 ? ': ottimo.' : '.'}</p>}
       {check?.confusions?.slice(0, 2).map(({ pair }) => <p key={pair.join()} className="mma-train-note">{MOVES[pair[0]].name} e {MOVES[pair[1]].name} si somigliano da questa posizione: rifai il secondo più marcato. <button className="mma-teach-redo" onClick={() => redo(pair[1])}><RotateCcw size={14} /> Rifai {MOVES[pair[1]].name}</button></p>)}
-      <p className="mma-train-note">Salvato sul telefono. Nelle combo e nel Coach Studio adesso il coach riconosce i tuoi colpi.{share ? ' Clip dello scheletro inviate.' : ''}</p>
+      <ExampleStatus failed={!stored}/>
       <div className="mma-train-actions"><button onClick={close}><Check size={16} /> Fine</button></div>
     </section>}
   </div>, document.body);
