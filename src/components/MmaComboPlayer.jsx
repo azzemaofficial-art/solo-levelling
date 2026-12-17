@@ -153,7 +153,7 @@ export default function MmaComboPlayer({ phone, combo, learned, onLearned, onClo
       </div>
       {rigError && <p className="mma-coverage limited">Vista 3D non disponibile su questo dispositivo.</p>}
       <Suspense fallback={<div className="mma-model-loading">Preparo la vista 3D…</div>}>
-      <Figure onFallback={fallback} frame={frame} stance={stance} highlight={activeMove?.limb} caption={activeMove ? `${activeIndex + 1}/${combo.moves.length} · ${activeMove.name.toUpperCase()}` : 'GUARDIA'} label={`${combo.name}: ${activeMove?.name || 'guardia'}`} />
+      <Figure onFallback={fallback} moveId={combo.moves[activeIndex]} paused={manual || !playing || finished} frame={frame} stance={stance} highlight={activeMove?.limb} caption={activeMove ? `${activeIndex + 1}/${combo.moves.length} · ${activeMove.name.toUpperCase()}` : 'GUARDIA'} label={`${combo.name}: ${activeMove?.name || 'guardia'}`} />
       </Suspense>
       <div className="mma-combo-phase">{phaseText}</div>
       {manual && <div className="mma-pose-scrub">

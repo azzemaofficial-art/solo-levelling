@@ -637,3 +637,26 @@
 .mma-combo-receipt span:first-child{color:#7ee8d7;font-weight:650;font-variant-numeric:tabular-nums}
 .mma-combo-receipt[role=alert] span:first-child{color:#ffd27c}
 .mma-combo-receipt button{justify-self:start;min-height:44px;background:#1a3e49;border-radius:9px;color:#e3fbff;padding:0 12px}
+
+/* Le marcature seguono i giunti proiettati dalla camera 3D. */
+.mma-orbit-stage{position:relative;width:min(100%,71.09dvh);margin:auto}
+.mma-orbit-rings{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.mma-ring-pulse{transform-origin:0 0;animation:mma-orbit-pulse 1.25s ease-out infinite}
+@keyframes mma-orbit-pulse{from{transform:scale(1);opacity:.88}to{transform:scale(1.38);opacity:0}}
+.mma-orbit-rings[data-paused=true] .mma-ring-pulse{animation:none;opacity:.3}
+@media(prefers-reduced-motion:reduce){.mma-ring-pulse{animation:none;opacity:.3}}
+.mma-orbit-focus{display:flex;gap:3px;padding:8px 8px 0}
+.mma-orbit-focus button{flex:1;min-width:0;min-height:44px;background:#0b192bed;color:#c9dcea;border:1px solid #ffffff15;border-radius:10px;font:inherit;font-weight:600;font-size:13px;line-height:1.1;cursor:pointer;padding:3px 1px}
+.mma-orbit-focus button[aria-pressed=true]{color:#102a31;background:#8df9df;font-weight:750}
+.mma-orbit-tip{min-height:3.35em;padding:8px 15px 0;color:#e3eef6;font-size:13px;line-height:1.4;text-align:center}
+@media(max-width:355px){.mma-orbit-focus button{font-size:11px}}
+.mma-replay-views{margin:0 0 10px}
+.mma-replay-views button,.mma-review-sync .mma-orbit button{min-width:0;padding:4px 5px}
+.mma-replay-views button{flex:1}
+.mma-review-sync .mma-orbit-stage{width:min(100%,38.63dvh,355px)}
+.mma-review-sync .mma-orbit-stage canvas{height:auto}
+.mma-review-sync .mma-orbit-tip{min-height:3.6em}
+.mma-review-sync .mma-train-replay-grid>div:first-child{display:flex;flex-direction:column}
+.mma-review-sync .mma-train-replay-grid>div:first-child svg{flex:1;min-height:0}
+@media(max-width:649px){.mma-review-sync .mma-train-replay-grid>div:first-child svg{flex:auto}}
+@media(max-width:380px){.mma-review-sync .mma-replay-views button{font-size:11px}}

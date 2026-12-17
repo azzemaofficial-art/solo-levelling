@@ -206,7 +206,12 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
     const limited = motion.some(m => m.status === 'ok' && (!m.metrics.length || m.metrics.some(x => x.value == null)));
     const guidance = framingCue(samples,logRef.current.aspect);
     const grade = limited && res.grade === 'perfect' ? 'good' : res.grade;
-    const marks = res.moves.flatMap((mv) => (mv.gesture && mv.issues.length ? [{ t: mv.gesture.peakT ?? mv.gesture.start, joint: MOVE_JOINT(mv.id, judge.lead, judge.rear), text: `${MOVES[mv.id].name}: ${mv.issues[0].text}` }] : []));
+    const marks = res.moves.flatMap(mv => {
+      const issue = mv.issues[0], g = mv.gesture;
+      if (!g || !issue) return [];
+      const joint = issue.key === 'guard' && g.S ? (g.S === 'L' ? 16 : 15) : MOVE_JOINT(mv.id, judge.lead, judge.rear);
+      return [{ t: issue.at ?? g.peakT ?? g.start, joint, text: MOVES[mv.id].name + ': ' + issue.text }];
+    });
     const rep = Date.now();
     const aura=auraRep({moves:res.moves,samples,aspect:logRef.current.aspect,rep,
       session:logRef.current.session,series:archive.session.current?.id || String(logRef.current.session),combo:combo.id,stance,

@@ -8,10 +8,10 @@ const turns = {
   base:[26,22,5,-36,0], tight:[25,21,5,-36,0],
   leadSet:[18,17,5,-36,-2], jab:[49,29,6,-36,2], leadBack:[38,26,6,-36,1],
   rearSet:[35,30,7,-34,3], cross:[-32,-16,9,-3,-4], crossBack:[-6,1,7,-16,-2],
-  hookLoad:[4,10,4,-35,-5], hook:[55,40,31,-34,5], leadFold:[39,33,19,-34,3],
+  hookLoad:[4,10,4,-35,-5], hook:[55,40,-23,-34,5], leadFold:[39,33,-10,-34,3],
   rearOpen:[42,28,5,-35,4], rearHook:[-34,-21,6,6,-4], rearFold:[-12,-6,5,-12,-2],
   upperLoad:[12,12,6,-34,-2], uppercut:[44,30,18,-34,2], rearUpperLoad:[36,30,5,-36,3],
-  rearUpper:[-26,-11,6,-6,-3], lowLead:[9,17,7,-34,-3], bodyHook:[52,36,26,-32,4],
+  rearUpper:[-26,-11,6,-6,-3], lowLead:[9,17,7,-34,-3], bodyHook:[52,36,-21,-32,4],
   lowRear:[34,28,6,-30,2], bodyCross:[-29,-15,6,-3,-3],
   leadElbow:[58,37,29,-35,4], rearElbow:[-43,-24,7,9,-5],
   reach:[13,18,6,-32,1], clinch:[5,16,6,-32,0], kneeLift:[6,5,12,-28,-2],
@@ -49,16 +49,24 @@ function chain(root,goal,pole,a,b) {
 function solve({pose:p=BASE,poseKey='base',fromKey='base',blend=1}) {
   const mix = (a,b) => a+(b-a)*blend;
   const weight = (...names) => mix(+names.includes(fromKey),+names.includes(poseKey));
+  // Gli appoggi anticipano leggermente il bacino e il torace.
+  const driving=['cross','bodyCross','hook','bodyHook','rearHook'].includes(poseKey);
   const [chest,waist,frontFoot,backFoot,lateral] =
-    (turns[poseKey]||turns.base).map((value,i)=>mix((turns[fromKey]||turns.base)[i],value));
+    (turns[poseKey]||turns.base).map((value,i)=>{
+      const start=(turns[fromKey]||turns.base)[i];
+      const k=driving ? blend+[0,.45,.8,.8,0][i]*blend*(1-blend) : blend;
+      return start+(value-start)*k;
+    });
   const ground = weight('floorBrace','sprawl');
   const footX = x => (x-164)*.73;
   const kickL = weight('teepChamber','teep','teepBack','check','checkLift','switchLift','switchKick','switchBack');
   const kickR = weight('lowKickChamber','lowKick','lowArc','bodyKickChamber','bodyKick','midArc','headKickChamber','headKick','highArc','kneeLift','rearKnee','kneeBack');
-  const pelvis = v((p.hl[0]+p.hr[0])/2-164 + p.dx*.55, 203-(p.hl[1]+p.hr[1])/2,0);
+  const frontTurn=weight('hook','bodyHook')+.5*weight('leadFold');
+  const rearTurn=weight('cross','bodyCross','rearHook')+.5*weight('crossBack','rearFold');
+  const pelvis = v((p.hl[0]+p.hr[0])/2-164 + p.dx*.55 - 4*frontTurn + 3*weight('hookLoad'), 203-(p.hl[1]+p.hr[1])/2,0);
   // Il peso si sposta verso la gamba di appoggio.
   pelvis.x = pelvis.x*(1-kickL-kickR)+.72*(footX(p.ftr[0])*kickL+footX(p.ftl[0])*kickR);
-  pelvis.z=11*(kickR-kickL);
+  pelvis.z=11*(kickR-kickL)+3*(rearTurn-frontTurn);
   const legs=[1,-1].map(side=>{
     const lead=side===1, foot=lead?p.ftl:p.ftr, lift=lead?kickL:kickR;
     const hipOffset=axis(waist).multiplyScalar(10*side);
@@ -66,6 +74,15 @@ function solve({pose:p=BASE,poseKey='base',fromKey='base',blend=1}) {
     const arc = lead ? weight('switchLift','switchBack','check') : weight('lowKickChamber','bodyKickChamber','headKickChamber','lowArc','midArc','highArc');
     ankle.x+=lift*(pelvis.x+(foot[0]-164)*.91-ankle.x);
     ankle.z+=side*(arc*21-lift*9);
+    // Perno sull’avampiede. Il tallone ruota attorno a un punto fisso.
+    const pivot=lead ? frontTurn : rearTurn;
+    if (pivot>0) {
+      const rest=rad(turns.base[lead?2:3]), a=rad(lead?frontFoot:backFoot);
+      const groundX=footX((lead?BASE.ftl:BASE.ftr)[0]);
+      ankle.x=groundX+12*(Math.cos(rest)-Math.cos(a));
+      ankle.z=side*16+12*(Math.sin(rest)-Math.sin(a));
+      ankle.y=6+3*pivot;
+    }
     const span = Math.hypot(ankle.x-pelvis.x-hipOffset.x,ankle.z-pelvis.z-hipOffset.z);
     if (foot[1]>=188) pelvis.y=Math.min(pelvis.y,ankle.y+Math.sqrt(Math.max(1,85.9**2-span**2)));
     return {ankle,side,hipOffset,lift};
@@ -77,7 +94,7 @@ function solve({pose:p=BASE,poseKey='base',fromKey='base',blend=1}) {
   const sides=legs.map(({side,hipOffset,ankle,lift})=>{
     const lead=side===1;
     const hip=hipOffset.add(pelvis);
-    const kneePole=v(1,1.3*lift-.8*weight('doubleLeg','sprawl'),side*(.29+lift*.35));
+    const kneePole=v(1,1.3*lift-.8*weight('doubleLeg','sprawl'),side*(.29+lift*.35)+.55*(rearTurn-frontTurn));
     const [knee,foot]=chain(hip,ankle,kneePole,43,43);
     const shoulder=shoulders.clone().addScaledVector(axis(chest),side*18);
     const glove=lead?p.fl:p.fr;
@@ -89,6 +106,10 @@ function solve({pose:p=BASE,poseKey='base',fromKey='base',blend=1}) {
     target.x+=4*(1-out)-hook*9;
     // In guardia il pugno lontano è al lato del viso, mai dietro la nuca.
     if (!lead) target.x+=clamp((glove[0]-115)/20)*clamp((186-glove[0])/23)*24*(1-ground);
+    // La mano attraversa il centro durante il gancio, dopo la preparazione.
+    if ((lead && poseKey==='hookLoad') || (!lead && poseKey==='rearOpen')) {
+      target.copy(neck).add(v(24,8,side*27));
+    }
     if (ground) target.y+=(8-target.y)*ground;
     // Le due viste condividono la posa, ma una mano scorciata nel
     // disegno laterale non va accorciata di nuovo nello spazio 3D.

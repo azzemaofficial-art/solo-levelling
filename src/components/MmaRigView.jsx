@@ -198,7 +198,7 @@ function createStage(canvas) {
     };
   });
   return {
-    render(frame,stance,angle,lines,high) {
+    render(frame,stance,angle,lines,high,focus,overlay) {
       const pose=rigPose(frame);
       model.scale.x=stance==='southpaw'?-1:1;
       const tilt=new T.Quaternion().setFromUnitVectors(up,pose.neck.clone().sub(pose.pelvis).normalize());
@@ -215,11 +215,11 @@ function createStage(canvas) {
       head.rotation.y=rad(pose.chest*.16);
       shade.position.set(pose.pelvis.x,.2,pose.pelvis.z);
       limbs.forEach((draw,i)=>draw(pose.sides[i]));
-      axes.forEach(draw=>draw(pose.sides,lines));
-      footGuides.forEach((draw,i)=>draw(pose.sides[i],lines));
+      axes.forEach((draw,i)=>draw(pose.sides,lines || (i===1 && [1,3].includes(focus))));
+      footGuides.forEach((draw,i)=>draw(pose.sides[i],lines || [1,2].includes(focus)));
       const radius=high ? 123 : 460;
       camera.position.set(model.scale.x*radius*Math.sin(rad(angle)),high?544:200,radius*Math.cos(rad(angle)));
-      const extent=high?136:109;
+      const extent=high?136:focus?119:109;
       camera.top=extent;
       camera.bottom=-extent;
       camera.right=extent*340/220;
@@ -227,6 +227,17 @@ function createStage(canvas) {
       camera.updateProjectionMatrix();
       camera.lookAt(0,84,0);
       renderer.render(scene,camera);
+      // Proiezione sulla stessa camera ortografica. Segue rotazione, vista
+      // dall’alto, cambio di guardia e pausa senza un secondo ciclo di render.
+      if (focus && overlay) {
+        const [front,back]=pose.sides;
+        const anchors=[front.foot,back.foot,front.hip,back.hip,pose.pelvis];
+        anchors.forEach((p,i)=>{
+          const point=model.localToWorld(p.clone()).project(camera);
+          overlay.children[i].setAttribute('transform',
+            'translate('+(170+170*point.x)+' '+(110-110*point.y)+')');
+        });
+      }
     },
     dispose() {
       const allocated = new Set();
@@ -237,7 +248,33 @@ function createStage(canvas) {
   };
 }
 
-export default function MmaRigView({frame,stance,caption,label,onFallback}) {
+const modes=['Senza focus','Corpo','Piedi','Anche','Bacino'];
+function FocusRings({overlay,focus,side,paused}) {
+  return <svg ref={overlay} className="mma-orbit-rings" viewBox="0 0 340 220" aria-hidden="true" data-paused={paused}>
+    {['#68ffde','#ff917b','#ffe39b','#ffe39b','#e2aaff'].map((color,i)=>{
+      const part=i<2?2:i<4?3:4;
+      const active=i===4 || side==null || i%2===side;
+      const r=[16,16,6,6,22][i];
+      return <g key={i} style={{color}} opacity={active?1:.48} display={focus===1 || focus===part?'inline':'none'}>
+        <circle r={r} fill="none" stroke="#041226" strokeWidth="3" opacity=".7"/>
+        <circle r={r} fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray={active?undefined:'3 3'}/>
+        {active && <circle className="mma-ring-pulse" r={r} fill="none" stroke="currentColor" strokeWidth="2"/>}
+      </g>;
+    })}
+  </svg>;
+}
+
+export default function MmaRigView({frame,stance,caption,label,onFallback,moveId,paused=false}) {
+  const overlay=useRef(null);
+  const [focus,setFocus]=useState(1);
+  const side=['hook','bodyHook','leadElbow','lowKick','bodyKick','headKick','rearKnee'].includes(moveId)?0:
+    ['cross','bodyCross','rearHook','rearElbow','teep','switchKick'].includes(moveId)?1:null;
+  const left=stance==='southpaw'?1:0;
+  const sideName=side===left?'sinistro':'destro';
+  const cue=focus===3 ? 'Segui i due punti delle anche mentre cambia l’appoggio.' :
+    focus===4 ? 'Osserva il centro del bacino e come ruota rispetto alle spalle.' :
+    side==null ? 'Guarda gli appoggi e il ritorno in guardia.' :
+    'Segui il piede '+sideName+' e la rotazione dell’anca.';
   const canvas=useRef(null), stage=useRef(null), drag=useRef(null);
   const [angle,setAngle]=useState(36);
   const [lines,setLines]=useState(false);
@@ -264,12 +301,20 @@ export default function MmaRigView({frame,stance,caption,label,onFallback}) {
       stage.current?.dispose(); stage.current=null;
     };
   },[onFallback]);
-  useEffect(()=>{stage.current?.render(frame,stance,angle,lines,high);},[frame,stance,angle,lines,high]);
+  useEffect(()=>{stage.current?.render(frame,stance,angle,lines,high,focus,overlay.current);},[frame,stance,angle,lines,high,focus]);
   return <div className="mma-orbit">
+    <div className="mma-orbit-stage">
     <canvas className="mma-figure" ref={canvas} aria-label={label+' in 3D'} role="img"
       onPointerDown={startDrag} onPointerMove={rotate}
       onLostPointerCapture={()=>{drag.current=null;}} onPointerCancel={()=>{drag.current=null;}}/>
+    <FocusRings overlay={overlay} focus={focus} side={side} paused={paused}/>
+    </div>
     <div className="mma-orbit-label">{caption}</div>
+    <div className="mma-orbit-focus" role="group" aria-label="Focus del movimento">
+      {modes.map((name,i)=><button type="button" key={name} aria-label={name} aria-pressed={focus===i}
+        onClick={()=>setFocus(i)}>{i?name:'Off'}</button>)}
+    </div>
+    {focus>0 && <div className="mma-orbit-tip">{cue}</div>}
     <label className="mma-orbit-control">
       <span>Vista</span>
       <input type="range" min="-180" max="180" value={angle} aria-label="Angolo della vista 3D" aria-valuetext={angle+' gradi'} onChange={e=>setAngle(Number(e.target.value))}/>
