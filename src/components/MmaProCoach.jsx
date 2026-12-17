@@ -19,6 +19,8 @@ import { createReadiness, observerPose, readPose } from '../../lib/mmaReadiness.
 import { createComboJudge, rateGesture, strikeIdFor, visibleGestures } from '../../lib/mmaComboJudge.js';
 import { CAMERA_CUES, loadPath, savePath, studioCameraTrial } from '../../lib/mmaSecretPath';
 import { MmaExperienceComparison, MmaEffortReview } from './MmaExperienceComparison';
+import useRoundCapture from '../hooks/useRoundCapture';
+import MmaRoundPanel from './MmaRoundPanel';
 import useMmaArchive from '../hooks/useMmaArchive';
 import MmaVoiceBookmark from './MmaVoiceBookmark';
 import MmaSessionReview from './MmaSessionReview';
@@ -162,6 +164,7 @@ export default function MmaProCoach({ lesson, onClose }) {
     const armStates = inspectArms(displayed, aspect);
     const clearArms = armStates.every(status=>status==='clear');
     if (working && recent) {
+      archive.roundSink.current?.({t:at,points:displayed,aspect});
       recentFrames.current.push({t:at,points:displayed,aspect});
       while (recentFrames.current[0].t < at-2000) recentFrames.current.shift();
     }
@@ -261,6 +264,10 @@ export default function MmaProCoach({ lesson, onClose }) {
     }
   }, [speak, handleStrike, lesson.id, lesson.phone]);
   const camera = useMmaCamera(receiveFrame, { recordFrame: () => live.current.view === 'session' && clockRef.current.phase === 'work' && !live.current.paused, minInterval: 33, canSwap: () => live.current.view !== 'session' || clockRef.current.phase !== 'work' || Boolean(live.current.paused) });
+  const captureRound=useRoundCapture(archive,camera,{
+    round:view==='session' && mode==='camera' && !paused && clock.phase==='work' ? clock.round : null,
+    elapsed:config.workMs-clock.remaining,planned:config.workMs,mirrored:facing==='user',
+  });
   reviewCam.current = camera;
   const close = useCallback(() => { saveSpeed(meterRef.current?.session()); camera.stop(); window.speechSynthesis?.cancel(); onCloseRef.current(); }, [camera.stop]);
   const requestExit = useCallback(() => {
@@ -310,6 +317,7 @@ export default function MmaProCoach({ lesson, onClose }) {
     finalized.current = true;
     const state = live.current;
     const result = summarizeMmaSession(observerRef.current.snapshot(), { lessonId: lesson.id, rounds: state.config.rounds, workMs: state.config.workMs, completed: clockRef.current.completed, mode: state.mode, activeMs: activeWorkMs(clockRef.current, state.config.workMs), stance: state.stance, dose, roundLog: roundLog.current });
+    captureRound.finish();
     result.archiveId = archive.session.current?.id;
     archive.update({finished:true, activeMs:result.activeMs, completed:result.completed, rounds:result.rounds, coverage:result.coverage, guard:result.guard});
     setReviewing(null); camera.stop(); window.speechSynthesis?.cancel(); setExitPrompt(false);
@@ -327,8 +335,9 @@ export default function MmaProCoach({ lesson, onClose }) {
       const current = clockRef.current;
       if (mode === 'camera' && current.phase === 'work' && now - lastFrame.current > 2000) { setPaused('Il video non si aggiorna. Controlla la fotocamera.'); return; }
       const next = advanceMmaClock(current, delta, config);
-      if (current.phase === 'work' && next.phase !== 'work') { completeRound(current.round); observerRef.current.resetGesture(); }
+      if (current.phase === 'work' && next.phase !== 'work') { captureRound.finish(); completeRound(current.round); observerRef.current.resetGesture(); }
       if (current.phase !== 'work' && next.phase === 'work') {
+        if (mode==='camera' && captureRound.enabled) next.remaining=config.workMs;
         workSince.current = now;
         // La taratura resta. Fotogrammi, avvisi e gesti del round
         // precedente non entrano nella prima ripetizione del successivo.
@@ -439,6 +448,7 @@ export default function MmaProCoach({ lesson, onClose }) {
     <div className="mma-pro-shell">
       <header className="mma-pro-header"><button className="mma-pro-icon" onClick={requestExit} aria-label="Chiudi Coach Studio"><ArrowLeft size={19} /></button><div><small>SHADOW / COACH STUDIO</small><span>Il tuo angolo. Una correzione alla volta.</span></div><button className={`mma-pro-icon ${voice ? 'on' : ''}`} aria-label={voice ? 'Disattiva voce del coach' : 'Attiva voce del coach'} aria-pressed={voice} onClick={() => { setVoice(v => !v); window.speechSynthesis?.cancel(); }} >{voice ? <Volume2 size={18} /> : <VolumeX size={18} />}</button></header>
       {archive.error && <p role="alert">{archive.error}</p>}
+      {mode==='camera' && view!=='setup' && <MmaRoundPanel capture={captureRound}/>}
       <div className="mma-pro-heading"><div><span className="mma-pro-eyebrow">{teaching.tag}</span><h1 id="mma-pro-title">{view === 'report' ? 'Porta avanti questo.' : lesson.title}</h1></div><span className="mma-pro-pill"><ShieldCheck size={13} />{view === 'setup' ? 'TECNICA / CONTROLLO' : mode === 'camera' ? 'ANALISI LOCALE' : 'GUIDA A ROUND'}</span></div>
       {view === 'report' ? <div className="mma-pro-report">
         <section className="mma-pro-report-lead"><span className="mma-pro-eyebrow">{report.completed === report.rounds ? 'SESSIONE TERMINATA' : 'SESSIONE INTERROTTA'}</span><h2>{report.focus}</h2><p>{report.completed}/{report.rounds} round completati · {timeText(report.activeMs)} di lavoro{report.mode === 'camera' ? ` · ${report.coverage}% del lavoro osservato` : ' · senza valutazione della camera'}</p></section>
@@ -493,6 +503,7 @@ export default function MmaProCoach({ lesson, onClose }) {
         <aside className="mma-pro-controls">
           {!teaching.guidedOnly && (view === 'setup' || mode === 'camera') && <MmaVoiceBookmark canMark={view==='session' && clock.phase==='work' && !paused} onMark={()=>saveWindow(true)}/>}
           {view === 'setup' && <>
+            {!teaching.guidedOnly && <MmaRoundPanel capture={captureRound} setup/>}
             <section><span className="mma-pro-eyebrow">L’OBIETTIVO DI OGGI</span><h2>{teaching.objective}</h2></section>
             <MmaPreparationVideo lowerBody={lesson.id === 'kick'}/>
             <MmaExperienceComparison />
@@ -531,7 +542,7 @@ export default function MmaProCoach({ lesson, onClose }) {
                 const r = await saveWindow(false);
                 if (r && live.current.view==='session') { togglePauseForReview(); setReviewing(r); }
               }} disabled={Boolean(paused) || clock.phase!=='work' || !recentFrames.current.length}>Ferma gli ultimi 2 secondi</button>
-              {clock.phase==='work' && !reviewing && <small>Gesto non riconosciuto? Ferma gli ultimi due secondi e indica il fotogramma nel replay.</small>}
+              {clock.phase==='work' && !reviewing && <small>Usa il segnalibro per ritrovare subito un passaggio.</small>}
               {clock.phase==='rest' && <MmaSessionReview sessionId={archive.session.current?.id} latest={archive.latest} round={clock.completed} onOpen={r=>{togglePauseForReview();setReviewing(r);}}/>}
               {reviewing && <MmaFrameReview key={reviewing.id} rep={reviewing} onClose={()=>setReviewing(null)}/>}
             </>}

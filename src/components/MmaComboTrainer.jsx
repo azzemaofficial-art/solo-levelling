@@ -1,3 +1,5 @@
+import { startCameraVideo } from '../../lib/mmaRoundRecording.js';
+import { privateBackupAllowed } from '../utils/privateBackup';
 import MmaDiaryStatus from './MmaDiaryStatus';
 import MmaAura, { AuraPulse, LessonRecovery, ExampleStatus } from './MmaAura';
 import { auraRep, changeVote, jabNote, saveAura } from '../../lib/mmaAura';
@@ -159,6 +161,15 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
   const trainOnRef = useRef(trainOn); trainOnRef.current = trainOn;
   const facingRef = useRef(facing); facingRef.current = facing;
   const cameraRef = useRef(null);
+  const clipVideo = useRef(null);
+  const [recordVideo, setRecordVideo]=useState(privateBackupAllowed);
+  const [videoWarning,setVideoWarning]=useState('');
+  const stopVideo=useCallback(()=>{
+    const clip=clipVideo.current;
+    clipVideo.current=null;
+    return clip?.stop();
+  },[]);
+  useEffect(()=>()=>{stopVideo();},[stopVideo]);
   const logRef = useRef({ session: 0, n: 0, calib: [], aspect: null }); // serie, n° ripetizione, guardia, formato immagine
   const pendingRef = useRef(null);
   const secretsRef = useRef([]); // segreti già spiegati in questa serie (lib/mmaComboJudge.js masterSecret)
@@ -179,6 +190,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
   // una perdita del video serve una guardia di riferimento nuova.
   const recover = useCallback(() => {
     if (!['go','countdown'].includes(phaseRef.current)) return;
+    stopVideo();
     phaseRef.current = 'calibrate';
     judgeRef.current = createComboJudge({ stance, templates:templatesRef.current });
     readyRef.current.reset(); bodyRef.current.reset();
@@ -253,7 +265,8 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
         phone: { model: cam?.profile?.model || null, cam: facingRef.current, stats: cam?.getStats?.() },
       }));
     }
-    entry.review = archive.capture({frames, title:combo.name, explanation:entry.feedback, aspect:logRef.current.aspect,
+    const movieStart=clipVideo.current?.started;
+    entry.review = archive.capture({frames, movie:stopVideo(), movieStart, title:combo.name, explanation:entry.feedback, aspect:logRef.current.aspect,
       mirrored:facingRef.current === 'user', photoAt:cameraRef.current?.photoAt,
       gestures:res.moves.map(m=>({g:m.gesture, label:MOVES[m.id]?.name || m.id, issues:m.issues}))});
     setCurrent(entry); setReported(false); setVote(NO_VOTE);
@@ -381,6 +394,11 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
       if(!view?.ok || performance.now()-view.t>SYNC.liveAfter){recover();return;}
       if (!archive.session.current || archive.session.current.finished) archive.begin(combo.name,'combo',{exerciseId:combo.id, cameraView:phone || null});
       judgeRef.current.reset();
+      if (recordVideo && privateBackupAllowed()) {
+        const warning=()=>setVideoWarning('Video continuo non disponibile. Rivedi le immagini e lo scheletro salvati.');
+        clipVideo.current=startCameraVideo(cameraRef.current?.videoRef.current?.srcObject,warning);
+        if (!clipVideo.current) warning();
+      }
       const start=performance.now();
       repRef.current = { start, coverage:createRepCoverage(start), lastActive: 0, lastLive: 0, lastCoverage: -Infinity, gaps: [] };
       bodyRef.current.reset(); setBody(null);
@@ -437,7 +455,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
     setPhase('calibrate');
     say(bagOn && bag.ready() ? 'Mettiti in guardia accanto al sacco, corpo intero in inquadratura.' : 'Mettiti in guardia. Inquadra tutto il corpo, dalla testa ai piedi.', voice);
   };
-  const close = () => { saveSpeed(meterRef.current?.session()); pendingRef.current.flush(); bag.close(); camera.stop(); window.speechSynthesis?.cancel(); onClose(); };
+  const close = () => { stopVideo(); saveSpeed(meterRef.current?.session()); pendingRef.current.flush(); bag.close(); camera.stop(); window.speechSynthesis?.cancel(); onClose(); };
   // «Ha capito?»: 👍 / 👎. Il 👎 fa anche quello che faceva «Il coach ha sbagliato»: pausa, tolgo gli
   // esempi presi da questa ripetizione, mando lo scheletro della ripetizione (una volta sola).
   const voteAura = (result,ok) => {
@@ -485,6 +503,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
       <button className="mma-combo-icon" onClick={() => setVoice((v) => !v)} aria-pressed={voice} aria-label={voice ? 'Spegni la voce' : 'Accendi la voce'}>{voice ? <Volume2 size={19} /> : <VolumeX size={19} />}</button>
     </header>
 
+    {videoWarning && <p role="status">{videoWarning}</p>}
     {phase === 'setup' ? <section className="mma-train-setup">
       {!templates && <LessonRecovery stance={stance} onLoad={setTemplates}/>}
       {templates && <ExampleStatus/>}
@@ -499,6 +518,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
         {moves.map((id,i) => <p key={i}><strong>{i+1} · {MOVES[id].name}</strong><br/>{movementFocus(EXPECT[id])}</p>)}
         <p>Lascia in quadro tutto il corpo, dalla testa alle punte dei piedi. Confronto spalle, anche e orientamento dei piedi con l’inizio di ogni gesto. Se i punti sullo schermo non confermano la stima 3D, la segnalo come incerta.</p>
       </details>
+      {privateBackupAllowed() && <label className="mma-round-notice"><input type="checkbox" checked={recordVideo} onChange={e=>setRecordVideo(e.target.checked)}/> Video senza audio di ogni prova, dal via al risultato. Copia privata se il cloud è collegato.</label>}
       <h3>Dove mettere il telefono</h3>
       <MmaCameraSetup stance={stance} bag={bagOn} />
       <ol>

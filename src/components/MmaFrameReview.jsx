@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { footProjection } from '../../lib/mmaFeetReplay.js';
 import { ARM_STATUS } from '../../lib/armVisibility.js';
 import { CLIP_JOINTS } from '../../lib/mmaClips.js';
@@ -33,21 +33,23 @@ function FootLines({ frame, rep, reference=false }) {
   });
 }
 
-export function FrameView({ frame, side, rep, point, editing, onPick, highlight, torso = false, feet = false, referenceFrame }) {
+export function FrameView({ frame, side, rep, point, editing, onPick, highlight, torso = false, feet = false, referenceFrame, movie, videoRef, onVideoEnd, onVideoError, gap=false }) {
   const [photo, setPhoto] = useState(null);
   useEffect(() => {
-    const blob=replayPhotoBlob(frame?.photo);
+    const blob=!movie && replayPhotoBlob(frame?.photo);
     if (!blob) { setPhoto(null); return; }
     const url = URL.createObjectURL(blob);
     setPhoto({ source:frame.photo, url }); return () => URL.revokeObjectURL(url);
-  }, [frame]);
+  }, [frame,movie]);
   const { points, states, angle } = armAt(frame, side, rep.aspect);
   const weak = states.includes('weak');
   const missing = JOINT_NAMES.filter((_, n) => !points[n]);
   const url = photo && photo.source === frame.photo ? photo.url : null;
   const coords = points.map(p => p && [rep.mirrored ? 1000-p[0] : p[0], p[1]/rep.aspect]);
   return <>
-    <svg className="mma-frame-image" viewBox={'0 0 1000 '+1000/rep.aspect} role="img" aria-label={feet ? 'Anche, ginocchia e caviglie nel fotogramma' : torso ? 'Linee delle spalle e delle anche nel fotogramma' : 'Spalla, gomito e polso osservati nel fotogramma'} onClick={e=>{
+    <div className={movie?'mma-round-movie':undefined} style={movie?{aspectRatio:String(rep.aspect)}:undefined}>
+    {movie && <video ref={videoRef} playsInline muted preload="auto" src={movie} aria-label="Video della fotocamera" onEnded={onVideoEnd} onError={onVideoError} style={{transform:rep.mirrored?'scaleX(-1)':undefined}}/>}
+    <svg style={gap?{visibility:'hidden'}:undefined} className="mma-frame-image" viewBox={'0 0 1000 '+1000/rep.aspect} role="img" aria-label={feet ? 'Anche, ginocchia e caviglie nel fotogramma' : torso ? 'Linee delle spalle e delle anche nel fotogramma' : 'Spalla, gomito e polso osservati nel fotogramma'} onClick={e=>{
         if(!editing)return;
         const svg=e.currentTarget, matrix=svg.getScreenCTM();
         if(!matrix)return;
@@ -56,10 +58,10 @@ export function FrameView({ frame, side, rep, point, editing, onPick, highlight,
         if(x>=0 && x<=1000 && y>=0 && y<=1000)onPick([x,y]);
       }}>
       {url && <image href={url} width="1000" height={1000/rep.aspect} transform={rep.mirrored ? 'translate(1000 0) scale(-1 1)' : undefined} />}
-      {!url && [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]].map(([a,b])=>{
+      {!url && [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[27,31],[29,31],[28,30],[28,32],[30,32]].map(([a,b])=>{
         const [p,q]=[a,b].map(id=>frame.points[CLIP_JOINTS.indexOf(id)]);
         if(![p,q].every(v=>v && v[2]>=40 && v[0]>0 && v[0]<1000 && v[1]>0 && v[1]<1000))return null;
-        return <line key={a+'-'+b} x1={rep.mirrored?1000-p[0]:p[0]} y1={p[1]/rep.aspect} x2={rep.mirrored?1000-q[0]:q[0]} y2={q[1]/rep.aspect} stroke="#566b80" strokeWidth="5"/>;
+        return <line key={a+'-'+b} x1={rep.mirrored?1000-p[0]:p[0]} y1={p[1]/rep.aspect} x2={rep.mirrored?1000-q[0]:q[0]} y2={q[1]/rep.aspect} stroke={movie?'#77ffe3':'#566b80'} strokeWidth={movie?3:5}/>;
       })}
       {feet && referenceFrame && <FootLines frame={referenceFrame} rep={rep} reference/>}
       {feet && <FootLines frame={frame} rep={rep}/>}
@@ -69,19 +71,22 @@ export function FrameView({ frame, side, rep, point, editing, onPick, highlight,
       {point && <circle cx={rep.mirrored?1000-point[0]:point[0]} cy={point[1]/rep.aspect} r="19" fill="none" stroke="white" strokeDasharray="9 5" strokeWidth="6"/>}
       </>}{torso && referenceFrame && <TorsoLines frame={referenceFrame} rep={rep} reference/>}
       {torso && <TorsoLines frame={frame} rep={rep}/>}
-    </svg>
-    {(torso || feet) && !frame.photo && <p>Di questo fotogramma è disponibile lo scheletro.</p>}
+    </svg></div>
+    {gap && <p>Tratto del video senza una lettura affidabile dello scheletro.</p>}
+    {(torso || feet) && !frame.photo && !movie && <p>Di questo fotogramma è disponibile lo scheletro.</p>}
     {feet && rep.exerciseId===FRIDAY_ID && <p>{fridayFootReading(frame).text}</p>}
     {feet && <div className="mma-leg-reading">{footProjection(frame,rep.aspect,rep.mirrored).map(({angle,label},side)=>
       <div key={side}><b>{side?'Destro':'Sinistro'}</b><span>Ginocchio 2D · {angle==null?'—':angle+'°'}</span><span>{label}</span></div>)}</div>}
     {!torso && !feet && <><p>{JOINT_NAMES.map((name,i) => <span className={'mma-joint j'+i} key={name}>{name}{' · '+ARM_STATUS[states[i]]} </span>)}</p>
-    <p>Angolo del gomito sullo schermo <b>{angle == null ? 'non leggibile' : angle+'°'}</b>{!frame.photo && ' · solo scheletro'}</p>
+    <p>Angolo del gomito sullo schermo <b>{angle == null ? 'non leggibile' : angle+'°'}</b>{!frame.photo && !movie && ' · solo scheletro'}</p>
     {states.includes('overlap') ? <p>I punti destro e sinistro si sovrappongono nell’immagine. L’angolo del gomito resta sospeso.</p> : missing.length > 0 ? <p>Per misurare l’angolo manca un punto leggibile: {missing.join(', ').toLowerCase()}.</p> : weak && <p>Un punto è incerto in questo fotogramma. Scorri per cercare una lettura più chiara.</p>}</>}
   </>;
 }
 
 export default function MmaFrameReview({ rep, onClose, initialRotation = false, initialFeedback }) {
   const feet = rep.exerciseId === FRIDAY_ID;
+  const videoRef=useRef(null);
+  const [movie,setMovie]=useState(null), [gap,setGap]=useState(false);
   const [frames,setFrames] = useState(null), [i,setI] = useState(rep.feedback?.frame ?? 0);
   const [side,setSide] = useState(rep.feedback?.side || rep.marks[0]?.side || 'R');
   const [playing,play] = useState(false), [message,msg] = useState(''), [busy,setBusy] = useState(false);
@@ -106,26 +111,55 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
   }
   const point=picked?.i===i && picked.side===side && picked.joint===joint ? picked.point : null;
   useEffect(() => {
-    let active=true;
+    let active=true,url;
     Promise.all([getFrames(rep.id),getRep(rep.id),getOwnSession(rep.session)]).then(([data,latest,ownerSession])=>{ if (active) {
       const loaded = data?.saved || [], current = latest || rep;
+      const blob=replayPhotoBlob(data?.movie);
+      if (blob) { url=URL.createObjectURL(blob); setMovie(url); }
+      else if (current.videoType) msg('Video in attesa di sincronizzazione. Puoi consultare lo scheletro.');
       setSession(ownerSession); setRotationDraft(null);
       setFrames(loaded); setRow(current); setVerdict(current.verdict || '');
       focusOn(firstEvidence(current, loaded));
       if (current.feedback && loaded[current.feedback.frame]) { restore(current.feedback); if (feet && current.feedback.joint==='Appoggi') showTorso(false); }
       if (initialRotation && loaded.length && (!feet || current.feedback?.joint !== 'Appoggi')) {
         const pinned=initialFeedback && loaded[initialFeedback.frame]?.t===initialFeedback.timeMs;
-        setI(pinned ? initialFeedback.frame : rotationReferenceFrame(current,loaded));
+        setI(pinned ? initialFeedback.frame : current.recording ? 0 : rotationReferenceFrame(current,loaded));
       }
     } }).catch(()=>{if(active) msg('Impossibile leggere i fotogrammi salvati.');});
-    return ()=>{active=false;};
+    return ()=>{active=false;if(url) URL.revokeObjectURL(url);};
   },[rep.id,initialRotation,initialFeedback?.frame,initialFeedback?.timeMs]);
   useEffect(() => {
-    if (!playing || !frames?.length) return;
+    if (!playing || movie || !frames?.length) return;
     if (i >= frames.length-1) { play(false); return; }
     const timer=setTimeout(()=>setI(i+1),Math.max(20,(frames[i+1].t-frames[i].t)*2));
     return ()=>clearTimeout(timer);
-  },[playing,i,frames]);
+  },[playing,i,frames,movie]);
+  const offset=row.videoOffset || 0;
+  useEffect(()=>{
+    const el=videoRef.current;
+    if (!movie || !el || playing || !frames?.[i]) return;
+    el.pause();
+    setGap(false);
+    const seek=()=>{el.currentTime=Math.max(0,(frames[i].t-offset)/1000);};
+    if (el.readyState) seek();
+    else el.addEventListener('loadedmetadata',seek);
+    return ()=>el.removeEventListener('loadedmetadata',seek);
+  },[movie,frames,playing,i,offset]);
+  useEffect(()=>{
+    const el=videoRef.current;
+    if (!movie || !el || !playing || !frames?.length) return;
+    let animation;
+    const sync=()=>{
+      const time=el.currentTime*1000+offset;
+      const n=nearestFrame(frames,time);
+      setI(n);setGap(Math.abs(frames[n].t-time)>180 || !frames[n].points.some(p=>p && p[2]>=55));
+      animation=requestAnimationFrame(sync);
+    };
+    el.playbackRate=.5;
+    el.play().catch(()=>{play(false);msg('Impossibile avviare il video. Puoi scorrere i fotogrammi.');});
+    sync();
+    return ()=>{cancelAnimationFrame(animation);el.pause();};
+  },[movie,frames,playing,offset]);
   function jump(n) { play(false); setI(n); setPositioned(true); }
   useEffect(() => {
     if (!feet) return;
@@ -177,6 +211,7 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
   }
   return <section className="mma-reference mma-frame-review" aria-label="Revisione della ripetizione">
     <header><h3>{rep.title}</h3><button type="button" onClick={onClose}>Chiudi replay</button></header>
+    {row.recording && <p>Durata {Math.round(row.duration/1000)} s · {row.recording.clear} letture del corpo{row.recording.gap>600 && ' · Scheletro discontinuo'}{row.recording.incomplete && ' · Video parziale'}</p>}
     {rep.registeredExcerpt && <p>Fotogramma originale {rep.frameOffset+i+1}. Il registro ha conservato i fotogrammi da {rep.frameOffset+1} a {rep.frameOffset+rep.count} della ripetizione.</p>}
     {frame ? <>
       {focus && i === focus.index && (!focus.side || side === focus.side) && <p className="mma-review-focus"><b>{focus.label}</b> · {focus.issue.text}</p>}
@@ -185,12 +220,12 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
         {!feet && <button aria-pressed={legs} onClick={()=>{showLegs(true);showTorso(false);setEditing(false);play(false);}}>Gambe e piedi</button>}
         <button aria-pressed={torso} onClick={()=>{showLegs(false);showTorso(true);setEditing(false);play(false);if (!torso && !positioned) setI(rotationReferenceFrame(row,frames));}}>Rotazione del busto</button>
       </div>
-      <FrameView feet={(feet || legs) && !torso} torso={torso} referenceFrame={overlay && reading?.state==='clear' ? frames[reading.start] : !torso && reference!==null && reference!==i ? frames[reference] : null} highlight={focus?.index===i && side===focus?.side ? focus.joint : null} frame={frame} side={side} rep={rep} point={point} editing={editing && !torso && !legs} onPick={p=>{setPicked({i,side,joint,point:p});setEditing(false);msg('Posizione indicata. Salva la correzione.');}}/>
+      <FrameView movie={movie} videoRef={videoRef} gap={gap} onVideoEnd={()=>play(false)} onVideoError={()=>{play(false);setMovie(null);setGap(false);msg('Video non leggibile in questo browser. Resta disponibile lo scheletro.');}} feet={(feet || legs) && !torso} torso={torso} referenceFrame={overlay && reading?.state==='clear' ? frames[reading.start] : !torso && reference!==null && reference!==i ? frames[reference] : null} highlight={focus?.index===i && side===focus?.side ? focus.joint : null} frame={frame} side={side} rep={rep} point={point} editing={editing && !torso && !legs} onPick={p=>{setPicked({i,side,joint,point:p});setEditing(false);msg('Posizione indicata. Salva la correzione.');}}/>
       <label>Fotogramma {i+1} di {frames.length} · {frame.t} ms
         <input aria-label="Fotogramma" type="range" min="0" max={frames.length-1} value={i} onChange={e=>jump(Number(e.target.value))}/>
       </label>
       <div className="mma-reference-options"><button disabled={!i} onClick={()=>jump(i-1)}>← Indietro</button>
-        <button onClick={()=>{setPositioned(true);if(i===frames.length-1)setI(0);play(!playing);}}>{playing?'Ferma':'Riproduci ½×'}</button>
+        <button onClick={()=>{setPositioned(true);if(!playing && i===frames.length-1){setI(0);if(videoRef.current)videoRef.current.currentTime=0;}play(!playing);}}>{playing?'Ferma':'Riproduci ½×'}</button>
         <button disabled={i===frames.length-1} onClick={()=>jump(i+1)}>Avanti →</button></div>
       {!torso && (feet || legs) && <>
         <div className="mma-reference-options"><button aria-pressed={reference!=null} onClick={()=>{play(false);setReference(reference==null?i:null);}}>

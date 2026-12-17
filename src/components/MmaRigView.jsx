@@ -15,6 +15,9 @@ function createStage(canvas) {
   const scene = new T.Scene();
   const camera = new T.OrthographicCamera(-161,161,104,-104,1,1200);
   const model = new T.Group();
+  // Il rig usa +Z per il fianco avanzato. Guardando l'atleta di fronte,
+  // il suo sinistro è a destra dello spettatore. La guardia si inverte su X.
+  model.scale.z = -1;
   scene.add(model, new T.HemisphereLight(0xcbeaff,0x645384,2.1));
   const light=(color,p,intensity)=>{
     const lamp=new T.DirectionalLight(color,intensity);
@@ -134,7 +137,7 @@ function createStage(canvas) {
       connect(shin,s.knee,s.foot);
       connect(sock,s.knee,s.foot,.68,.98);
       shoe.position.copy(s.foot);
-      const heel = Math.min(.38,Math.max(0,(s.foot.y-6)/15))*(1-s.lift);
+      const heel = Math.min(.38,Math.max(0,(s.foot.y-6)/12 + (s.foot.y>6 ? .028*Math.min(1,s.foot.y-6) : 0)))*(1-s.lift);
       shoe.rotation.set(0,-rad(s.footAngle),-heel+s.lift*(Math.atan2(s.foot.y-s.knee.y,s.foot.x-s.knee.x)+.64),'YXZ');
     };
   });
@@ -150,9 +153,9 @@ function createStage(canvas) {
     const surface=new T.MeshBasicMaterial({color,side:T.DoubleSide});
     const head=new T.Mesh(new T.ConeGeometry(3,6,12),surface);
     head.rotation.z=-Math.PI/2;
-    head.position.x=28;
+    head.position.x=16;
     const line=new T.Mesh(new T.CylinderGeometry(.85,.85,9,10),surface);
-    line.position.x=21;
+    line.position.x=9;
     line.rotation.z=-Math.PI/2;
     arrow.add(head,line);
     const origin=rad(neutral[index].footAngle);
@@ -163,19 +166,19 @@ function createStage(canvas) {
     sweep.frustumCulled=false;
     const dot=new T.Mesh(orb,surface);
     dot.scale.setScalar(1.7);
-    dot.position.set(26*Math.cos(origin),0,26*Math.sin(origin));
+    dot.position.set(-20*Math.cos(origin),0,-20*Math.sin(origin));
     guide.add(sweep,dot);
     return (s,show)=>{
       guide.visible=show && s.lift<.18 && s.foot.y<12;
       if (!guide.visible) return;
-      guide.position.set(s.foot.x,1.7,s.foot.z);
       const angle=rad(s.footAngle);
+      guide.position.set(s.foot.x+12*Math.cos(angle),1.7,s.foot.z+12*Math.sin(angle));
       arrow.rotation.y=-angle;
       sweep.visible=dot.visible=Math.abs(angle-origin)>rad(8);
       if (!sweep.visible) return;
       for(let i=0;i<arc.count;i++) {
         const a=origin+(angle-origin)*i/(arc.count-1);
-        arc.setXYZ(i,26*Math.cos(a),0,26*Math.sin(a));
+        arc.setXYZ(i,-20*Math.cos(a),0,-20*Math.sin(a));
       }
       arc.needsUpdate=true;
     };
@@ -264,6 +267,39 @@ function FocusRings({overlay,focus,side,paused}) {
   </svg>;
 }
 
+const guardFeet=rigPose({}).sides;
+const sole='M-10 0 C-12 -14 10 -16 11 -3 C14 11 6 16 7 28 C7 42 -8 42 -8 29 C-7 14 -11 10 -10 0Z';
+
+// Vista locale dall'alto di ciascun appoggio. Il punto fisso è l'avampiede.
+// Le due impronte sono ingrandite separatamente per evitare che il busto le copra.
+function FootDetail({frame,stance}) {
+  const sign=stance==='southpaw'?-1:1;
+  return <div className="mma-foot-detail">
+    <svg viewBox="0 0 300 107" role="img" aria-label="Piedi dall’alto, vista di chi esegue. Tratteggio in guardia e punto bianco sull’avampiede.">
+      <path d="M150 5V102" stroke="#30455b"/>
+      {rigPose(frame).sides.map((s,i)=>{
+        const rear=i===1, color=rear?'#ff987d':'#62f4d9';
+        const start=-guardFeet[i].footAngle*sign, end=-s.footAngle*sign;
+        const x=150+(rear?1:-1)*sign*75;
+        const free=s.lift>.12 || s.foot.y>12;
+        const at=a=>[-34*Math.sin(rad(a)),34*Math.cos(rad(a))].join(' ');
+        return <g key={i} transform={'translate('+x+' 39)'} fill={color}>
+          <text y="-23" textAnchor="middle" fontSize="11" fontWeight="650">{rear?'Dietro':'Avanti'} · {(rear?sign:-sign)>0?'DX':'SX'}</text>
+          <path d="M0 -17V48" stroke="#678294" strokeDasharray="2 4"/>
+          <path d={sole} fill="none" stroke="#a8b8ce" strokeDasharray="3 2" transform={'rotate('+start+')'}/>
+          {!free && Math.abs(end-start)>2 && <path d={'M'+at(start)+' A34 34 0 0 '+(end>start?1:0)+' '+at(end)} stroke={color} fill="none" strokeWidth="2.4"/>}
+          <g transform={'rotate('+end+')'} opacity={free?.45:1}>
+            <path d={sole} fillOpacity=".26" stroke={color} strokeWidth="1.5"/>
+            <circle r="3.1" fill="#fff"/><circle cy="34" r="3.8"/>
+          </g>
+          <text y="59" fontSize="10" textAnchor="middle" fill="#d2e0ee">{free?'In movimento':s.foot.y>7.9?'Tallone alto':s.foot.y>6.5?'Tallone leggero':'In appoggio'}</text>
+        </g>;
+      })}
+    </svg>
+    <small>Vista dall’alto · Bersaglio ↑<br/>Tratteggio in guardia. Il punto colorato segue il tallone.</small>
+  </div>;
+}
+
 export default function MmaRigView({frame,stance,caption,label,onFallback,moveId,paused=false}) {
   const overlay=useRef(null);
   const [focus,setFocus]=useState(1);
@@ -314,6 +350,7 @@ export default function MmaRigView({frame,stance,caption,label,onFallback,moveId
       {modes.map((name,i)=><button type="button" key={name} aria-label={name} aria-pressed={focus===i}
         onClick={()=>setFocus(i)}>{i?name:'Off'}</button>)}
     </div>
+    {focus===2 && <FootDetail frame={frame} stance={stance}/>}
     {focus>0 && <div className="mma-orbit-tip">{cue}</div>}
     <label className="mma-orbit-control">
       <span>Vista</span>

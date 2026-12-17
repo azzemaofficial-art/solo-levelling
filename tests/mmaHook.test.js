@@ -129,3 +129,18 @@ test('la mano corretta da sola non certifica il gancio e una pausa non unisce co
     assert.equal(tracker.push(row,1,1),null);
   }
 });
+test('guardia obliqua, avampiede stabile e tallone verso l’esterno sul colpo',()=>{
+  const base=rigPose({}).sides;
+  assert.ok(base[0].footAngle<0 && base[1].footAngle<base[0].footAngle);
+  assert.ok(base[1].foot.y>base[0].foot.y);
+  for (const [id,i] of [['cross',1],['hook',0]]) {
+    const keys=comboKeys([id]), start=timelineDuration(keys.slice(0,2));
+    const at=t=>rigPose(sampleKeys(keys,t)).sides[i];
+    const peak=at(start+keys[2].move), rest=at(timelineDuration(keys));
+    const heel=s=>s.foot.z-7*Math.sin(s.footAngle*Math.PI/180);
+    assert.ok((heel(peak)-heel(base[i]))*base[i].side>5);
+    assert.ok(peak.foot.y>base[i].foot.y+2);
+    assert.ok(rest.foot.distanceTo(base[i].foot)<.001);
+    assert.equal(rest.footAngle,base[i].footAngle);
+  }
+});

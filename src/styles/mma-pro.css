@@ -660,3 +660,13 @@
 .mma-review-sync .mma-train-replay-grid>div:first-child svg{flex:1;min-height:0}
 @media(max-width:649px){.mma-review-sync .mma-train-replay-grid>div:first-child svg{flex:auto}}
 @media(max-width:380px){.mma-review-sync .mma-replay-views button{font-size:11px}}
+
+.mma-round-notice{display:block;color:#b9f5e8;background:#102732;border:1px solid #264852;padding:11px 14px;border-radius:12px;font-size:14px;line-height:1.45;margin:10px 0}
+.mma-round-notice label{display:flex;align-items:center;gap:8px;font-weight:650;min-height:36px}
+.mma-round-notice small{display:block;color:#ccdae5;line-height:1.45}
+.mma-round-notice input[type=checkbox]{width:19px;height:19px;accent-color:#5dead2;vertical-align:middle}
+.mma-round-movie{position:relative;margin:0 auto;width:auto;max-height:48dvh;max-width:100%;overflow:hidden;background:#07101b;border-radius:10px}
+.mma-frame-review .mma-round-movie video,.mma-frame-review .mma-round-movie .mma-frame-image{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain;background:transparent}
+.mma-foot-detail{margin:8px 8px 0;background:#081726;border:1px solid #28425b;border-radius:12px;padding:5px;text-align:center}
+.mma-foot-detail svg{display:block;width:100%;max-height:142px}
+.mma-foot-detail small{display:block;color:#b9cddd;font:500 12px/1.45 system-ui;padding:3px 4px 6px}

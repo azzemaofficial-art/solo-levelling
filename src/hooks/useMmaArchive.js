@@ -5,6 +5,7 @@ import { FREE_LIMITS, buildFreeClip, fitClip, readTrainLog, trainSender } from '
 import { readChatId } from '../../lib/mmaClips.js';
 
 export default function useMmaArchive() {
+  const roundSink = useRef(null);
   const session = useRef(null), pending = useRef(new Set()), publishing = useRef(Promise.resolve()), free = useRef({ id: null, n: 0, at: 0, clips: [] });
   const [latest, setLatest] = useState(null), [error, setError] = useState('');
   // Lezioni, round e riflessi: lo scheletro va anche nel registro train (le combo hanno il loro invio).
@@ -49,7 +50,7 @@ export default function useMmaArchive() {
   }, [saveSession]);
   const capture = useCallback(async options => {
     const owner = session.current;
-    sendFree(owner, options);
+    if (!options.recording) sendFree(owner, options);
     try {
       const write = captureRep({ ...options, session: owner });
       pending.current.add(write);
@@ -59,5 +60,5 @@ export default function useMmaArchive() {
       return row;
     } catch { setError('Replay non salvato. Controlla lo spazio disponibile sul dispositivo.'); return null; }
   }, []);
-  return { session, begin, update, capture, latest, error };
+  return { session, roundSink, begin, update, capture, latest, error };
 }

@@ -69,19 +69,22 @@ async function inventory() {
   return {docs,device};
 }
 async function upload(name,value,docs) {
-  const bytes=encoder.encode(JSON.stringify(value)), parts=[],chunks=[];
-  for (let i=0;i<bytes.length;i+=96000) {
-    const part=b64(bytes.subarray(i,i+96000)); parts.push(part); chunks.push(await digest(part));
-  }
+  const binary=value instanceof Uint8Array;
+  const bytes=binary ? value : encoder.encode(JSON.stringify(value)), chunks=[];
+  if (binary && bytes.length>1024*96000) throw new Error('Filmato troppo grande per la copia privata. Originale conservato sul dispositivo.');
+  const part=i=>b64(bytes.subarray(96000*i,96000*(i+1)));
+  for (let i=0;i<bytes.length;i+=96000) chunks.push(await digest(part(i/96000)));
   const hash=await digest(chunks.join(':')), previous=docs.get(name)?.hash || '';
   if (previous===hash) return;
   const {absent}=await call('mancanti',{chunks});
-  for (const i of new Set(absent)) await call('invia',{hash:chunks[i],part:parts[i]});
+  const todo=[...new Set(absent)];
+  for (let i=0;i<todo.length;i+=3)
+    await Promise.all(todo.slice(i,i+3).map(j=>call('invia',{hash:chunks[j],part:part(j)})));
   const result=await call('conferma',{name,previous,hash,chunks});
   if (result.hash!==hash) throw new Error('Conferma del cloud incompleta.');
   docs.set(name,{name,...result});
 }
-async function download(hash) {
+async function download(hash,binary=false) {
   const {chunks}=await call('parti',{hash});
   if (await digest(chunks.join(':'))!==hash) throw new Error('Indice della copia non integro.');
   const parts=[]; let size=0;
@@ -92,7 +95,7 @@ async function download(hash) {
   }
   const result=new Uint8Array(size); let off=0;
   for (const bytes of parts) {result.set(bytes,off); off+=bytes.length;}
-  return JSON.parse(decoder.decode(result));
+  return binary ? result.buffer : JSON.parse(decoder.decode(result));
 }
 async function packFrames(record) {
   const saved=[];
@@ -101,7 +104,7 @@ async function packFrames(record) {
     if (frame.photo && !blob) throw new Error('Un fotogramma usa un formato non leggibile. La copia è in attesa.');
     saved.push({...frame,photo:blob ? {type:blob.type,base64:b64(new Uint8Array(await blob.arrayBuffer()))} : null});
   }
-  return {id:record.id,saved};
+  return {id:record.id,saved,...(record.movie && {videoType:record.movie.type,videoBytes:record.movie.bytes.byteLength})};
 }
 function unpackFrames(record) {
   return {...record,saved:record.saved.map(frame=>({...frame,photo:frame.photo ?
@@ -192,10 +195,20 @@ async function pull(docs) {
   for (const kind of ['seduta','ripetizione','fotogrammi']) {
     for (const entry of entries.filter(e=>e.name.startsWith(kind+'/'))) {
       const id=entry.name.split('/').pop();
-      if (kind==='fotogrammi' && await getFrames(id)) continue;
+      const isFrames=kind==='fotogrammi';
+      const movie=isFrames && docs.get('filmato/'+id);
+      if (isFrames) {
+        const existing=await getFrames(id);
+        if (existing && (!movie || existing.movie)) continue;
+      }
       const row=await download(entry.hash); check();
       if (row.id!==id) throw new Error('Identificativo del replay non valido.');
-      if (await restoreReplayRecord(kind,kind==='fotogrammi' ? unpackFrames(row) : row,owner)) changes++;
+      if (movie && ['video/mp4','video/webm'].includes(row.videoType)) {
+        const bytes=await download(movie.hash,true); check();
+        if (bytes.byteLength!==row.videoBytes) throw new Error('Copia del filmato incompleta. Riprova il recupero.');
+        row.movie={bytes,type:row.videoType};
+      }
+      if (await restoreReplayRecord(kind,isFrames ? unpackFrames(row) : row,owner)) changes++;
     }
   }
   const archive=archivedWorkouts(await sessions(),owner);
@@ -237,6 +250,7 @@ async function synchronize(restore,force) {
     return;
   }
   let repCount=0,frameCount=0;
+  const movies=[];
   for (const session of await sessions()) {
     if (session.owner!==owner) continue;
     if (!session.historicalCamera) await upload('seduta/'+device+'/'+session.id,session,docs);
@@ -254,11 +268,25 @@ async function synchronize(restore,force) {
           continue; // un replay rovinato non deve fermare gli altri
         await upload(name,await packFrames(record),docs);
       }
+      if (rep.videoType && !docs.has('filmato/'+rep.id)) movies.push(rep);
       frameCount+=rep.count || 0;
     }
   }
   check();
   stamp(repCount,frameCount);
+  // All skeletons and the diary are already safe before the larger uploads.
+  // Retry only absent chunks after network loss. Never send video via mma_train.
+  for (const [i,rep] of movies.entries()) {
+    if (activeCamera() && !restore) {
+      replayDirty=true;
+      publish({phase:'pending',message:'Video sul dispositivo. Riprendo la copia privata quando chiudi la fotocamera.'});
+      return;
+    }
+    const movie=(await getFrames(rep.id))?.movie;
+    if (!movie?.bytes || movie.bytes.byteLength!==rep.videoBytes) continue;
+    publish({phase:'working',message:'Copia privata del video '+(i+1)+' di '+movies.length+'. Tieni aperta l’app.'});
+    await upload('filmato/'+rep.id,new Uint8Array(movie.bytes),docs);
+  }
   if (restore) {
     localStorage.setItem(recoveryVersionKey,recoveryVersion);
     localStorage.removeItem(restorePendingKey);

@@ -6,6 +6,9 @@ import { packFrame } from '../../lib/mmaReplay.js';
 import { torsoProjection } from '../../lib/mmaRotationReview.js';
 import { fridayFootReading } from '../../lib/mmaFriday.js';
 import { SYNC } from '../../lib/poseView.js';
+import useRoundCapture from '../hooks/useRoundCapture';
+import MmaRoundPanel from './MmaRoundPanel';
+import MmaSessionReview from './MmaSessionReview';
 import useMmaArchive from '../hooks/useMmaArchive';
 import useMmaCamera from '../hooks/useMmaCamera';
 import useScreenAwake from '../hooks/useScreenAwake';
@@ -39,6 +42,7 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
     if (isWork() && t>=rt.captureFrom) {
       if (feet) { rt.samples++; if (feet.clear) rt.clear++; if (torso.state === 'clear') rt.torsoClear++; }
       if (rt.frames.length && rt.frames.at(-1).aspect !== aspect) rt.frames = [];
+      archive.roundSink.current?.(frame);
       rt.frames.push(frame);
       while (rt.frames[0].t < t-2000) rt.frames.shift();
     }
@@ -47,6 +51,10 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
       setVisibility([torso.state === 'clear' ? 'Le due spalle e le due anche sono distinguibili.' : torso.text, feet?.text].filter(Boolean).join(' '));
     }
   }, {minInterval:friday ? 95 : 65, recordFrame:isWork, canSwap:()=>!isWork()});
+  const captureRound = useRoundCapture(archive,camera,{
+    round:view==='round' && !pause && withCamera && step.phase==='work' && !clock.ended ? step.round : null,
+    elapsed:clock.stepMs,planned:step.sec*1000,mirrored:true,
+  });
   useScreenAwake(view === 'round' && !pause && !clock.ended);
   useEffect(()=>{
     const el = document.activeElement, overflow = document.body.style.overflow;
@@ -74,7 +82,16 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
     const old = rt.clock, next = advanceGuidedClock(plan.steps,old,delta);
     if (old.index!==next.index || next.ended) {
       const previous = plan.steps[old.index];
-      if (previous.phase==='work') void capture(previous.round,false);
+      // The first timer tick can overshoot the preparation by up to 200 ms.
+      // Give a recorded interval its full time after the camera actually starts.
+      if (withCamera && captureRound.enabled && !next.ended && plan.steps[next.index].phase==='work') {
+        next.activeMs-=next.stepMs;
+        next.stepMs=0;
+      }
+      if (previous.phase==='work') {
+        if (captureRound.enabled) captureRound.finish();
+        else void capture(previous.round,false);
+      }
       rt.frames=[]; rt.seen=now; rt.captureFrom=now;
     }
     rt.clock=next; setClock(next);
@@ -87,7 +104,7 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
   }
   function suspend(text) {
     if (rt.last==null) return;
-    advance(performance.now()); rt.last=null;
+    advance(performance.now()); captureRound.finish(); rt.last=null;
     if (!rt.clock.ended) setPause(text);
   }
   useEffect(()=>{
@@ -135,7 +152,7 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
   async function close() {
     if (busy) return;
     if (view==='setup') { onClose(); return; }
-    suspend('In pausa.'); setBusy(true);
+    suspend('In pausa.'); captureRound.finish(); setBusy(true);
     const c=rt.clock;
     const saved=await archive.update({finished:true, completed:c.completed, activeMs:Math.round(c.activeMs),
       ...(friday && {routineComplete:c.ended, visibleFrames:rt.clear, torsoVisibleFrames:rt.torsoClear, observedFrames:rt.samples}),
@@ -165,7 +182,11 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
         {plan.setup && <p>{plan.setup}</p>}
         <ol className="mma-mat-cues">{plan.cues.map((cue,i)=><li key={i}>{cue}</li>)}</ol>
         {!withCamera && <MmaPreparationVideo lowerBody={!friday && plan.week===14} videos={plan.videos}/>}
-        <p>Per il replay appoggia il telefono fermo e inquadra tutto il movimento, dai piedi alle spalle. A fine round il coach conserva gli ultimi due secondi disponibili.</p></>}
+        <p>Appoggia il telefono e lascia visibili anche le punte e i talloni. Puoi segnare gli ultimi due secondi durante il lavoro.</p>
+        <MmaRoundPanel capture={captureRound} setup/></>}
+      {view!=='setup' && <MmaRoundPanel capture={captureRound}/>}
+      {captureRound.enabled && (view==='report' || (view==='round' && (pause || step.phase!=='work'))) &&
+        <MmaSessionReview sessionId={archive.session.current?.id} latest={archive.latest} onlyRounds onOpen={r=>{suspend('Replay in pausa.');setReview(r);}}/>}
       {cameraPane && <><div className="mma-pro-camera"><MmaCameraPreview camera={camera} mirrored onReconnect={openCamera}/><canvas ref={camera.canvasRef} style={{transform:'scaleX(-1)'}}/></div>
         <p role="status">{camera.error || (camera.fresh ? visibility || 'Cerco spalle e anche.' : camera.status==='permission' ? 'In attesa del permesso della fotocamera.' : camera.status==='loading' ? 'Video in preparazione. Il timer è già disponibile.' : 'In attesa di una lettura del movimento.')}</p>
         {camera.status==='error' && !camera.previewState && <button className="mma-pro-secondary" onClick={openCamera}>Riprova la fotocamera</button>}</>}
@@ -180,12 +201,12 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
           {withCamera && <button className="mma-pro-secondary" onClick={()=>resume(false)}>Continua senza fotocamera</button>}</> :
           <button className="mma-pro-secondary" onClick={()=>suspend('Allenamento in pausa.')}><Pause size={16}/> Pausa</button>}
           {withCamera && step.phase==='work' && !pause && <button className="mma-pro-secondary" disabled={busy || !rt.frames.length} onClick={manualReplay}>Ferma gli ultimi 2 secondi</button>}
-          {archive.latest && (pause || step.phase!=='work') && <button className="mma-pro-secondary" onClick={()=>{suspend('Replay in pausa.');setReview(step.phase==='review' && marked?.round===step.round ? marked : archive.latest);}}>Rivedi il round</button>}
+          {archive.latest && !archive.latest.recording && (pause || step.phase!=='work') && <button className="mma-pro-secondary" onClick={()=>{suspend('Replay in pausa.');setReview(step.phase==='review' && marked?.round===step.round ? marked : archive.latest);}}>Rivedi il momento</button>}
           <button className="mma-pro-text" disabled={busy} onClick={finishEarly}>Salva e termina</button>
         </div></>}
       {view==='report' && <><h2>{friday && !clock.ended ? 'Seduta interrotta' : 'Round completati'}</h2><p>{clock.completed}/{plan.rounds} round · {durationLabel(clock.activeMs/1000)} di lavoro.</p>
         {friday && rt.samples > 0 && <p>Spalle e anche visibili in {rt.torsoClear} fotogrammi su {rt.samples}. Appoggi leggibili in {rt.clear} su {rt.samples}.</p>}
-        {archive.latest && <button className="mma-pro-secondary" onClick={()=>setReview(archive.latest)}>Rivedi il round</button>}
+        {archive.latest && !archive.latest.recording && <button className="mma-pro-secondary" onClick={()=>setReview(archive.latest)}>Rivedi il momento</button>}
         <label>Sforzo percepito <select value={effort} onChange={e=>setEffort(e.target.value)}><option value="">Scegli da 0 a 10</option>{Array.from({length:11},(_,n)=><option key={n}>{n}</option>)}</select></label>
         <button className="mma-pro-primary" disabled={busy} onClick={close}>Salva e chiudi</button></>}
       {plan.reference && view==='round' && step.phase!=='review' && <button className="mma-pro-secondary" aria-pressed={showSource} onClick={()=>{
