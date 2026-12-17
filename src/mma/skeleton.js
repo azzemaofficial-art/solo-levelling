@@ -57,7 +57,7 @@ export const POSES = {
   feint: pose({ head: [166, 44], sl: [178, 80], el: [197, 95], fl: [198, 64] }),
   // lotta
   levelChange: pose({ head: [184, 92], neck: [178, 104], sl: [188, 110], sr: [170, 112], el: [204, 132], fl: [213, 108], er: [181, 134], fr: [195, 112], hl: [166, 142], hr: [152, 142], kl: [199, 168], kr: [138, 166] }),
-  doubleLeg: pose({ dx: 26, head: [214, 118], neck: [204, 122], sl: [206, 124], sr: [190, 128], el: [229, 142], fl: [245, 132], er: [215, 150], fr: [237, 146], hl: [172, 142], hr: [160, 144], kl: [211, 176], ftl: [199, 193], kr: [169, 190], ftr: [128, 193] }),
+  doubleLeg: pose({ dx: 23, head: [214, 118], neck: [204, 122], sl: [206, 124], sr: [190, 128], el: [229, 142], fl: [245, 132], er: [215, 150], fr: [237, 146], hl: [172, 142], hr: [160, 144], kl: [211, 176], ftl: [217, 193], kr: [156, 173], ftr: [92, 193] }),
   sprawl: pose({
     head: [224, 105], neck: [209, 112], sl: [206, 116], sr: [191, 119], el: [210, 150], fl: [216, 185], er: [186, 152], fr: [190, 186],
     hl: [155, 134], hr: [145, 138], kl: [116, 154], ftl: [77, 188], kr: [98, 160], ftr: [60, 193],
@@ -89,6 +89,9 @@ export const POSES = {
   crouch: pose({ ...LOW, head:[177,73], neck:[172,91], sl:[185,100], sr:[163,102], el:[199,123], fl:[199,89], er:[156,124], fr:[173,92], kl:[197,167], kr:[136,166] }),
   floorBrace: pose({ head:[211,104], neck:[199,115], sl:[200,122], sr:[184,125], el:[211,148], fl:[216,185], er:[180,151], fr:[190,186], hl:[164,138], hr:[152,141], kl:[187,171], ftl:[149,192], kr:[150,172], ftr:[113,193] }),
   // spostamenti
+  kickStep: pose({ ftl:[219,193], kl:[196,159] }),
+  sideStep: pose({ kl:[194,160] }),
+  sideSet: pose({}),
   leadStep: pose({ kl: [201, 159], ftl: [236, 193], dx: 4 }),
   stepped: pose({ dx: 24 }),
   rearBack: pose({ dx: 24, kr: [128, 158], ftr: [92, 193] }),
@@ -96,7 +99,8 @@ export const POSES = {
 
 export const EASE = {
   io: (t) => (t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2),
-  out: (t) => 1 - (1 - t) ** 3,
+  // Accelerazione iniziale breve, velocità nulla ai due estremi.
+  out: (t) => 1 - (1 - t) ** 3 * (1 + 3*t),
 };
 const lerp = (a, b, t) => a + (b - a) * t;
 export const mixPose = (p, q, t) => {
@@ -112,19 +116,19 @@ export const timelineDuration = (keys) => keys.reduce((sum, k) => sum + k.move +
 export function sampleKeys(keys, ms, from = BASE) {
   let t = Math.max(0, ms);
   let prev = from, fromKey = 'base';
-  for (const k of keys) {
+  for (const [keyIndex,k] of keys.entries()) {
     const to = POSES[k.pose] || BASE;
     if (t < k.move) {
       const blend = EASE[k.curve || 'io'](t / k.move);
-      return { pose: mixPose(prev, to, blend), fromKey, poseKey:k.pose, blend, tag:k.tag, striking:k.curve === 'out' };
+      return { keyIndex, pose: mixPose(prev, to, blend), fromKey, poseKey:k.pose, blend, tag:k.tag, striking:k.curve === 'out' };
     }
     t -= k.move;
-    if (t < k.hold) return { pose: to, poseKey:k.pose, tag: k.tag, holding: k.curve === 'out' };
+    if (t < k.hold) return { keyIndex, fromKey, pose: to, poseKey:k.pose, tag: k.tag, holding: k.curve === 'out' };
     t -= k.hold;
     prev = to; fromKey = k.pose;
   }
   const last = keys[keys.length - 1];
-  return { pose: POSES[last?.pose] || BASE, poseKey:last?.pose, tag: last?.tag };
+  return { keyIndex:keys.length-1, fromKey:keys.at(-2)?.pose, pose: POSES[last?.pose] || BASE, poseKey:last?.pose, tag: last?.tag };
 }
 
 export const isUpright = (p) => p.head[1] < 80;

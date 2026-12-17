@@ -1,5 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as T from 'three';
+import { MOVES } from '../data/mmaMoves';
+import { poseGuide } from '../mma/poseGuide';
 import { rigPose } from '../mma/rig';
 
 const V = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
@@ -137,8 +139,7 @@ function createStage(canvas) {
       connect(shin,s.knee,s.foot);
       connect(sock,s.knee,s.foot,.68,.98);
       shoe.position.copy(s.foot);
-      const heel = Math.min(.38,Math.max(0,(s.foot.y-6)/12 + (s.foot.y>6 ? .028*Math.min(1,s.foot.y-6) : 0)))*(1-s.lift);
-      shoe.rotation.set(0,-rad(s.footAngle),-heel+s.lift*(Math.atan2(s.foot.y-s.knee.y,s.foot.x-s.knee.x)+.64),'YXZ');
+      shoe.rotation.set(0,-rad(s.footAngle),s.pitch,'YXZ');
     };
   });
 
@@ -169,10 +170,10 @@ function createStage(canvas) {
     dot.position.set(-20*Math.cos(origin),0,-20*Math.sin(origin));
     guide.add(sweep,dot);
     return (s,show)=>{
-      guide.visible=show && s.lift<.18 && s.foot.y<12;
+      guide.visible=show && s.lift<.03 && s.stepLift<.15;
       if (!guide.visible) return;
       const angle=rad(s.footAngle);
-      guide.position.set(s.foot.x+12*Math.cos(angle),1.7,s.foot.z+12*Math.sin(angle));
+      guide.position.set(s.ball.x,1.7,s.ball.z);
       arrow.rotation.y=-angle;
       sweep.visible=dot.visible=Math.abs(angle-origin)>rad(8);
       if (!sweep.visible) return;
@@ -201,8 +202,7 @@ function createStage(canvas) {
     };
   });
   return {
-    render(frame,stance,angle,lines,high,focus,overlay) {
-      const pose=rigPose(frame);
+    render(pose,stance,angle,lines,high,focus,overlay) {
       model.scale.x=stance==='southpaw'?-1:1;
       const tilt=new T.Quaternion().setFromUnitVectors(up,pose.neck.clone().sub(pose.pelvis).normalize());
       for(const m of [torso,panel,band,stripe]){
@@ -218,11 +218,11 @@ function createStage(canvas) {
       head.rotation.y=rad(pose.chest*.16);
       shade.position.set(pose.pelvis.x,.2,pose.pelvis.z);
       limbs.forEach((draw,i)=>draw(pose.sides[i]));
-      axes.forEach((draw,i)=>draw(pose.sides,lines || (i===1 && [1,3].includes(focus))));
+      axes.forEach((draw,i)=>draw(pose.sides,lines || focus===5 || focus===4 || (i===1 && [1,3].includes(focus))));
       footGuides.forEach((draw,i)=>draw(pose.sides[i],lines || [1,2].includes(focus)));
       const radius=high ? 123 : 460;
       camera.position.set(model.scale.x*radius*Math.sin(rad(angle)),high?544:200,radius*Math.cos(rad(angle)));
-      const extent=high?136:focus?119:109;
+      const extent=high?145:119;
       camera.top=extent;
       camera.bottom=-extent;
       camera.right=extent*340/220;
@@ -234,7 +234,8 @@ function createStage(canvas) {
       // dall’alto, cambio di guardia e pausa senza un secondo ciclo di render.
       if (focus && overlay) {
         const [front,back]=pose.sides;
-        const anchors=[front.foot,back.foot,front.hip,back.hip,pose.pelvis];
+        const anchors=[front.foot,back.foot,front.hip,back.hip,pose.pelvis,front.shoulder,back.shoulder,
+          front.hand,back.hand,front.elbow,back.elbow];
         anchors.forEach((p,i)=>{
           const point=model.localToWorld(p.clone()).project(camera);
           overlay.children[i].setAttribute('transform',
@@ -251,14 +252,17 @@ function createStage(canvas) {
   };
 }
 
-const modes=['Senza focus','Corpo','Piedi','Anche','Bacino'];
-function FocusRings({overlay,focus,side,paused}) {
+export const modes=['Senza focus','Corpo','Piedi','Anche','Bacino','Spalle','Pugni'];
+const colors=['#68ffde','#ff917b','#68ffde','#ff917b','#e2aaff','#ffdf84','#ffdf84','#68ffde','#ff917b','#68ffde','#ff917b'];
+function FocusRings({overlay,focus,guide,arm,paused}) {
   return <svg ref={overlay} className="mma-orbit-rings" viewBox="0 0 340 220" aria-hidden="true" data-paused={paused}>
-    {['#68ffde','#ff917b','#ffe39b','#ffe39b','#e2aaff'].map((color,i)=>{
-      const part=i<2?2:i<4?3:4;
-      const active=i===4 || side==null || i%2===side;
-      const r=[16,16,6,6,22][i];
-      return <g key={i} style={{color}} opacity={active?1:.48} display={focus===1 || focus===part?'inline':'none'}>
+    {colors.map((color,i)=>{
+      const part=[2,2,3,3,4,5,5,6,6,6,6][i];
+      const side=part===2?guide.foot:part===3?guide.hip:arm;
+      const active=i===4 || side==null || (i>4?1-i%2:i%2)===side;
+      const visible=focus===part || (focus===1 && (i<=4 || (i<9 && arm!=null && active)));
+      const r=[15,15,6,6,21,9,9,12,12,6,6][i];
+      return <g key={i} style={{color}} opacity={active?1:.56} display={visible?'inline':'none'}>
         <circle r={r} fill="none" stroke="#041226" strokeWidth="3" opacity=".7"/>
         <circle r={r} fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray={active?undefined:'3 3'}/>
         {active && <circle className="mma-ring-pulse" r={r} fill="none" stroke="currentColor" strokeWidth="2"/>}
@@ -267,50 +271,77 @@ function FocusRings({overlay,focus,side,paused}) {
   </svg>;
 }
 
-const guardFeet=rigPose({}).sides;
+const guard=rigPose({});
 const sole='M-10 0 C-12 -14 10 -16 11 -3 C14 11 6 16 7 28 C7 42 -8 42 -8 29 C-7 14 -11 10 -10 0Z';
-
-// Vista locale dall'alto di ciascun appoggio. Il punto fisso è l'avampiede.
-// Le due impronte sono ingrandite separatamente per evitare che il busto le copra.
-function FootDetail({frame,stance}) {
+function FootDetail({pose,stance}) {
   const sign=stance==='southpaw'?-1:1;
   return <div className="mma-foot-detail">
-    <svg viewBox="0 0 300 107" role="img" aria-label="Piedi dall’alto, vista di chi esegue. Tratteggio in guardia e punto bianco sull’avampiede.">
+    <svg viewBox="0 0 300 107" role="img" aria-label="Piedi ingranditi separatamente dall’alto. Punto bianco sull’avampiede e tratteggio in guardia.">
       <path d="M150 5V102" stroke="#30455b"/>
-      {rigPose(frame).sides.map((s,i)=>{
-        const rear=i===1, color=rear?'#ff987d':'#62f4d9';
-        const start=-guardFeet[i].footAngle*sign, end=-s.footAngle*sign;
+      {pose.sides.map((s,i)=>{
+        const rear=i===1, color=colors[i];
+        const start=-guard.sides[i].footAngle*sign, end=-s.footAngle*sign;
         const x=150+(rear?1:-1)*sign*75;
-        const free=s.lift>.12 || s.foot.y>12;
+        const free=s.lift>.03 || s.stepLift>.15;
         const at=a=>[-34*Math.sin(rad(a)),34*Math.cos(rad(a))].join(' ');
         return <g key={i} transform={'translate('+x+' 39)'} fill={color}>
-          <text y="-23" textAnchor="middle" fontSize="11" fontWeight="650">{rear?'Dietro':'Avanti'} · {(rear?sign:-sign)>0?'DX':'SX'}</text>
+          <text y="-23" textAnchor="middle" fontSize="11" fontWeight="650">Piede {x>150?'destro':'sinistro'}</text>
           <path d="M0 -17V48" stroke="#678294" strokeDasharray="2 4"/>
           <path d={sole} fill="none" stroke="#a8b8ce" strokeDasharray="3 2" transform={'rotate('+start+')'}/>
           {!free && Math.abs(end-start)>2 && <path d={'M'+at(start)+' A34 34 0 0 '+(end>start?1:0)+' '+at(end)} stroke={color} fill="none" strokeWidth="2.4"/>}
-          <g transform={'rotate('+end+')'} opacity={free?.45:1}>
+          <g transform={'rotate('+end+')'} opacity={free ? .45 : 1}>
             <path d={sole} fillOpacity=".26" stroke={color} strokeWidth="1.5"/>
-            <circle r="3.1" fill="#fff"/><circle cy="34" r="3.8"/>
+            {!free && <><circle r="3.1" fill="#fff"/><circle cy="34" r="3.8"/></>}
           </g>
-          <text y="59" fontSize="10" textAnchor="middle" fill="#d2e0ee">{free?'In movimento':s.foot.y>7.9?'Tallone alto':s.foot.y>6.5?'Tallone leggero':'In appoggio'}</text>
+          <text y="59" fontSize="10" textAnchor="middle" fill="#d2e0ee">{free?(s.lift>.03?'Sollevato':'Passo'):s.foot.y>7.55?'Tallone alto':s.foot.y>6.5?'Tallone leggero':'In appoggio'}</text>
         </g>;
       })}
     </svg>
-    <small>Vista dall’alto · Bersaglio ↑<br/>Tratteggio in guardia. Il punto colorato segue il tallone.</small>
+    <small>Bersaglio ↑ · Bianco sul perno, colore sul tallone.<br/>Il tratteggio indica la guardia iniziale.</small>
   </div>;
 }
 
-export default function MmaRigView({frame,stance,caption,label,onFallback,moveId,paused=false}) {
+// Proiezione comune, in prima persona. Non applicare due volte lo specchio
+// della camera. Il centro segue anche passi, abbassamenti e cambi di lato.
+function BodyMap({pose,stance,focus}) {
+  const sign=stance==='southpaw'?-1:1;
+  const xy=p=>[80-sign*p.z,80-p.x];
+  const line=(a,b,color,width,dashed=false)=>{
+    const [x1,y1]=xy(a),[x2,y2]=xy(b);
+    return <line {...{x1,y1,x2,y2}} stroke={color} strokeWidth={width} strokeDasharray={dashed?'3 3':undefined} strokeLinecap="round"/>;
+  };
+  const dot=(p,c,r)=>{const [cx,cy]=xy(p);return <circle {...{cx,cy,r}} fill={c} stroke="#081726" strokeWidth="1.2"/>;};
+  const axis=(key,color)=> <g>
+    {line(guard.sides[0][key],guard.sides[1][key],'#94a6b9',1,true)}
+    {line(pose.sides[0][key],pose.sides[1][key],color,3)}
+    {pose.sides.map((s,i)=><g key={i}>{dot(s[key],colors[i],3.7)}</g>)}
+  </g>;
+  const height=Math.round(pose.pelvis.y-guard.pelvis.y);
+  return <div className="mma-body-map">
+    <svg viewBox="0 0 160 148" role="img" aria-label="Posizione di piedi, bacino e spalle vista dall’alto">
+      <path d="M80 10V143 M12 80H148 M76 14L80 9L84 14" stroke="#3b556a" strokeDasharray="3 3" fill="none"/>
+      {pose.sides.map((s,i)=>s.lift>.05 || s.stepLift>.3 ? null :
+        <g key={i}>{line(s.heel,s.ball,colors[i],7)}{dot(s.ball,'white',2.4)}</g>)}
+      {axis('shoulder','#ffd57a')}{axis('hip','#d398ff')}
+      {line(guard.pelvis,pose.pelvis,'white',1.5,true)}{dot(pose.pelvis,'#fff',3)}
+    </svg>
+    <div><b>Bersaglio ↑</b><span>━ Spalle</span><span>━ Anche</span>
+      <span>● Centro del bacino</span><small>{focus===4 ? (Math.abs(height)<2?'Altezza di guardia':height<0?'Bacino più basso':'Bacino più alto') : 'Tratteggio di partenza'}</small>
+      <small>{stance==='southpaw'?'Destra':'Sinistra'} in verde</small>
+    </div>
+  </div>;
+}
+
+export default function MmaRigView({frame,stance,caption,label,onFallback,moveId,paused=false,compact=false,onFocusChange}) {
   const overlay=useRef(null);
   const [focus,setFocus]=useState(1);
-  const side=['hook','bodyHook','leadElbow','lowKick','bodyKick','headKick','rearKnee'].includes(moveId)?0:
-    ['cross','bodyCross','rearHook','rearElbow','teep','switchKick'].includes(moveId)?1:null;
-  const left=stance==='southpaw'?1:0;
-  const sideName=side===left?'sinistro':'destro';
-  const cue=focus===3 ? 'Segui i due punti delle anche mentre cambia l’appoggio.' :
-    focus===4 ? 'Osserva il centro del bacino e come ruota rispetto alle spalle.' :
-    side==null ? 'Guarda gli appoggi e il ritorno in guardia.' :
-    'Segui il piede '+sideName+' e la rotazione dell’anca.';
+  const guide=poseGuide(frame,stance);
+  const limb=MOVES[moveId]?.limb;
+  const arm=frame.poseKey==='base'?null:limb==='leadArm'?0:limb==='rearArm'?1:null;
+  const title=caption?.toLowerCase().endsWith(guide.name.toLowerCase()) ? caption : [caption,guide.name].filter(Boolean).join(' · ');
+  const pose=useMemo(()=>rigPose(frame),[frame]);
+  const cue=focus===2 ? guide.feet : [3,4].includes(focus) ? guide.hips :
+    focus>=5 ? guide.upper : null;
   const canvas=useRef(null), stage=useRef(null), drag=useRef(null);
   const [angle,setAngle]=useState(36);
   const [lines,setLines]=useState(false);
@@ -327,7 +358,7 @@ export default function MmaRigView({frame,stance,caption,label,onFallback,moveId
     const yaw=d.angle+turn*(stance==='southpaw'?1:-1);
     setAngle(((yaw+180)%360+360)%360-180);
   };
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const element=canvas.current;
     try { stage.current=createStage(element); }
     catch { onFallback(); return; }
@@ -337,21 +368,26 @@ export default function MmaRigView({frame,stance,caption,label,onFallback,moveId
       stage.current?.dispose(); stage.current=null;
     };
   },[onFallback]);
-  useEffect(()=>{stage.current?.render(frame,stance,angle,lines,high,focus,overlay.current);},[frame,stance,angle,lines,high,focus]);
+  useLayoutEffect(()=>{stage.current?.render(pose,stance,angle,lines,high,focus,overlay.current);},[pose,stance,angle,lines,high,focus]);
   return <div className="mma-orbit">
     <div className="mma-orbit-stage">
     <canvas className="mma-figure" ref={canvas} aria-label={label+' in 3D'} role="img"
       onPointerDown={startDrag} onPointerMove={rotate}
       onLostPointerCapture={()=>{drag.current=null;}} onPointerCancel={()=>{drag.current=null;}}/>
-    <FocusRings overlay={overlay} focus={focus} side={side} paused={paused}/>
+    <FocusRings overlay={overlay} focus={focus} guide={guide} arm={arm} paused={paused}/>
     </div>
-    <div className="mma-orbit-label">{caption}</div>
+    <div className="mma-orbit-label">{title}</div>
+    {!compact && <>
     <div className="mma-orbit-focus" role="group" aria-label="Focus del movimento">
       {modes.map((name,i)=><button type="button" key={name} aria-label={name} aria-pressed={focus===i}
-        onClick={()=>setFocus(i)}>{i?name:'Off'}</button>)}
+        onClick={()=>{setFocus(i);onFocusChange?.(i);}}>{i?name:'Off'}</button>)}
     </div>
-    {focus===2 && <FootDetail frame={frame} stance={stance}/>}
-    {focus>0 && <div className="mma-orbit-tip">{cue}</div>}
+    {focus===2 && <FootDetail pose={pose} stance={stance}/>}
+    {[3,4,5].includes(focus) && <BodyMap pose={pose} stance={stance} focus={focus}/>}
+    {focus===1 && <div className="mma-chain-guide">
+      <b>Piedi</b><span>{guide.feet}</span><b>Anche</b><span>{guide.hips}</span><b>Busto</b><span>{guide.upper}</span>
+    </div>}
+    {cue && <div className="mma-orbit-tip">{cue}</div>}
     <label className="mma-orbit-control">
       <span>Vista</span>
       <input type="range" min="-180" max="180" value={angle} aria-label="Angolo della vista 3D" aria-valuetext={angle+' gradi'} onChange={e=>setAngle(Number(e.target.value))}/>
@@ -364,5 +400,6 @@ export default function MmaRigView({frame,stance,caption,label,onFallback,moveId
       <button aria-pressed={lines} onClick={()=>setLines(v=>!v)}>Assi</button>
     </div>
     {lines && <div className="mma-orbit-key"><span>● Spalle</span><span>● Bacino</span><span>↗ Piedi</span></div>}
+    </>}
   </div>;
 }

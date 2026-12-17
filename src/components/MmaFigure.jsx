@@ -5,7 +5,7 @@ const P = (pt) => `${pt[0].toFixed(1)} ${pt[1].toFixed(1)}`;
 
 // Anima una timeline di keyframe: tempo "virtuale" che scorre a `speed`, così
 // cambiare velocità non fa salti. `repeat` giri poi onEnd (Infinity = loop).
-export function useSkeletonPlayer({ keys, speed = 1, playing = true, repeat = Infinity, onEnd, bob = true, runId = 0 }) {
+export function useSkeletonPlayer({ keys, speed = 1, playing = true, repeat = Infinity, onEnd, bob = true, runId = 0, startAt = 0 }) {
   const [frame, setFrame] = useState({ pose: BASE, tag: null });
   const clockRef = useRef(0);
   const lastRef = useRef(null);
@@ -14,7 +14,7 @@ export function useSkeletonPlayer({ keys, speed = 1, playing = true, repeat = In
   endRef.current = onEnd;
 
   // runId: riparte da zero anche con la stessa timeline (es. stessa combo a un'altra velocità)
-  useEffect(() => { clockRef.current = 0; lastRef.current = null; trailRef.current = []; }, [keys, runId]);
+  useEffect(() => { clockRef.current = startAt; lastRef.current = null; trailRef.current = []; }, [keys, runId, startAt]);
 
   useEffect(() => {
     if (!keys?.length) return undefined;
@@ -42,7 +42,7 @@ export function useSkeletonPlayer({ keys, speed = 1, playing = true, repeat = In
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); lastRef.current = null; };
-  }, [keys, speed, playing, repeat, bob, runId]);
+  }, [keys, speed, playing, repeat, bob, runId, startAt]);
 
   return frame;
 }

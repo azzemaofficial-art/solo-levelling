@@ -67,6 +67,30 @@ const examples = {
   'sprawl-1-2': { ...clip('RqbKNo59yVg','Nomad Mixed Combat'), note:'Terzo round' },
 };
 
+// Riferimenti a intervalli osservati. Sono esercizi o varianti e non
+// certificano l'intera sequenza, la guardia o angoli precisi del corpo.
+const study = (id,channel,start,end,label,focus) =>
+  ({id,channel,start,end,label,focus,type:'example',study:true,moves:[]});
+function dagestan(moves) {
+  const has=(...ids)=>ids.some(id=>moves.includes(id));
+  const result=[];
+  if (has('doubleLeg','levelChange','feint')) {
+    result.push(study('5UM8d67UKEQ','Vortex Sport',92,99,'Khabib · ingresso dopo i pugni',
+      'Guarda il passo davanti, il recupero del piede dietro e il successivo abbassamento del bacino. Fermati alla preparazione.'));
+    result.push(study('5JBchtjwdME','Blood & Sweat',44,55,'Abdulmanap · cambio di livello',
+      'Osserva quanto spazio resta tra gli appoggi quando scende. È una variante con un compagno, da studiare con l’istruttore.'));
+  }
+  if (has('lowKick','bodyKick','headKick','switchKick','jab','cross','hook')) {
+    result.push(study('1uutyAsGxpU','MMA Jacked Podcast',13,19,'Umar · dai pugni al calcio',
+      'Segui il tallone dietro durante i pugni. Al cambio di direzione osserva quale piede resta a terra e come passa il bacino. Esercizio ai colpitori con Javier Mendez.'));
+  }
+  if (has('cross','roll','hook','slip','bodyCross','bodyHook')) {
+    result.push(study('JQqinBl4fa8','Five Deadly Venoms Martial Arts',113,125,'Tecnica di Zabit · spalla e guardia',
+      'L’istruttore mostra una variante. Segui la spalla che copre il mento, la mano opposta e lo spostamento della testa. I piedi sono fuori quadro.'));
+  }
+  return result;
+}
+
 export function comboVideos(combo, stance) {
   const full = combo.id === '1-2-5-2' && stance === 'southpaw'
     ? clip('eV0uVBjuBNQ', 'Deniz Ates') : sequences[combo.id];
@@ -83,5 +107,7 @@ export function comboVideos(combo, stance) {
       if (!full || existing !== list[0]) existing.label += ' e ' + MOVES[id].name.toLowerCase();
     } else list.push({ ...source, type:'technique', moves: [id], label: MOVES[id].name });
   }
+  const refs=dagestan(combo.moves);
+  list.splice(full || example ? 1 : 0,0,...refs);
   return list;
 }

@@ -17,6 +17,7 @@ export default function MmaPreparationVideo({ lowerBody = false, videos = guides
     <label>{videos === guides ? 'Esercizio di mobilità' : 'Dimostrazione'} <select value={selected} onChange={e=>{setSelected(Number(e.target.value));setPlaying(false);}}>
       {videos.map((g,i)=><option key={g.label} value={i}>{g.label}</option>)}
     </select></label>
+    {guide.study && <div className="mma-study"><b>Daghestan MMA · {Math.floor(guide.start/60)}:{String(guide.start%60).padStart(2,'0')} · Variante</b><p>{guide.focus}</p></div>}
     {guide.note && <small>{guide.note} nel video</small>}
     {playing ? <iframe key={guide.label} title={guide.label} src={'https://www.youtube-nocookie.com/embed/'+guide.id+'?playsinline=1&rel=0&autoplay=1'+chapter}
       referrerPolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen/>

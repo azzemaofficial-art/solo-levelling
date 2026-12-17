@@ -670,3 +670,33 @@
 .mma-foot-detail{margin:8px 8px 0;background:#081726;border:1px solid #28425b;border-radius:12px;padding:5px;text-align:center}
 .mma-foot-detail svg{display:block;width:100%;max-height:142px}
 .mma-foot-detail small{display:block;color:#b9cddd;font:500 12px/1.45 system-ui;padding:3px 4px 6px}
+
+/* Tutorial 3D e confronto con il replay */
+.mma-orbit-focus{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.mma-orbit-focus button:first-child{grid-column:span 2}
+.mma-chain-guide{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 12px;color:#e3effd;font:500 13px/1.4 system-ui;padding:12px 14px 5px;text-align:left}
+.mma-chain-guide b{color:#74f1d8}
+.mma-chain-guide b:nth-of-type(2){color:#d8afff}
+.mma-chain-guide b:last-of-type{color:#ffdc91}
+.mma-chain-guide>span{display:flex;align-items:flex-start;min-height:2.8em}
+.mma-body-map{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;margin:8px 8px 0;background:#081726;border:1px solid #28425b;border-radius:12px;padding:4px 8px;gap:6px}
+.mma-body-map>svg{width:100%;margin:auto;max-height:160px}
+.mma-body-map>div{display:grid;text-align:left;gap:3px;color:#ecf4ff;font:600 12px/1.35 system-ui}
+.mma-body-map>div span:first-of-type{color:#ffda8b}
+.mma-body-map>div span:nth-of-type(2){color:#daaaff}
+.mma-body-map small{font-size:11px;color:#aec6dc}
+.mma-orbit-label{padding:5px 10px;line-height:1.35}
+.mma-orbit-stage canvas.mma-figure,.mma-orbit-stage .mma-orbit-rings{display:block;width:100%;height:auto;max-height:none;aspect-ratio:340/220}
+.mma-combo .mma-orbit-stage{width:min(100%,55dvh)}
+.mma-train-demo .mma-orbit-stage,.mma-technique.compact .mma-orbit-stage{width:min(100%,35dvh)}
+.mma-technique .mma-orbit .mma-figure{height:auto}
+.mma-technique-label button svg{width:15px;height:15px}
+.mma-orbit-tools button{border:1px solid #39536d}
+.mma-chain-guide span,.mma-body-map span{letter-spacing:normal}
+.mma-orbit button{touch-action:manipulation}
+.mma-orbit .mma-chain-guide span{font-size:13px;text-align:left;line-height:1.4}
+@media(min-width:480px){.mma-orbit-focus{grid-template-columns:repeat(7,minmax(0,1fr))}.mma-orbit-focus button:first-child{grid-column:auto}.mma-chain-guide>span{min-height:1.5em}}
+.mma-pose-replay{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:8px;min-height:44px;background:#102e38;color:#8ff7e2;border-radius:12px;border:1px solid #337572;cursor:pointer;font:600 13px/1.35 system-ui}
+.mma-study,.mma-observed-chain{padding:10px 12px;border-inline-start:3px solid #80f3dd;background:#0a1a29;color:#89ffe3;font:600 13px/1.45 system-ui;text-align:left}
+.mma-study p,.mma-observed-chain p{color:#ddecf6;font-weight:450;margin:4px 0}
+.mma-teach-ghost .mma-orbit-label{font-size:10px}

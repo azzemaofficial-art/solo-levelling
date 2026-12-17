@@ -5,6 +5,7 @@ import MmaFigure, { useSkeletonPlayer } from './MmaFigure';
 import MmaAnimeFigure from './MmaAnimeFigure';
 import MmaPreparationVideo from './MmaPreparationVideo';
 import { comboVideos } from '../data/mmaComboVideos';
+import { poseGuide } from '../mma/poseGuide';
 import { POSES } from '../mma/skeleton';
 import AnimeScene from './AnimeScene';
 import { MOVES, comboKeys } from '../data/mmaMoves';
@@ -33,26 +34,30 @@ function coachSay(text, enabled) {
 
 // "Impara con calma": ogni colpo da solo al rallentatore (2 volte, spiegato),
 // poi la combo intera lenta, poi a velocità reale.
-function lessonScript(combo) {
+function lessonScript(combo,stance) {
   const steps = combo.moves.map((id, index) => ({
     focus: index,
     keys: comboKeys([id], { lead: 400, tail: 500 }).map((key) => ({ ...key, tag: key.tag === 0 ? index : key.tag })),
     speed: 0.4, repeat: 2,
-    say: `${ORDINAL[index] || 'Poi'}: ${MOVES[id].name}. ${MOVES[id].cue}`,
+    say: (() => {
+      const keys=MOVES[id].keys;
+      const peak=keys.find(k=>k.curve==='out') || keys.find(k=>['slip','roll','check','clinch','levelChange'].includes(k.pose)) || keys[0];
+      const guide=poseGuide({poseKey:peak.pose},stance);
+      return [ORDINAL[index] || 'Poi', MOVES[id].name].join('. ')+'. '+guide.feet+' '+guide.hips;
+    })(),
   }));
   const all = comboKeys(combo.moves);
   return [
     ...steps,
-    { focus: null, keys: all, speed: 0.5, repeat: 2, say: 'Adesso tutta la combinazione, piano. Ogni colpo torna in guardia.' },
+    { focus: null, keys: all, speed: 0.5, repeat: 2, say: 'Adesso tutta la combinazione, piano. Richiama la mano mentre prepari il gesto successivo.' },
     { focus: null, keys: all, speed: 1, repeat: 3, say: 'A velocità reale. Respira a ogni colpo, mento basso.' },
   ];
 }
 
 export default function MmaComboPlayer({ phone, combo, learned, onLearned, onClose }) {
-  const script = useMemo(() => lessonScript(combo), [combo]);
   const loopKeys = useMemo(() => comboKeys(combo.moves), [combo]);
   const [showVideos, setShowVideos] = useState(false);
-  const [view, setView] = useState('Anime');
+  const [view, setView] = useState('3D');
   const [rigError, setRigError] = useState(false);
   const fallback = useCallback(() => { setRigError(true); setView('Anime'); }, []);
   const [poseIndex, setPoseIndex] = useState(0);
@@ -75,6 +80,7 @@ export default function MmaComboPlayer({ phone, combo, learned, onLearned, onClo
   const [loopSpeed, setLoopSpeed] = useState(0.6);
   const [voice, setVoice] = useState(() => { try { return localStorage.getItem('shadow_monarch_coach_voice') !== '0'; } catch { return true; } });
   const [stance, setStance] = useState(() => { try { return localStorage.getItem('shadow_monarch_mma_stance') || 'orthodox'; } catch { return 'orthodox'; } });
+  const script = useMemo(() => lessonScript(combo,stance), [combo,stance]);
   const videos = useMemo(() => comboVideos(combo, stance), [combo, stance]);
 
   useEffect(() => { try { localStorage.setItem('shadow_monarch_coach_voice', voice ? '1' : '0'); } catch { /* storage */ } if (!voice) window.speechSynthesis?.cancel(); }, [voice]);
@@ -112,7 +118,8 @@ export default function MmaComboPlayer({ phone, combo, learned, onLearned, onClo
   });
 
   const selected = loopKeys[poseIndex];
-  const frame = manual ? { pose: POSES[selected.pose], poseKey:selected.pose, tag: selected.tag } : animated;
+  const frame = manual ? { pose: POSES[selected.pose], poseKey:selected.pose, fromKey:loopKeys[poseIndex-1]?.pose, tag:selected.tag } : animated;
+  const guide=poseGuide(frame,stance);
   const activeIndex = mode === 'learn' && current.focus != null ? current.focus : (frame.tag >= 0 && frame.tag < combo.moves.length ? frame.tag : null);
   const activeMove = activeIndex != null ? MOVES[combo.moves[activeIndex]] : null;
   const phaseText = manual ? `Posa ${poseIndex + 1} di ${loopKeys.length}` : finished ? 'Lezione completata'
@@ -122,8 +129,9 @@ export default function MmaComboPlayer({ phone, combo, learned, onLearned, onClo
   const pause = () => { setPlaying(false); window.speechSynthesis?.cancel(); };
   const inspectPose = () => {
     if (manual) return;
-    const match = loopKeys.findIndex(k => k.tag === activeIndex && k.pose === animated.poseKey);
-    openPose(match >= 0 ? match : activeIndex == null ? 0 : loopKeys.findIndex(k => k.tag === activeIndex));
+    if (current?.focus==null) return openPose(animated.keyIndex ?? 0);
+    const choices=loopKeys.flatMap((k,i)=>k.tag===activeIndex?[i]:[]);
+    if (choices.length) openPose(choices[Math.min(choices.length-1,Math.max(0,(animated.keyIndex??1)-1))]);
   };
   const openPose = (index) => {
     pause(); setShowVideos(false); setFinished(false); setMode('poses'); setPoseIndex(index);
@@ -141,28 +149,30 @@ export default function MmaComboPlayer({ phone, combo, learned, onLearned, onClo
     </header>
 
     <div className="mma-combo-modes" role="tablist">
-      <button role="tab" aria-selected={mode === 'learn'} className={mode === 'learn' ? 'active' : ''} onClick={restart}>Impara con calma</button>
+      <button role="tab" aria-selected={mode === 'learn'} className={mode === 'learn' ? 'active' : ''} onClick={restart}>Tutorial</button>
       <button role="tab" aria-selected={mode === 'loop'} className={mode === 'loop' ? 'active' : ''} onClick={() => { setShowVideos(false); setIteration(n=>n+1); setMode('loop'); setFinished(false); setPlaying(true); window.speechSynthesis?.cancel(); }}>Ripeti</button>
       <button role="tab" aria-selected={manual} className={manual ? 'active' : ''} onClick={inspectPose}>Pose</button>
     </div>
 
     <div className="mma-combo-stage">
-      {!manual && playing && !training && <AnimeScene bg scene={finished ? 'alba' : (mode === 'learn' ? current.speed : loopSpeed) >= 1 ? 'velocita' : 'ciliegi'} />}
+      {view!=='3D' && !manual && playing && !training && <AnimeScene bg scene={finished ? 'alba' : (mode === 'learn' ? current.speed : loopSpeed) >= 1 ? 'velocita' : 'ciliegi'} />}
       <div className="mma-view-tabs" role="group" aria-label="Stile dimostrazione">
         {['Anime','3D','Schema'].map(name => <button key={name} disabled={rigError && name === '3D'} aria-pressed={name === view} onClick={() => setView(name)}>{name}</button>)}
       </div>
       {rigError && <p className="mma-coverage limited">Vista 3D non disponibile su questo dispositivo.</p>}
-      <Suspense fallback={<div className="mma-model-loading">Preparo la vista 3D…</div>}>
+      {!training && <Suspense fallback={<div className="mma-model-loading">Preparo la vista 3D…</div>}>
       <Figure onFallback={fallback} moveId={combo.moves[activeIndex]} paused={manual || !playing || finished} frame={frame} stance={stance} highlight={activeMove?.limb} caption={activeMove ? `${activeIndex + 1}/${combo.moves.length} · ${activeMove.name.toUpperCase()}` : 'GUARDIA'} label={`${combo.name}: ${activeMove?.name || 'guardia'}`} />
-      </Suspense>
-      <div className="mma-combo-phase">{phaseText}</div>
+      </Suspense>}
+      {view!=='3D' && <div className="mma-chain-guide"><b>Piedi</b><span>{guide.feet}</span><b>Anche</b><span>{guide.hips}</span><b>Busto</b><span>{guide.upper}</span></div>}
+      <div className="mma-combo-phase">{phaseText} · {stance==='southpaw'?'Destro':'Sinistro'} avanti</div>
       {manual && <div className="mma-pose-scrub">
         <button aria-label="Posa precedente" disabled={!poseIndex} onClick={() => setPoseIndex(i => i-1)}><SkipBack size={18}/></button>
-        <input aria-label="Posa" type="range" min="0" max={loopKeys.length-1} value={poseIndex} onChange={e => setPoseIndex(Number(e.target.value))}/>
+        <input aria-label="Posa" type="range" min="0" max={loopKeys.length-1} value={poseIndex} aria-valuetext={phaseText+' · '+guide.name} onChange={e => setPoseIndex(Number(e.target.value))}/>
         <button aria-label="Posa successiva" disabled={poseIndex === loopKeys.length-1} onClick={() => setPoseIndex(i => i+1)}><SkipForward size={18}/></button>
       </div>}
     </div>
 
+    {manual && activeIndex!=null && <button className="mma-pose-replay" onClick={()=>goTo(activeIndex)}><Play size={16}/>Rivedi {MOVES[combo.moves[activeIndex]].name.toLowerCase()} al rallentatore</button>}
     <div className="mma-combo-steps">{combo.moves.map((id, index) => <button key={`${id}-${index}`} className={activeIndex === index ? 'active' : ''} onClick={() => manual ? openPose(loopKeys.findIndex(k => k.tag === index)) : goTo(index)}><b>{MOVES[id].num}</b><span>{MOVES[id].name}</span></button>)}</div>
 
     <section className="mma-combo-coach" aria-live="polite">
@@ -180,15 +190,15 @@ export default function MmaComboPlayer({ phone, combo, learned, onLearned, onClo
 
     <div className="mma-combo-videos">
       <button aria-expanded={showVideos} onClick={() => { pause(); setShowVideos(v => !v); }}>
-        <Play size={18}/><span>Video YouTube<small>{videos[0].type === 'sequence' ? 'Combo completa e singoli movimenti' : videos[0].type === 'example' ? 'Variante e singoli movimenti' : 'Le tecniche della combo, passo per passo'}</small></span><b>{showVideos ? '−' : '+'}</b>
+        <Play size={18}/><span>Video YouTube{videos.some(v=>v.study) && ' · Daghestan MMA'}<small>{videos[0].type === 'sequence' ? 'Combo completa e singoli movimenti' : videos[0].type === 'example' ? 'Variante e singoli movimenti' : 'Le tecniche della combo, passo per passo'}</small></span><b>{showVideos ? '−' : '+'}</b>
       </button>
-      {showVideos && <MmaPreparationVideo videos={videos} title="Scegli cosa guardare"/>}
+      {showVideos && <MmaPreparationVideo key={stance} videos={videos} title="Scegli cosa guardare"/>}
     </div>
     <button className="mma-combo-camera" onClick={() => { setShowVideos(false); pause(); try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis?.speak(u); } catch { /* voce */ } setTraining(true); }}><Camera size={20} /><span><b>Allenala con il coach</b><small>Ti guarda con la camera e ti corregge colpo per colpo</small></span></button>
     {training && <Suspense fallback={<div className="mma-train"><p className="mma-train-overlay">Preparo il coach…</p></div>}><MmaComboTrainer phone={phone} combo={combo} onClose={() => setTraining(false)} onLearned={() => { if (!learned) onLearned(); }} /></Suspense>}
     <button className={`mma-combo-done ${doneToday ? 'done' : ''}`} onClick={toggleDone}>{doneToday ? <><Check size={18} /> Allenamento segnato oggi</> : <>✅ Fatto: segna l’allenamento</>}</button>
     <div className="mma-combo-foot">
-      <button onClick={() => setStance((s) => (s === 'orthodox' ? 'southpaw' : 'orthodox'))}>{stance === 'orthodox' ? 'Guardia destra' : 'Guardia mancina'} · cambia</button>
+      <button onClick={() => setStance((s) => (s === 'orthodox' ? 'southpaw' : 'orthodox'))}>{stance === 'orthodox' ? 'Sinistro avanti' : 'Destro avanti'} · cambia</button>
       <button className={`mma-combo-learned ${learned ? 'done' : ''}`} onClick={onLearned}>{learned ? <><Check size={16} /> Imparata</> : 'Segna come imparata'}</button>
     </div>
   </div>, document.body);

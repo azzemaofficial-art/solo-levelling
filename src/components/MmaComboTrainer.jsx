@@ -11,6 +11,7 @@ import { comboVideos } from '../data/mmaComboVideos';
 import { comboFraming, createBodyCheck, createRepCoverage } from '../../lib/mmaFraming';
 import MmaBodyCheck from './MmaBodyCheck';
 import { unflip } from '../../lib/mmaStrikes';
+import { observedChain, issueJoint, chainNotes } from '../../lib/mmaChainReview';
 import { framingCue, movementFocus, reviewComboMotion } from '../../lib/mmaComboMotion';
 import MmaPreparationVideo from './MmaPreparationVideo';
 import MmaCameraPreview from './MmaCameraPreview';
@@ -22,7 +23,7 @@ import useMmaArchive from '../hooks/useMmaArchive';
 import MmaSessionReview from './MmaSessionReview';
 import MmaFrameReview from './MmaFrameReview';
 import useMmaCamera from '../hooks/useMmaCamera';
-import MmaAnimeFigure from './MmaAnimeFigure';
+import MmaDemo from './MmaDemo';
 import { useSkeletonPlayer } from './MmaFigure';
 import { createReadiness, readPose } from '../../lib/mmaReadiness';
 import { coachFeedback, createComboJudge, describeGesture, identifyMove, masterSecret, needsFeet, restAdvice, restSpeech, rateGesture, strikeIdFor, teachNextSecret, teachSample, visibleGestures, EXPECT } from '../../lib/mmaComboJudge';
@@ -63,16 +64,17 @@ const say = (text, on) => {
 function GhostDemo({ combo, speed, stance, onEnd }) {
   const keys = useMemo(() => comboKeys(combo.moves), [combo]);
   const frame = useSkeletonPlayer({ keys, speed, bob: false, repeat: onEnd ? 1 : Infinity, onEnd });
-  return <MmaAnimeFigure stance={stance} frame={frame} highlight={MOVES[combo.moves[frame.tag]]?.limb} caption={MOVES[combo.moves[frame.tag]]?.name || "GUARDIA"} label="Dimostrazione della combo" />;
+  return <MmaDemo compact={Boolean(onEnd)} moveId={combo.moves[frame.tag]} stance={stance} frame={frame} highlight={MOVES[combo.moves[frame.tag]]?.limb} caption={MOVES[combo.moves[frame.tag]]?.name || "GUARDIA"} label="Dimostrazione della combo" />;
 }
 
-function MovementReview({ motion, onInspect }) {
+function MovementReview({ motion, chain, onInspect }) {
   const available = motion.flatMap(m => m.metrics).filter(m => m.value != null).length;
   return <details className="mma-motion" onToggle={e => { if (e.currentTarget.open) onInspect(); }}>
     <summary>{available ? 'Rotazioni 3D e movimenti per gesto' : 'Dati di movimento insufficienti'}</summary>
     <p>Il telefono deve restare fermo. Le inclinazioni in 2D descrivono gli angoli sullo schermo. Gli spostamenti sono in percentuale della lunghezza del busto.</p>
     {motion.map(({ id, status, metrics, turns }, i) => <details className="mma-motion-step" key={i} open={i===0}>
       <summary>{i+1} · {MOVES[id].name}</summary>
+      {chainNotes(chain?.[i]).map(note=><p key={note}>{note}</p>)}
       <MmaTurnReport turns={turns}/>
       {metrics.length > 0 && <small>Movimento sullo schermo · 2D</small>}
       {!metrics.length ? <p>{status === 'guided' ? 'Solo guidato' : 'Gesto non riconosciuto con certezza'}</p> :
@@ -81,13 +83,6 @@ function MovementReview({ motion, onInspect }) {
     <p>Le misure mancanti dipendono da punti coperti, di profilo o da troppo pochi fotogrammi. Queste stime non cambiano il voto.</p>
   </details>;
 }
-
-const MOVE_JOINT = (id, lead, rear) => {
-  const e = EXPECT[id] || {};
-  const S = e.side === 'rear' ? rear : lead;
-  const idx = { L: { arm: 15, leg: 27 }, R: { arm: 16, leg: 28 } }[S];
-  return ['kick', 'teep', 'knee', 'check'].includes(e.kind) ? idx.leg : idx.arm;
-};
 
 export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
   const archive = useMmaArchive();
@@ -218,11 +213,24 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
     const limited = motion.some(m => m.status === 'ok' && (!m.metrics.length || m.metrics.some(x => x.value == null)));
     const guidance = framingCue(samples,logRef.current.aspect);
     const grade = limited && res.grade === 'perfect' ? 'good' : res.grade;
-    const marks = res.moves.flatMap(mv => {
-      const issue = mv.issues[0], g = mv.gesture;
-      if (!g || !issue) return [];
-      const joint = issue.key === 'guard' && g.S ? (g.S === 'L' ? 16 : 15) : MOVE_JOINT(mv.id, judge.lead, judge.rear);
-      return [{ t: issue.at ?? g.peakT ?? g.start, joint, text: MOVES[mv.id].name + ': ' + issue.text }];
+    // Letture locali. Nessun nuovo dato inviato al registro e nessun voto
+    // derivato dal presunto ordine dei segmenti o dalla pressione dei piedi.
+    const observed=frames.concat(repRef.current.gaps).sort((a,b)=>a.t-b.t);
+    const chain=res.moves.map(m=>observedChain(m,observed,logRef.current.aspect,stance));
+    const marks=res.moves.flatMap((mv,i)=>{
+      const g=mv.gesture;
+      if (!g || g.unsure || g.reason==='gap') return [];
+      const observedLimb={...mv.expected,side:g.side ?? mv.expected.side};
+      const issues=mv.issues.map(issue=>({
+        t:issue.at ?? (issue.key==='return'?g.end:g.peakT) ?? g.start,
+        joint:issueJoint(issue,observedLimb,stance),
+        text:MOVES[mv.id].name+' · '+issue.text,
+      }));
+      if (chain[i]?.hand==='check' && !mv.issues.some(issue=>issue.key==='return')) issues.push({
+        t:g.end, joint:issueJoint({key:'return'},mv.expected,stance),
+        text:MOVES[mv.id].name+' · Controlla se la mano è tornata in guardia.',
+      });
+      return issues;
     });
     const rep = Date.now();
     const aura=auraRep({moves:res.moves,samples,aspect:logRef.current.aspect,rep,
@@ -243,6 +251,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
       ? `Segreto applicato!${path.promoted ? ` Sei salito di grado: ${path.promoted.name}.` : ''}${unlocked ? ` Mossa segreta sbloccata: ${MOVES[unlocked.id]?.name}.` : ''} `
       : path?.type === 'retry' ? 'Quel segreto non è ancora entrato: lo riprendiamo più avanti. ' : '';
     const entry = { ...res, grade, motion, limited, guidance, rep, frames, marks, aspect:logRef.current.aspect, bag: scored?.bag || null, feedback: coachFeedback({ ...res, grade }, moveNames) + onBag, secret, path, trial: check.trial, reading: check.reading, seen: visibleGestures(moves, judge.gestures().filter((g) => g.start >= t0 - 700)).map((g) => g.move || describeGesture(g)) };
+    entry.chain=chain;
     entry.aura=aura;
     entry.jabNote=jabNote(aura.trace,templatesRef.current?.items?.some(it=>it.move==='jab'));
     if (guidance && (!results.length || results.at(-1)?.guidance !== guidance)) entry.feedback += ' ' + guidance;
@@ -515,6 +524,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
       {comboGuide ? <MmaPreparationVideo key="combo" videos={videos} title="Tecniche della combo"/> : <MmaPreparationVideo key="warmup" lowerBody={feet}/>}
       <details className="mma-motion">
         <summary>Cosa osserva la camera</summary>
+        <p>Asse giallo sulle spalle, viola sulle anche. Il cerchio al centro segue il bacino. Sui piedi il bianco indica la punta e il corallo il tallone.</p>
         {moves.map((id,i) => <p key={i}><strong>{i+1} · {MOVES[id].name}</strong><br/>{movementFocus(EXPECT[id])}</p>)}
         <p>Lascia in quadro tutto il corpo, dalla testa alle punte dei piedi. Confronto spalle, anche e orientamento dei piedi con l’inizio di ogni gesto. Se i punti sullo schermo non confermano la stima 3D, la segnalo come incerta.</p>
       </details>
@@ -594,7 +604,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
         {current.jabNote && <p className="mma-coverage limited">{current.jabNote}</p>}
         <p>{current.feedback}</p>
         {current.limited && <p className="mma-coverage limited">Lettura parziale. {current.guidance && !current.feedback.includes(current.guidance) ? current.guidance : 'Le stime 3D restano fuori dal voto.'}</p>}
-        <MovementReview motion={current.motion} onInspect={() => setPaused(true)}/>
+        <MovementReview chain={current.chain} motion={current.motion} onInspect={() => setPaused(true)}/>
         {torso && current.moves.some((mv) => mv.gesture?.speed) && <ul className="mma-train-numbers">{current.moves.map((mv, i) => (mv.gesture?.speed ? <li key={i}><b>{MOVES[mv.id]?.name}</b> circa {Math.round(toKmh(mv.gesture.speed, torso.cm))} km/h (stima 2D){mv.gesture.impactMs != null ? ` · ${mv.gesture.impactMs} ms` : ''}{mv.gesture.profileVerified && mv.gesture.rotation != null ? ` · spalle (stima 2D) ${Math.round(mv.gesture.rotation)}°` : ''}</li> : null))}</ul>}
         {current.path?.type === 'applied' && <p className="mma-train-applied"><b>✓ Segreto applicato · {MOVES[current.path.id]?.name || ARM_FOCUS_NAMES[current.path.id]}</b>{current.reading && ` · ${current.reading}`}{current.path.promoted ? ` Nuovo grado: ${current.path.promoted.name}.` : ''}{current.path.unlocked?.[0] ? ` Mossa segreta sbloccata: ${MOVES[current.path.unlocked[0].id]?.name}.` : ''}</p>}
         {current.path?.type === 'retry' && <p className="mma-train-note">Il segreto su {MOVES[current.path.id]?.name || ARM_FOCUS_NAMES[current.path.id]} non è ancora entrato: lo riprendiamo più avanti.</p>}

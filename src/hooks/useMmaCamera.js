@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { pointStatus } from '../../lib/mmaFraming.js';
 import { watchCameraPreview } from '../../lib/cameraPreview.js';
 import { createFrameSync, createPoseView, SYNC, toImagePoint as mapToImage } from '../../lib/poseView.js';
 const CONNECTIONS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32],[15,19],[16,20]];
@@ -43,6 +44,28 @@ function drawSkeleton(ctx, points, W, H) {
     ctx.fillStyle = i === 15 || i === 16 ? '#ffcf99' : i === 0 ? 'rgba(224,240,255,.35)' : '#e0fff7'; ctx.fill();
   }
   ctx.globalAlpha = 1;
+  // Riferimenti visivi nello stesso fotogramma, senza estrapolare gli
+  // appoggi coperti. Le linee di spalle e anche mantengono i colori del 3D.
+  const clear=i=>pointStatus(points[i])==='clear';
+  const ring=(p,r,color)=>{
+    ctx.beginPath(); ctx.arc(p.x*W,p.y*H,r*lw,0,Math.PI*2);
+    ctx.lineWidth=lw*.9;ctx.strokeStyle='#071525cc';ctx.stroke();
+    ctx.lineWidth=lw*.48;ctx.strokeStyle=color;ctx.stroke();
+  };
+  if ([11,12,23,24].every(clear)) {
+    const mid=i=>({x:(points[i].x+points[i+1].x)/2,y:(points[i].y+points[i+1].y)/2});
+    const top=mid(11), hips=mid(23);
+    ctx.beginPath();ctx.moveTo(top.x*W,top.y*H);ctx.lineTo(hips.x*W,hips.y*H);
+    ctx.lineWidth=.55*lw;ctx.strokeStyle='#f8faff99';ctx.stroke();
+    ring(hips,2.1,'#e1b6ff');
+  }
+  for(const i of [0,1]) {
+    if (clear(15+i) && clear(13+i)) ring(points[15+i],2.65,'#ffda9d');
+    if (![27+i,29+i,31+i].every(clear)) continue;
+    const a=points[29+i],b=points[31+i];
+    if (Math.hypot((a.x-b.x)*W,(a.y-b.y)*H)<5*lw) continue;
+    ring(a,1.9,'#ff9b81'); ring(b,1.8,'#ffffff');
+  }
 }
 // camera frontale specchiata via CSS (transform: scaleX(-1)) dai componenti
 const mirroredOf = (el) => { try { const tr = getComputedStyle(el).transform; return Boolean(tr && tr !== 'none' && new DOMMatrixReadOnly(tr).a < 0); } catch { return false; } };

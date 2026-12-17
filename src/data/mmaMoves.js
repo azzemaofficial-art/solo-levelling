@@ -44,7 +44,7 @@ export const MOVES = {
   teep: { num: 'T', name: 'Teep (calcio frontale)', limb: 'leadLeg', keys: [k('teepChamber', 260, 60), k('teep', 200, 200, 'out'), k('teepBack', 135), k('teepChamber', 120), k('base', 275, 90)],
     cue: 'Solleva il ginocchio anteriore e spingi con la pianta del piede allo stomaco, poi richiama.',
     mistake: 'Non lasciare la gamba tesa in fuori: si fa afferrare.' },
-  lowKick: { num: 'LK', name: 'Low kick', limb: 'rearLeg', keys: [k('lowKickChamber', 180), k('lowKick', 200, 200, 'out'), k('lowArc', 155), k('lowKickChamber', 115), k('base', 200, 100)],
+  lowKick: { num: 'LK', name: 'Low kick', limb: 'rearLeg', keys: [k('kickStep', 130), k('lowKickChamber', 180), k('lowKick', 200, 200, 'out'), k('lowArc', 155), k('lowKickChamber', 115), k('kickStep', 175), k('base', 155, 100)],
     cue: 'Passo leggero in fuori, ruota il piede d’appoggio e colpisci la coscia con la tibia. Il braccio posteriore bilancia.',
     mistake: 'Non colpire con il piede: si colpisce con la tibia.' },
   bodyKick: { num: 'BK', name: 'Calcio al corpo', limb: 'rearLeg', keys: [k('bodyKickChamber', 200), k('bodyKick', 220, 220, 'out'), k('midArc', 165), k('bodyKickChamber', 130), k('base', 220, 110)],
@@ -53,7 +53,7 @@ export const MOVES = {
   headKick: { num: 'HK', name: 'Calcio alla testa', limb: 'rearLeg', keys: [k('headKickChamber', 220), k('headKick', 240, 245, 'out'), k('highArc', 185), k('headKickChamber', 145), k('base', 245, 125)],
     cue: 'Solo quando la mobilità c’è: stesso calcio del corpo ma il ginocchio sale prima e più in alto.',
     mistake: 'Non forzare l’altezza: prima tecnica ed equilibrio.' },
-  switchKick: { num: 'SW', name: 'Switch kick', limb: 'leadLeg', keys: [k('switchStep', 200, 50), k('switchLift', 150), k('switchKick', 205, 200, 'out'), k('switchBack', 160), k('base', 285, 115)],
+  switchKick: { num: 'SW', name: 'Switch kick', limb: 'leadLeg', keys: [k('switchStep', 200, 50), k('switchLift', 150), k('switchKick', 205, 200, 'out'), k('switchBack', 160), k('switchStep', 190), k('base', 215, 115)],
     cue: 'Cambio rapido dei piedi sul posto, poi calcio circolare con la gamba che era avanti.',
     mistake: 'Non fare un passo grande nel cambio: si vede e perdi tempo.' },
   check: { num: 'CK', name: 'Check (parata del calcio)', limb: 'leadLeg', keys: [k('checkLift', 120), k('check', 155, 255), k('tight', 250), k('base', 85, 75)],
@@ -75,7 +75,7 @@ export const MOVES = {
     cue: 'Scendi piegando le ginocchia con la schiena dritta, le mani pronte davanti.',
     mistake: 'Non piegarti in avanti con la testa bassa.' },
   doubleLeg: { num: 'DL', name: 'Double leg', limb: null, keys: [k('levelChange', 160), k('doubleLeg', 300, 425, 'out'), k('levelChange', 310), k('crouch', 170), k('base', 270, 130)],
-    cue: 'Passo profondo in mezzo ai suoi piedi, ginocchio posteriore vicino a terra, testa al fianco, braccia dietro le cosce.',
+    cue: 'Abbassa il bacino, avanza col piede davanti e spingi col posteriore. In prova a vuoto fermati all’ingresso.',
     mistake: 'Solo su materassina e con istruttore. Mai la testa al centro del petto.' },
   sprawl: { num: 'SP', name: 'Sprawl', limb: null, keys: [k('crouch', 190), k('floorBrace', 220), k('sprawl', 285, 340, 'out'), k('floorBrace', 270), k('crouch', 190), k('base', 245, 140)],
     cue: 'Quando arriva l’atterramento butta le gambe indietro e le anche giù sulle sue spalle, poi rialzati.',
@@ -86,7 +86,16 @@ export const MOVES = {
 // tag = indice del colpo nella combo (per evidenziare il passo in corso).
 export function comboKeys(moveIds, { lead = 700, tail = 900 } = {}) {
   const keys = [{ pose: 'base', move: 350, hold: lead, curve: 'io', tag: -1 }];
-  moveIds.forEach((id, index) => (MOVES[id]?.keys || []).forEach((key) => keys.push({ ...key, tag: index })));
+  moveIds.forEach((id,index) => {
+    const move=MOVES[id], next=MOVES[moveIds[index+1]];
+    if (!move) return;
+    // Tra due braccia opposte il richiamo prepara il gesto successivo.
+    // Evita la pausa e una seconda rotazione artificiale verso la base.
+    const link=['leadArm','rearArm'].includes(move.limb) && ['leadArm','rearArm'].includes(next?.limb)
+      && move.limb!==next.limb && move.keys.at(-1).pose==='base';
+    const sequence=link ? move.keys.slice(0,-1) : move.keys;
+    for (const key of sequence) keys.push({...key, tag:index});
+  });
   keys.push({ pose: 'base', move: 350, hold: tail, curve: 'io', tag: moveIds.length });
   return keys;
 }

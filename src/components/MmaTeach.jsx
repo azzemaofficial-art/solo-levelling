@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, RotateCcw, SkipForward, Video, Volume2, VolumeX } from 'lucide-react';
 import useMmaCamera from '../hooks/useMmaCamera';
-import MmaFigure, { useSkeletonPlayer } from './MmaFigure';
+import MmaDemo from './MmaDemo';
+import { useSkeletonPlayer } from './MmaFigure';
 import MmaCameraSetup from './MmaCameraSetup';
 import { createComboJudge, roleOf, teachSample } from '../../lib/mmaComboJudge';
 import { createReadiness, readPose } from '../../lib/mmaReadiness';
@@ -40,7 +41,7 @@ const readStance = () => { try { return localStorage.getItem(STANCE_KEY) === 'so
 function MoveDemo({ id, stance }) {
   const keys = useMemo(() => comboKeys([id], { lead: 300, tail: 500 }), [id]);
   const frame = useSkeletonPlayer({ keys, speed: 0.6, playing: true });
-  return <MmaFigure frame={frame} stance={stance} caption="COSÌ" label={`Dimostrazione: ${MOVES[id].name}`} />;
+  return <MmaDemo compact moveId={id} frame={frame} stance={stance} caption="COSÌ" label={`Dimostrazione: ${MOVES[id].name}`} />;
 }
 
 export default function MmaTeach({ onClose, onDone, initialStance }) {

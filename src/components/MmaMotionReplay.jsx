@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { createReplayTiming } from '../../lib/mmaReplayTiming';
+import { chainNotes } from '../../lib/mmaChainReview';
 import { pointStatus } from '../../lib/mmaFraming';
 import { sampleKeys } from '../mma/skeleton';
 import { MOVES, comboKeys } from '../data/mmaMoves';
@@ -50,7 +51,7 @@ const edges=[[11,23],[12,24],[11,13],[13,15],[12,14],[14,16],[23,25],[24,26],[25
   [27,29],[28,30],[29,31],[30,32],[11,12],[23,24]];
 const color=(a,b)=>a===11 && b===12 ? '#ffd57a' : a===23 && b===24 ? '#d398ff' : b%2 ? '#6de2d3' : '#b8a4ff';
 
-function BodyLines({ frame, mirrored, aspect, reference=false, issue }) {
+function BodyLines({ frame, mirrored, aspect, reference=false, issue, focus=1 }) {
   // Conserva il rapporto originale fra x e y anche quando la ripresa è verticale.
   const h=Math.min(210,330/aspect), w=h*aspect;
   const xy=id=>{
@@ -58,6 +59,9 @@ function BodyLines({ frame, mirrored, aspect, reference=false, issue }) {
     return pointStatus(p)==='clear' ? [170+(mirrored ? .5-p.x : p.x-.5)*w,110+(p.y-.5)*h] : null;
   };
   const problem=issue && xy(issue.joint);
+  const target=[[],[],[27,28,29,30,31,32],[23,24],[23,24],[11,12],[13,14,15,16]][focus];
+  const hipA=xy(23),hipB=xy(24);
+  const center=hipA && hipB && [(hipA[0]+hipB[0])/2,(hipA[1]+hipB[1])/2];
   const unit=Math.max(.33,Math.min(1,h*.0028));
   return <g opacity={reference ? .28 : 1} strokeLinecap="round">
     {edges.map(([a,b])=>{
@@ -71,6 +75,12 @@ function BodyLines({ frame, mirrored, aspect, reference=false, issue }) {
       const p=xy(id);
       return p && <circle key={id} cx={p[0]} cy={p[1]} r={unit*(id===0?2.7:id>28?1.15:1.9)} fill={id===15 || id===16?'#ffcd90':'#e9ffff'}/>;
     })}
+    {!reference && target.map(id=>{
+      const p=xy(id);
+      return p && <circle key={'focus'+id} cx={p[0]} cy={p[1]} r={unit*(id>=29?4.6:7)}
+        stroke={id<13?'#ffde84':id===23||id===24?'#d398ff':'#8cfff3'} strokeWidth={unit*1.6} fill="none"/>;
+    })}
+    {focus===4 && center && <circle cx={center[0]} cy={center[1]} r={unit*4} fill="#d398ff"/>}
     {problem && <circle cx={problem[0]} cy={problem[1]} r={11*unit} stroke="#ff9179" strokeWidth={1.8*unit} fill="none"/>}
   </g>;
 }
@@ -81,6 +91,7 @@ export default function MmaMotionReplay({ replay, combo, stance, mirrored, start
   const timing=useMemo(()=>createReplayTiming(frames,moves,keys),[frames,moves,keys]);
   const localPhotos=useReplayPhotos(replay.review);
   const photos=pictures || localPhotos;
+  const [focus,setFocus]=useState(1);
   const [view,setView]=useState('Insieme');
   const [rig,setRig]=useState(true);
   const [failed,setFailed]=useState(false);
@@ -109,6 +120,8 @@ export default function MmaMotionReplay({ replay, combo, stance, mirrored, start
   if (!timing) return <p>Non ci sono fotogrammi leggibili per questa ripetizione.</p>;
   const {index,demo,missing}=timing.at(time);
   const pose=sampleKeys(keys,demo);
+  const selectedPeak=!playing && !missing && timing.peaks.find(p=>p.index===index);
+  const notes=selectedPeak ? chainNotes(replay.chain?.[selectedPeak.i]) : [];
   const move=MOVES[combo.moves[pose.tag]];
   const h=Math.min(210,330/aspect), w=h*aspect;
   const photo=photos?.get(Math.round(frames[index].t-timing.first));
@@ -123,7 +136,7 @@ export default function MmaMotionReplay({ replay, combo, stance, mirrored, start
     <div className="mma-replay-actions mma-replay-views" role="group" aria-label="Confronto">
       {photos && ['Camera','Insieme','Scheletro'].map(name=><button key={name}
         aria-pressed={name===view} onClick={()=>{setView(name);if(name==='Camera')setOverlay(false);}}>{name}</button>)}
-      {!failed && <button aria-pressed={rig} onClick={()=>setRig(v=>!v)}>Guida 3D</button>}
+      {!failed && <button aria-pressed={rig} onClick={()=>{setFocus(1);setRig(v=>!v);}}>Guida 3D</button>}
     </div>
     <div className="mma-train-replay-grid">
       <div>
@@ -134,7 +147,7 @@ export default function MmaMotionReplay({ replay, combo, stance, mirrored, start
           {(!photo || view==='Scheletro') && <path d="M170 8V212 M8 110H332" fill="none" stroke="#334559" strokeDasharray="2 6"/>}
           {!missing && (!photo || view!=='Camera') && <>
             {overlay && <BodyLines frame={frames[0]} mirrored={mirrored} aspect={aspect} reference/>}
-            <BodyLines frame={frames[index]} mirrored={mirrored} aspect={aspect} issue={issue}/>
+            <BodyLines frame={frames[index]} focus={rig?focus:1} mirrored={mirrored} aspect={aspect} issue={issue}/>
           </>}
         </svg>
         {(missing || (photos && view!=='Scheletro' && !photo)) &&
@@ -143,10 +156,12 @@ export default function MmaMotionReplay({ replay, combo, stance, mirrored, start
       <div><small>DIMOSTRAZIONE</small>
         {rig ? <Suspense fallback={<p>Preparo il modello…</p>}>
           <Rig frame={pose} stance={stance} caption={move?.name || 'Guardia'} moveId={combo.moves[pose.tag]}
-            label="Guida della combo" paused={!playing} onFallback={fallback}/>
+            label="Guida della combo" paused={!playing} onFallback={fallback}
+            onFocusChange={i=>{setFocus(i);if(i>1 && view==='Camera')setView('Insieme');}}/>
         </Suspense> : <MmaAnimeFigure frame={pose} stance={stance} caption={move?.name || 'GUARDIA'} highlight={move?.limb} label="Dimostrazione della combo"/>}
       </div>
     </div>
+    {notes.length>0 && <div className="mma-observed-chain"><strong>Nel tuo video · {MOVES[moves[selectedPeak.i].id].name}</strong>{notes.map(n=><p key={n}>{n}</p>)}</div>}
     {issue && <p className="mma-replay-tip">{issue.text}</p>}
     <div className="mma-replay-controls">
       <button aria-label="Fotogramma precedente" disabled={!index} onClick={()=>seek(index-1)}><SkipBack/></button>
