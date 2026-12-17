@@ -435,7 +435,7 @@ export default function MmaProCoach({ lesson, onClose }) {
   const readyCamera = camera.status === 'ready';
   const showTracking = readyCamera && camera.fresh && performance.now()-signal.frameTime <= SYNC.liveAfter && signal.pose.visible;
   const cameraHint = camera.status === 'permission' ? 'Attendo il permesso' :
-    camera.status === 'loading' ? 'Carico il modello…' : !readyCamera ? 'Camera non disponibile' :
+    camera.status === 'loading' ? camera.loadingHint : !readyCamera ? 'Camera non disponibile' :
     !camera.fresh ? 'Attendo il video' : !showTracking ? 'Rientra nell’inquadratura' :
     !signal.body?.stable ? 'Controllo la posa…' : signal.body.hint ? 'Lettura parziale' : 'Corpo in quadro';
   const armsReadable = showTracking && signal.armStates?.every(s=>s==='clear');

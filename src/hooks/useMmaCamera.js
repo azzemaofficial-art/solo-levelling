@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pointStatus } from '../../lib/mmaFraming.js';
 import { watchCameraPreview } from '../../lib/cameraPreview.js';
+import { startupWait } from '../../lib/mmaPoseStartup.js';
 import { createFrameSync, createPoseView, SYNC, toImagePoint as mapToImage } from '../../lib/poseView.js';
 const CONNECTIONS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32],[15,19],[16,20]];
 // lato sinistro del corpo turchese, destro viola: capisci subito quale braccio ha visto
@@ -90,6 +91,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
   const runtime = useRef({ generation: 0 }), roiRef = useRef(null), statsRef = useRef({});
   const [status, setStatus] = useState('idle'), [error, setError] = useState(''), [profile, setProfile] = useState(null);
   const [fresh,setFresh] = useState(false);
+  const [loadingHint, setLoadingHint] = useState('');
   const [previewState,setPreviewState] = useState('');
   const bindPreview = useCallback(() => {
     const r = runtime.current;
@@ -115,7 +117,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
   const stop = useCallback(() => { release(); setFresh(false); setPreviewState(''); setStatus('idle'); }, [release]);
   useEffect(() => release, [release]);
   const start = useCallback(async (facing = 'user') => {
-    release(); setFresh(false); setPreviewState(''); setProfile(null); setError(''); setStatus('permission');
+    release(); setFresh(false); setPreviewState(''); setProfile(null); setError(''); setLoadingHint('Carico il riconoscimento del corpo…'); setStatus('permission');
     const r = runtime.current, generation = r.generation;
     const current = () => runtime.current.generation === generation;
     const fail = message => { if (!current()) return; release(); setPreviewState(''); setFresh(false); setError(message); setStatus('error'); };
@@ -150,7 +152,12 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
       try { worker = new Worker(new URL('../workers/mmaPose.worker.js', import.meta.url)); }
       catch { analysisFailed('L’anteprima è attiva. Impossibile avviare l’analisi.'); return; }
       r.worker = worker;
-      r.timeout = setTimeout(() => analysisFailed('Il modello non si è caricato. Controlla la connessione o continua con la guida a round.'), 35000);
+      const initAt = performance.now();
+      function waitForModel() {
+        clearTimeout(r.timeout);
+        r.timeout = setTimeout(() => analysisFailed('Il modello non si è caricato. Controlla la connessione o continua con la guida a round.'), startupWait(performance.now()-initAt));
+      }
+      waitForModel();
       let busy = false, busySince = 0, lastSentT = -Infinity, upgradeReady = false, swapping = false;
       const view = createPoseView({staleMs:SYNC.liveAfter}), sync = createFrameSync();
       // nastro degli ultimi fotogrammi della camera (copie a piena risoluzione), per mostrarli in ritardo
@@ -255,6 +262,12 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
 
       worker.onmessage = ({ data }) => {
         if (!analyzing || !current()) return;
+        if (data.type === 'initProgress') {
+          waitForModel();
+          setLoadingHint(data.percent === 100 ? 'Avvio il riconoscimento…' :
+            data.percent == null ? 'Scarico il modello…' : `Scarico il modello · ${data.percent}%`);
+          return;
+        }
         if (data.type === 'error') { analysisFailed(data.message); return; }
         if (data.type === 'upgradeReady') upgradeReady = true;
         // il worker torna al lite perché il full è lento: niente fotogrammi finché non ha finito
@@ -360,5 +373,5 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
     const s = statsRef.current, secs = (performance.now() - (s.since ?? 0)) / 1000;
     return { camFps: runtime.current.stream?.getVideoTracks?.()[0]?.getSettings?.().frameRate ?? null, resultsPerSec: secs > 0 ? s.results / secs : 0, waitMs: Math.round(s.wait || 0), imageDelayMs: Math.round(s.delay || 0), synced: Boolean(s.synced), results: s.results || 0, camLagMs: s.camLag != null ? Math.round(s.camLag) : null };
   }, []);
-  return { videoRef, attachVideo, resumePreview, previewState, canvasRef, start, stop, status, error, fresh, profile, toImagePoint, setRoi, grabFrame, getStats, photoAt };
+  return { videoRef, attachVideo, resumePreview, previewState, canvasRef, start, stop, status, loadingHint, error, fresh, profile, toImagePoint, setRoi, grabFrame, getStats, photoAt };
 }

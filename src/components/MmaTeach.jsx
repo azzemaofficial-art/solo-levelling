@@ -201,7 +201,7 @@ export default function MmaTeach({ onClose, onDone, initialStance }) {
       <div className="mma-train-stage">
         <MmaCameraPreview camera={camera} mirrored={mirrored} onReconnect={()=>camera.start(facing)}/>
         <canvas ref={camera.canvasRef} style={{ transform: mirrored ? 'scaleX(-1)' : undefined }} />
-        {camera.status !== 'ready' && camera.status !== 'error' && <div className="mma-train-overlay">{camera.status === 'permission' ? 'Consenti l’uso della fotocamera…' : 'Carico il riconoscimento del corpo…'}</div>}
+        {camera.status !== 'ready' && camera.status !== 'error' && <div className="mma-train-overlay">{camera.status === 'permission' ? 'Consenti l’uso della fotocamera…' : camera.loadingHint}</div>}
         {camera.status === 'error' && <div className="mma-train-overlay error">{camera.error}<button onClick={start}>Riprova</button></div>}
         {phase === 'calibrate' && camera.status === 'ready' && <div className="mma-train-calib"><strong>{hint || 'Mettiti in guardia'}</strong><div role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${progress * 100}%` }} /></div></div>}
         {phase === 'move' && id && <div className="mma-teach-ghost"><MoveDemo id={id} stance={stance} /></div>}

@@ -13,7 +13,11 @@ import { LEVELS } from '../data/mmaCombos';
 import { localDateKey, logWorkout, readTrainingLog, unlogWorkout } from '../utils/trainingLog';
 
 // Coach con camera: caricato solo quando serve (MediaPipe e giudice)
-const MmaRigView = lazy(() => import('./MmaRigView'));
+function RigUnavailable({ onFallback }) {
+  useEffect(onFallback, [onFallback]);
+  return null;
+}
+const MmaRigView = lazy(() => import('./MmaRigView').catch(() => ({ default: RigUnavailable })));
 const MmaComboTrainer = lazy(() => import('./MmaComboTrainer'));
 
 const ORDINAL = ['Primo', 'Secondo', 'Terzo', 'Quarto', 'Quinto', 'Sesto'];
@@ -58,6 +62,8 @@ export default function MmaComboPlayer({ phone, combo, learned, onLearned, onClo
   const loopKeys = useMemo(() => comboKeys(combo.moves), [combo]);
   const [showVideos, setShowVideos] = useState(false);
   const [view, setView] = useState('3D');
+  const [rigReady, setRigReady] = useState(false);
+  const onRigReady = useCallback(() => setRigReady(true), []);
   const [rigError, setRigError] = useState(false);
   const fallback = useCallback(() => { setRigError(true); setView('Anime'); }, []);
   const [poseIndex, setPoseIndex] = useState(0);
@@ -99,16 +105,19 @@ export default function MmaComboPlayer({ phone, combo, learned, onLearned, onClo
     setDoneToday(!doneToday);
   };
   const current = mode === 'learn' ? script[Math.min(segment, script.length - 1)] : null;
+  // La lezione e la voce condividono il via. Su rete lenta il modello può
+  // arrivare anche dopo la durata del primo colpo.
+  const running = playing && !finished && (view !== '3D' || rigReady);
   useEffect(() => {
-    if (mode !== 'learn' || finished || !playing) return;
+    if (mode !== 'learn' || !running) return;
     coachSay(current.say, voice);
-  }, [mode, current, finished, playing, voice, iteration]);
+  }, [mode, current, running, voice, iteration]);
 
   const animated = useSkeletonPlayer({
     bob: false,
     keys: mode === 'learn' ? current.keys : loopKeys,
     speed: mode === 'learn' ? current.speed : loopSpeed,
-    playing: playing && !finished,
+    playing: running,
     repeat: mode === 'learn' ? current.repeat : Infinity,
     runId: `${mode}-${segment}-${iteration}-${finished}`,
     onEnd: () => {
@@ -161,7 +170,7 @@ export default function MmaComboPlayer({ phone, combo, learned, onLearned, onClo
       </div>
       {rigError && <p className="mma-coverage limited">Vista 3D non disponibile su questo dispositivo.</p>}
       {!training && <Suspense fallback={<div className="mma-model-loading">Preparo la vista 3D…</div>}>
-      <Figure onFallback={fallback} moveId={combo.moves[activeIndex]} paused={manual || !playing || finished} frame={frame} stance={stance} highlight={activeMove?.limb} caption={activeMove ? `${activeIndex + 1}/${combo.moves.length} · ${activeMove.name.toUpperCase()}` : 'GUARDIA'} label={`${combo.name}: ${activeMove?.name || 'guardia'}`} />
+      <Figure onReady={onRigReady} onFallback={fallback} moveId={combo.moves[activeIndex]} paused={manual || !running} frame={frame} stance={stance} highlight={activeMove?.limb} caption={activeMove ? `${activeIndex + 1}/${combo.moves.length} · ${activeMove.name.toUpperCase()}` : 'GUARDIA'} label={`${combo.name}: ${activeMove?.name || 'guardia'}`} />
       </Suspense>}
       {view!=='3D' && <div className="mma-chain-guide"><b>Piedi</b><span>{guide.feet}</span><b>Anche</b><span>{guide.hips}</span><b>Busto</b><span>{guide.upper}</span></div>}
       <div className="mma-combo-phase">{phaseText} · {stance==='southpaw'?'Destro':'Sinistro'} avanti</div>

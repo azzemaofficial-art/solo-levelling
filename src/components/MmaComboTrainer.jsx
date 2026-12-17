@@ -559,7 +559,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
       <div className="mma-train-stage" onClick={phase === 'bag' && bag.step !== 'ready' ? (e) => bag.tap(e.clientX, e.clientY) : undefined}>
         <MmaCameraPreview camera={camera} mirrored={mirrored} onReconnect={()=>{recover();camera.start(facing);}} quiet/>
         <canvas ref={camera.canvasRef} style={{ transform: mirrored ? 'scaleX(-1)' : undefined }} />
-        {camera.status !== 'ready' && camera.status !== 'error' && <div className="mma-train-overlay">{camera.status === 'permission' ? 'Consenti l’uso della fotocamera…' : 'Carico il riconoscimento del corpo…'}</div>}
+        {camera.status !== 'ready' && camera.status !== 'error' && <div className="mma-train-overlay">{camera.status === 'permission' ? 'Consenti l’uso della fotocamera…' : camera.loadingHint}</div>}
         {camera.status === 'error' && <div className="mma-train-overlay error">{camera.error}<button onClick={()=>{recover();camera.start(facing);}}>Riprova</button></div>}
 
         {phase === 'bag' && camera.status === 'ready' && <MmaBagStep bag={bag} onDone={calibrate} onSkip={() => { setBagOn(false); bag.reset(); calibrate(); }} />}

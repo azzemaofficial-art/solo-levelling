@@ -332,7 +332,7 @@ function BodyMap({pose,stance,focus}) {
   </div>;
 }
 
-export default function MmaRigView({frame,stance,caption,label,onFallback,moveId,paused=false,compact=false,onFocusChange}) {
+export default function MmaRigView({frame,stance,caption,label,onFallback,onReady,moveId,paused=false,compact=false,onFocusChange}) {
   const overlay=useRef(null);
   const [focus,setFocus]=useState(1);
   const guide=poseGuide(frame,stance);
@@ -369,6 +369,7 @@ export default function MmaRigView({frame,stance,caption,label,onFallback,moveId
     };
   },[onFallback]);
   useLayoutEffect(()=>{stage.current?.render(pose,stance,angle,lines,high,focus,overlay.current);},[pose,stance,angle,lines,high,focus]);
+  useLayoutEffect(()=>{if(stage.current) onReady?.();},[onReady]);
   return <div className="mma-orbit">
     <div className="mma-orbit-stage">
     <canvas className="mma-figure" ref={canvas} aria-label={label+' in 3D'} role="img"

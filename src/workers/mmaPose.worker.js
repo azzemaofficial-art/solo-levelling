@@ -9,6 +9,7 @@
 // Ogni punto passa dal filtro One Euro: niente tremolio da fermo, niente ritardo nei colpi.
 // Lo scheletro disegnato ha un filtro suo, più leggero (display): lo leviga il disegnatore a 60 Hz.
 import { createImageFilter, createPoseFilter, DISPLAY_FILTER, IMAGE_FILTER, WORLD_FILTER } from '../../lib/poseFilter.js';
+import { readPoseModel } from '../../lib/mmaPoseStartup.js';
 
 const VERSION = '0.10.18';
 const MODELS = {
@@ -54,9 +55,15 @@ self.onmessage = async ({ data }) => {
   if (data.type === 'init') {
     try {
       noUpgrade = Boolean(data.liteOnly);
-      vision = await import(/* @vite-ignore */ `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}/vision_bundle.mjs`);
+      const progress = percent => self.postMessage({ type: 'initProgress', percent });
+      const [library, weights] = await Promise.all([
+        import(/* @vite-ignore */ `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}/vision_bundle.mjs`),
+        fetch(MODELS.lite).then(response => readPoseModel(response, progress)),
+      ]);
+      vision = library;
+      progress(100);
       files = await vision.FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}/wasm`);
-      await load('lite');
+      await load('lite', weights);
       self.postMessage({ type: 'ready', model });
       prefetch();
     } catch (error) { console.error('MMA pose initialization:', error); self.postMessage({ type: 'error', detail: String(error?.message || error), message: 'Il riconoscimento non è disponibile. Riprova con una connessione attiva oppure usa la guida senza camera.' }); }

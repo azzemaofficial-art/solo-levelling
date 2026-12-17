@@ -188,11 +188,11 @@ export default function MmaMatStudio({ block, onClose, onFridayDone }) {
       {captureRound.enabled && (view==='report' || (view==='round' && (pause || step.phase!=='work'))) &&
         <MmaSessionReview sessionId={archive.session.current?.id} latest={archive.latest} onlyRounds onOpen={r=>{suspend('Replay in pausa.');setReview(r);}}/>}
       {cameraPane && <><div className="mma-pro-camera"><MmaCameraPreview camera={camera} mirrored onReconnect={openCamera}/><canvas ref={camera.canvasRef} style={{transform:'scaleX(-1)'}}/></div>
-        <p role="status">{camera.error || (camera.fresh ? visibility || 'Cerco spalle e anche.' : camera.status==='permission' ? 'In attesa del permesso della fotocamera.' : camera.status==='loading' ? 'Video in preparazione. Il timer è già disponibile.' : 'In attesa di una lettura del movimento.')}</p>
+        <p role="status">{camera.error || (camera.fresh ? visibility || 'Cerco spalle e anche.' : camera.status==='permission' ? 'In attesa del permesso della fotocamera.' : camera.status==='loading' ? camera.loadingHint : 'In attesa di una lettura del movimento.')}</p>
         {camera.status==='error' && !camera.previewState && <button className="mma-pro-secondary" onClick={openCamera}>Riprova la fotocamera</button>}</>}
       {view==='setup' && <div className="mma-pro-controls">
         {!withCamera ? <button className="mma-pro-primary" onClick={openCamera}><Camera size={17}/> Prepara la fotocamera</button> :
-          <button className="mma-pro-primary" disabled={!['loading','ready'].includes(camera.status) && !(camera.status==='error' && camera.videoRef.current?.srcObject)} onClick={()=>start(true)}><Play size={17}/> Inizia con la fotocamera</button>}
+          <button className="mma-pro-primary" disabled={!(camera.status==='ready' && camera.fresh) && !(camera.status==='error' && camera.videoRef.current?.srcObject)} onClick={()=>start(true)}><Play size={17}/> {camera.status==='error' ? 'Continua senza scheletro' : 'Inizia con la fotocamera'}</button>}
         <button className="mma-pro-secondary" onClick={()=>start(false)}>Inizia senza fotocamera</button>
       </div>}
       {view==='round' && <><div className="mma-pro-clock"><small>{pause?'IN PAUSA':step.phase==='prep'?'RISCALDAMENTO':step.phase==='cool'?'DEFATICAMENTO':step.phase==='review'?'CONFRONTO REPLAY':step.phase==='rest'?'RECUPERO':'ROUND '+step.round+'/'+plan.rounds}</small><strong>{Math.floor(left/60)}:{String(left%60).padStart(2,'0')}</strong></div>
