@@ -1,8 +1,7 @@
-import React, {lazy, Suspense, useState, useCallback} from 'react';
+import React, {Suspense, useState, useCallback} from 'react';
 import MmaFigure from './MmaFigure';
+import Rig from './MmaLazyRig';
 import { poseGuide } from '../mma/poseGuide';
-
-const Rig = lazy(()=>import('./MmaRigView'));
 
 // Un solo orologio. La versione leggera resta disponibile se manca WebGL.
 export default function MmaDemo({compact=false,...props}) {

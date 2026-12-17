@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, Camera, Check, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import MmaFigure, { useSkeletonPlayer } from './MmaFigure';
 import MmaAnimeFigure from './MmaAnimeFigure';
+import MmaRigView from './MmaLazyRig';
 import MmaPreparationVideo from './MmaPreparationVideo';
 import { comboVideos } from '../data/mmaComboVideos';
 import { poseGuide } from '../mma/poseGuide';
@@ -13,11 +14,6 @@ import { LEVELS } from '../data/mmaCombos';
 import { localDateKey, logWorkout, readTrainingLog, unlogWorkout } from '../utils/trainingLog';
 
 // Coach con camera: caricato solo quando serve (MediaPipe e giudice)
-function RigUnavailable({ onFallback }) {
-  useEffect(onFallback, [onFallback]);
-  return null;
-}
-const MmaRigView = lazy(() => import('./MmaRigView').catch(() => ({ default: RigUnavailable })));
 const MmaComboTrainer = lazy(() => import('./MmaComboTrainer'));
 
 const ORDINAL = ['Primo', 'Secondo', 'Terzo', 'Quarto', 'Quinto', 'Sesto'];

@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { createReplayTiming } from '../../lib/mmaReplayTiming';
 import { chainNotes } from '../../lib/mmaChainReview';
@@ -6,11 +6,10 @@ import { pointStatus } from '../../lib/mmaFraming';
 import { sampleKeys } from '../mma/skeleton';
 import { MOVES, comboKeys } from '../data/mmaMoves';
 import MmaAnimeFigure from './MmaAnimeFigure';
+import Rig from './MmaLazyRig';
 
 import { getFrames, replayPhotoBlob } from '../../lib/mmaReplay';
 import { nearestFrame } from '../../lib/mmaReviewFocus';
-
-const Rig = lazy(()=>import('./MmaRigView'));
 
 function useReplayPhotos(review) {
   const [pictures,setPictures]=useState(null);
