@@ -60,5 +60,10 @@ export default function useMmaArchive() {
       return row;
     } catch { setError('Replay non salvato. Controlla lo spazio disponibile sul dispositivo.'); return null; }
   }, []);
-  return { session, roundSink, begin, update, capture, latest, error };
+  const settle=useCallback(async()=>{
+    const writes=Array.from(pending.current);
+    const results=await Promise.allSettled(writes);
+    return results.every(r=>r.status==='fulfilled' && r.value);
+  },[]);
+  return { session, roundSink, begin, update, capture, latest, error, settle };
 }

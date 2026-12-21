@@ -30,7 +30,7 @@ export function updateCutSnapshot(before, after, stored) {
   for (const [key,value] of Object.entries(after)) {
     const old = before[key];
     if (JSON.stringify(value) === JSON.stringify(old)) continue;
-    if (['completed','xpAwarded','mealPicks','mealPrefs','lifts','liftWeeks'].includes(key) && value && !Array.isArray(value) && typeof value === 'object') {
+    if (['completed','xpAwarded','mealPicks','mealPrefs','lifts','liftWeeks','mmaChecks'].includes(key) && value && !Array.isArray(value) && typeof value === 'object') {
       result[key] = mergeEdits(old, value, stored[key], key === 'liftWeeks');
     } else if (key === 'progress' && Array.isArray(value)) {
       const prior = new Set((Array.isArray(old) ? old : []).map(r=>JSON.stringify(r)));

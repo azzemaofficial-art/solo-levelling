@@ -1,13 +1,18 @@
+import { mmaSyllabusWeek } from '../utils/planWeeks.js';
+import { localDateKey } from '../utils/trainingLog.js';
+import MmaPreparationVideo from './MmaPreparationVideo';
+import MmaCheckButton from './MmaCheckButton';
+import { checkedBlocks, manualKey } from '../../lib/mmaChecklist';
 import useMmaArchive from '../hooks/useMmaArchive';
 import useScreenAwake from '../hooks/useScreenAwake';
 import useMmaMatReviews from '../hooks/useMmaMatReviews';
 import MmaFrameReview from './MmaFrameReview';
 import MmaShadowWeek from './MmaShadowWeek';
-import { matPlan, matWeeks } from '../../lib/mmaMatWeek.js';
+import { matPlan } from '../../lib/mmaMatWeek.js';
 import { ROTATION_CAUSES } from '../../lib/mmaRotationReview.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, BookOpen, Camera, Check, Dumbbell, ExternalLink, Flame, Pause, Play, ShieldAlert, SkipForward, Smartphone, Target, Timer, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { ArrowRight, BookOpen, Camera, Check, Dumbbell, Flame, Pause, Play, ShieldAlert, SkipForward, Smartphone, Target, Timer, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import AnimeScene, { BreathScene } from './AnimeScene';
 import { mmaStages } from '../data/mmaPath';
 import { readChatId } from '../../lib/mmaClips.js';
@@ -15,7 +20,7 @@ import { usesFixedMenu } from '../utils/fuelPlan';
 import { MMA_SAFETY, PHONE_TIP } from '../data/mmaWeeks';
 import { videosFor } from '../data/exerciseVideos';
 import { blockDone, pathSummary, planToday, weekPlan } from '../../lib/mmaFighterPath';
-import { advanceGuidedClock, comparableBaseline, conditioningWeeks, durationLabel, initialGuidedClock } from '../../lib/weeklyConditioning.js';
+import { advanceGuidedClock, comparableBaseline, conditioningPlan, durationLabel, initialGuidedClock } from '../../lib/weeklyConditioning.js';
 
 // L'allenamento di oggi e il percorso del combattente (lib/mmaFighterPath.js), nella pagina Accademia.
 // Qui solo la vista: lo stato arriva già letto dai salvataggi veri (fighterState).
@@ -36,11 +41,13 @@ const unlockVoice = () => { try { const u = new SpeechSynthesisUtterance(' '); u
 
 const ICON = { guided: Flame, reflex: Zap, lesson: BookOpen, combo: Camera, rounds: Timer, mat: Target, shadow:Timer };
 
-export function MmaTodayCard({ state, now, onOpen, onMinutes, onFreeze }) {
+export function MmaTodayCard({ weekly, state, now, onOpen, onMinutes, onFreeze }) {
   const plan = planToday(state, { minutes: state.minutes, now });
   // prima apertura del giorno: le scelte di oggi si fissano (un blocco superato resta quello fatto)
   useEffect(() => { if (!plan.frozen) onFreeze?.(plan.picks); }, [plan.frozen]); // eslint-disable-line react-hooks/exhaustive-deps
-  const done = plan.blocks.map((b) => blockDone(b, state, now));
+  const measured = plan.blocks.map(b=>blockDone(b,state,now));
+  const {done,manual,keys} = checkedBlocks(plan.blocks,measured,weekly.checks,
+    b=>manualKey(readChatId(),localDateKey(new Date(now)),'free',b.id+'-'+(b.combo || b.lesson || b.drill || '')));
   const count = done.filter(Boolean).length;
   const next = done.indexOf(false);
   return <section className="mma-today" aria-labelledby="mma-today-title">
@@ -49,13 +56,13 @@ export function MmaTodayCard({ state, now, onOpen, onMinutes, onFreeze }) {
     <div className="mma-today-len" role="radiogroup" aria-label="Quanto tempo hai oggi">{[20, 40, 60].map((m) => <button key={m} role="radio" aria-checked={state.minutes === m} className={state.minutes === m ? 'active' : ''} onClick={() => onMinutes(m)}>{m} min</button>)}</div>
     <ol className="mma-today-blocks">{plan.blocks.map((b, i) => {
       const Icon = ICON[b.kind] || Flame;
-      return <li key={b.id}><button className={`${done[i] ? 'done' : ''} ${i === next ? 'next' : ''}`} onClick={() => { unlockVoice(); onOpen(b); }}>
+      return <li key={b.id}><button className={`${done[i] ? 'done' : ''} ${i === next ? 'next' : ''}`} onClick={() => { unlockVoice(); onOpen({...b, onSkip:()=>weekly.mark(keys[i], 'skipped')}); }}>
         <span className="mma-today-no">{done[i] ? <Check size={15} /> : <Icon size={15} />}</span>
-        <span><b>{b.title}</b><small>{b.minutes} min · {b.why}</small></span>
+        <span><b>{b.title}</b><small>{manual[i] ? 'Completato a mano' : b.minutes+' min · '+b.why}</small></span>
         <ArrowRight size={15} />
-      </button></li>;
+      </button>{!measured[i] && <MmaCheckButton title={b.title} status={manual[i]} onChange={value=>weekly.mark(keys[i],value)}/>}</li>;
     })}</ol>
-    <p className="mma-today-gym"><Dumbbell size={15} />{plan.gymNote}</p>
+    <p className="mma-today-gym" ><Dumbbell size={15} />{plan.gymNote}</p>
   </section>;
 }
 
@@ -66,12 +73,13 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
   const w = weekPlan({ ...state, weeklySessions: weekly.records, rotationDecisions:reviews.previous }, now, undefined, weekly.dose, comic);
   const previousMat=reviews.previous?.mat, currentMat=reviews.current?.mat;
   const [review,setReview] = useState(null);
-  const [video, setVideo] = useState(0);
   const videos = videosFor(w.video);
-  const current = videos[video] || videos[0];
-  const next = w.done.indexOf(false);
+  const measured = w.done;
+  const keyFor = b=>manualKey(readChatId(),weekly.weekKey,'wednesday',b.id);
+  const {done,manual,keys,next} = checkedBlocks(w.blocks,measured,weekly.checks,keyFor);
   const physical = w.conditioning;
-  const nextMat = w.mat && matPlan(w.week+1,weekly.dose,currentMat);
+  const sessionWeeks=Array.from({length:w.total-9},(_,i)=>10+i);
+  const nextMat = w.mat && w.week<w.total && matPlan(mmaSyllabusWeek(w.week+1),weekly.dose,currentMat);
   const matBlock = w.blocks.find(b=>b.kind==='mat');
   const last = weekly.records.filter(row => row.weekKey === weekly.weekKey && row.exerciseId === 'weekly-conditioning' && (row.finished || row.activeMs > 0))
     .sort((a,b) => b.at - a.at)[0];
@@ -79,7 +87,7 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
     unlockVoice();
     const recentPrep = weekly.records.some(row => row.exerciseId === 'weekly-conditioning' && row.weekKey === weekly.weekKey &&
       row.prepared && row.finished && row.completed === row.rounds && now >= row.finishedAt && now - row.finishedAt <= 30 * 60000);
-    onOpen({ ...block, warmedUp: recentPrep, baseline: physical && comparableBaseline(weekly.records, physical, weekly.monday) });
+    onOpen({ ...block, onSkip:()=>weekly.mark(keyFor(block),'skipped'), warmedUp: recentPrep, baseline: physical && comparableBaseline(weekly.records, physical, weekly.monday) });
   };
   const when = next < 0 ? 'FATTO' : w.isWednesday ? 'OGGI, MERCOLEDÌ' : now < w.wednesday ? `MERCOLEDÌ ${new Date(w.wednesday).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }).toUpperCase()}` : 'DA RECUPERARE ENTRO DOMENICA';
   // stessi pezzi per tutti: Emanuele vede prima cosa fare, il resto si apre a richiesta
@@ -94,8 +102,8 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
       {previousMat?.source && <button className="mma-mat-link" onClick={()=>setReview(previousMat.source)}>Apri il replay di riferimento</button>}
       {!w.ended && <button className="mma-week-go" disabled={weekly.loading || reviews.loading} onClick={()=>open(matBlock)}><Play size={17}/> Apri esercizio MMA <ArrowRight size={16}/></button>}
       {reviews.unavailable || weekly.unavailable ? <p>Archivio temporaneamente indisponibile. Puoi seguire i round in programma.</p> : null}
-      <details className="mma-week-progression"><summary>Gli esercizi MMA dalla 10 alla 16</summary>
-        <ol>{matWeeks.map(item=>{const p=matPlan(item.week,weekly.dose);return <li key={p.week} aria-current={p.week===w.week?'step':undefined}><strong>{p.week}</strong><span><b>{p.title}</b><small>{p.rounds} × {p.sec} s · recupero {p.rest} s</small></span></li>;})}</ol>
+      <details className="mma-week-progression"><summary>Gli esercizi MMA dalla 10 alla {w.total}</summary>
+        <ol>{sessionWeeks.map(n=>{const p=matPlan(mmaSyllabusWeek(n),weekly.dose);return <li key={n} aria-current={n===w.week?'step':undefined}><strong>{n}</strong><span><b>{p.title}</b><small>{p.rounds} × {p.sec} s · recupero {p.rest} s</small></span></li>;})}</ol>
       </details>
       {nextMat && <div className="mma-mat-next"><b>Prossima settimana · {nextMat.title}</b>
         <p>{reviews.loading ? 'Leggo i replay salvati…' : currentMat?.reason || 'Il tuo riscontro su un replay del tappeto può cambiare il primo round.'} {nextMat.change}</p>
@@ -116,27 +124,24 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
       {weekly.recommendation.reason && <p>{weekly.recommendation.reason}</p>}
       {weekly.unavailable && <p>Archivio indisponibile. Puoi scegliere il carico per questa seduta.</p>}
       {last && <p>Ultimo blocco di questa settimana · {last.completed}/{last.rounds} intervalli · {durationLabel(last.activeMs / 1000)} di lavoro{last.effort != null && ' · sforzo ' + last.effort + '/10'}.</p>}
-      <details className="mma-week-progression"><summary>Preparazione fisica dalla settimana 10 alla 16</summary>
-        <ol>{conditioningWeeks.map(row => <li key={row.week} aria-current={row.week === w.week ? 'step' : undefined}>
-          <strong>{row.week}</strong><span><b>{row.title}</b><small>{row.rounds} × {row.workSec} s · recupero {row.restSec} s · sforzo {row.effort}/10</small></span>
-        </li>)}</ol>
+      <details className="mma-week-progression"><summary>Preparazione fisica dalla settimana 10 alla {w.total}</summary>
+        <ol>{sessionWeeks.map(n=>{const row=conditioningPlan(mmaSyllabusWeek(n),weekly.dose);return <li key={n} aria-current={n===w.week ? 'step' : undefined}>
+          <strong>{n}</strong><span><b>{row.title}</b><small>{row.rounds} × {row.workSec} s · recupero {row.restSec} s · sforzo {row.effort}/10</small></span>
+        </li>;})}</ol>
         <a href="https://www.cdc.gov/physical-activity-basics/measuring/index.html" target="_blank" rel="noreferrer">Come valutare lo sforzo · CDC</a>
       </details>
     </section>}
   </>;
   const action = <>
-    {w.ended && <p className="mma-week-note">Le 16 settimane sono finite: chiedimi il piano nuovo, partendo dai tuoi allenamenti salvati.</p>}
+    {w.ended && <p className="mma-week-note">Le {w.total} settimane sono finite. Chiedimi il piano nuovo, partendo dai tuoi allenamenti salvati.</p>}
+    {w.week > 16 && !w.ended && <p className="mma-week-note">Riprendi i tempi della settimana {mmaSyllabusWeek(w.week)} con il nuovo obiettivo tecnico.</p>}
     {w.carry && <p className="mma-week-carry"><Target size={15} /><span><b>Dall’ultimo allenamento:</b> {w.carry}</span></p>}
     {!w.ended && (next >= 0
       ? <button className="mma-week-go" disabled={(weekly.loading && Boolean(physical)) || ((w.blocks[next].mat || w.blocks[next].shadow) && reviews.loading)} onClick={() => open(w.blocks[next])}><Play size={19} /><span>Apri il coach<small>{next + 1}/{w.blocks.length} · {w.blocks[next].title}</small></span><ArrowRight size={18} /></button>
       : <p className="mma-week-note">Hai completato tutti i blocchi di questa settimana.</p>)}
   </>;
   const media = <>
-    {current && <div className="mma-week-video">
-      {videos.length > 1 && <div className="mma-week-tabs">{videos.map((v, i) => <button type="button" key={v.id} className={i === video ? 'active' : ''} aria-pressed={i === video} onClick={() => setVideo(i)}>{v.label}</button>)}</div>}
-      <iframe key={current.id} title={`Video: ${w.title}`} src={`https://www.youtube-nocookie.com/embed/${current.id}?rel=0&modestbranding=1&playsinline=1`} allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen loading="lazy" />
-      <small>{current.label} · {current.channel}, in inglese · <a href={`https://www.youtube.com/watch?v=${current.id}`} target="_blank" rel="noreferrer">Apri su YouTube <ExternalLink size={11} /></a></small>
-    </div>}
+    {videos.length>0 && <MmaPreparationVideo key={w.week} videos={videos} title={'Video · '+w.title}/>}
     {w.library.length>0 ? <details className="mma-week-progression"><summary>Lezione e combo della settimana</summary>
       <div className="mma-reference-options">{w.library.map(b=><button type="button" key={b.id} onClick={()=>open(b)}>{b.title}</button>)}</div>
     </details> : <ul className="mma-week-tips">{w.tips.map((t) => <li key={t}>{t}</li>)}</ul>}
@@ -145,15 +150,16 @@ export function MmaWeekCard({ state, now, onOpen, weekly }) {
   const list = <>
     <ol className="mma-today-blocks">{w.blocks.map((b, i) => {
       const Icon = ICON[b.kind] || Flame;
-      return <li key={b.id}><button disabled={w.ended || (weekly.loading && Boolean(physical)) || ((b.mat || b.shadow) && reviews.loading)} className={`${w.done[i] ? 'done' : ''} ${i === next ? 'next' : ''}`} onClick={() => open(b)}>
-        <span className="mma-today-no">{w.done[i] ? <Check size={15} /> : <Icon size={15} />}</span>
-        <span><b>{b.title}</b><small>{b.kind === 'combo' ? '≈ ' : ''}{durationLabel(b.minutes * 60)} · {b.why}</small></span>
+      return <li key={b.id}><button disabled={w.ended || (weekly.loading && Boolean(physical)) || ((b.mat || b.shadow) && reviews.loading)} className={`${done[i] ? 'done' : ''} ${i === next ? 'next' : ''}`} onClick={() => open(b)}>
+        <span className="mma-today-no">{done[i] ? <Check size={15} /> : <Icon size={15} />}</span>
+        <span><b>{b.title}</b><small>{manual[i] ? 'Completato a mano' : (b.kind === 'combo' ? '≈ ' : '') + durationLabel(b.minutes * 60)+' · '+b.why}</small></span>
         <ArrowRight size={15} />
-      </button></li>;
+      </button>{!w.ended && !measured[i] && <MmaCheckButton title={b.title} status={manual[i]} onChange={value=>weekly.mark(keys[i],value)}/>}</li>;
     })}</ol>
+    {manual.some(Boolean) && <p className="mma-manual-note" role="status">Completati a mano · {manual.filter(Boolean).length}. Le spunte non aggiungono tempo, voti o replay.</p>}
   </>;
   return <section className="mma-today mma-week" aria-labelledby="mma-week-title">
-    <div className="mma-today-top"><small>{when} · SETTIMANA {w.week}/{w.total}</small><span>{w.done.filter(Boolean).length}/{w.blocks.length}</span></div>
+    <div className="mma-today-top"><small>{when} · SETTIMANA {w.week}/{w.total}</small><span>{done.filter(Boolean).length}/{w.blocks.length}</span></div>
     <h2 id="mma-week-title">{w.title}</h2>
     {(comic || !w.mat) && <p className="mma-week-goal">{w.goal}</p>}
     {comic ? <>{action}{list}<details className="mma-week-progression mp-more"><summary>Video, versione leggera e dettagli</summary>{detail}{media}</details></> : <>{detail}{action}{media}{list}</>}
@@ -272,7 +278,7 @@ export function MmaGuided({ block, onDone, onClose }) {
   }, [clock.ended]);
   useEffect(() => () => { if (!endedRef.current) window.speechSynthesis?.cancel(); }, []);
 
-  async function close(saveRating = false) {
+  async function close(saveRating = false, skipBlock = false) {
     if (saving) return;
     if (plan) {
       setSaving(true);
@@ -283,9 +289,10 @@ export function MmaGuided({ block, onDone, onClose }) {
         ...(finished && { finishedAt: archive.session.current?.finishedAt ?? Date.now() }),
         completed: end.completed, activeMs: Math.round(end.activeMs), effort });
       setSaving(false);
-      if (!saved && saveRating) return;
+      if (!saved && (saveRating || skipBlock)) return;
       if (saved && end.ended && end.completed === plan.rounds) { onDone(); return; }
     }
+    if (skipBlock) block.onSkip?.();
     onClose();
   }
   // portale su <body>: sopra la barra di navigazione dell'app (come il player delle combo)
@@ -316,6 +323,7 @@ export function MmaGuided({ block, onDone, onClose }) {
       : <ol className="mma-guided-steps">{steps.map((x, i) => <li key={i} className={i < clock.index ? 'done' : i === clock.index ? 'now' : ''}>{x.text}</li>)}</ol>}
     <div className="mma-guided-actions">
       <button onClick={() => paused ? setPaused(false) : pause()}>{paused ? <Play size={17} /> : <Pause size={17} />}{paused ? 'Riprendi' : 'Pausa'}</button>
+      {block.onSkip && <button disabled={saving} onClick={()=>close(false,true)}>Salta e completa esercizio</button>}
       <button onClick={() => tick(true)}><SkipForward size={17} />{plan ? 'Salta fase' : 'Avanti'}</button>
     </div>
     </>}

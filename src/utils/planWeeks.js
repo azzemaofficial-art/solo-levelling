@@ -3,13 +3,21 @@ import { localDateKey } from './trainingLog.js';
 
 export const PLAN_START = new Date(2026, 8, 28);
 export const PLAN_WEEKS = 16;
+// Il menù e il fumetto mantengono le loro 16 settimane. Le chiavi degli
+// allenamenti seguono il calendario anche dopo la fine del programma.
+export const PERSONAL_WEEKS = 18;
+export const isWinterWeek = week => week >= 13 && week <= PERSONAL_WEEKS;
+// Le ultime due settimane ripetono i tempi della 13 e 14 senza
+// riutilizzare le date né i risultati di quelle lezioni.
+export const mmaSyllabusWeek=week=>week>PLAN_WEEKS && week<=PERSONAL_WEEKS ? week-4 : week;
+export const trainingWeekIndex = (now = new Date(), start = PLAN_START) => {
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.max(0, Math.floor(Math.round((midnight - start) / 864e5) / 7));
+};
 
 // Indice (0 = settimana 1) della settimana in cui cade `now`; mai fuori da 0..15.
-export const planWeekIndex = (now = new Date(), start = PLAN_START) => {
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const days = Math.round((midnight - start) / 864e5); // giorni interi: l'ora legale non sposta il conto
-  return Math.min(PLAN_WEEKS - 1, Math.max(0, Math.floor(days / 7)));
-};
+export const planWeekIndex = (now = new Date(), start = PLAN_START) =>
+  Math.min(PLAN_WEEKS - 1, trainingWeekIndex(now, start));
 export const weekMonday = (index, start = PLAN_START) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7 * index);
 export const weekDates = (index, start = PLAN_START) => Array.from({ length: 7 }, (_, i) => localDateKey(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7 * index + i)));
 export const weekRangeLabel = (index, start = PLAN_START) => {

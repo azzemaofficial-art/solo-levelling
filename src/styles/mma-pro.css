@@ -700,3 +700,65 @@
 .mma-study,.mma-observed-chain{padding:10px 12px;border-inline-start:3px solid #80f3dd;background:#0a1a29;color:#89ffe3;font:600 13px/1.45 system-ui;text-align:left}
 .mma-study p,.mma-observed-chain p{color:#ddecf6;font-weight:450;margin:4px 0}
 .mma-teach-ghost .mma-orbit-label{font-size:10px}
+
+/* Le spunte del programma sono distinte dalle prove della camera. */
+.mma-today .mma-today-blocks > li:has(.mma-manual-check) { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px; }
+.mma-today .mma-today-blocks > li > button:first-child { min-width:0; height:100%; }
+.mma-today .mma-today-blocks > li > button:first-child b { overflow-wrap:anywhere; }
+.mma-today .mma-today-blocks button.mma-manual-check,.mma-today button.mma-manual-check {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+  min-height:54px; width:78px; height:auto; padding:6px 4px; background:#142429;
+  border:1px solid #86d7ce55; border-radius:12px; color:#baf3ec; gap:3px;
+  font:650 11px/1.2 system-ui,sans-serif; text-transform:none; letter-spacing:0;
+}
+.mma-manual-check:active { transform:scale(.97); }
+.mma-friday-list { padding:0; margin:10px 0; list-style:none; }
+.mma-friday-list li { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 0; border-top:1px solid #ffffff20; }
+.mma-friday-list li > span { flex:1; min-width:0; font-size:14px; }
+.mma-friday-list li small { display:block; font-size:12px; color:#a0c3c4; }
+.mma-friday-list li.done > span { color:#7ee5bc; }
+.mma-checklist-summary { cursor:pointer; padding:14px 0; color:#baf3ec; font-weight:750; }
+.mma-today .mma-manual-note { font-size:12px; line-height:1.55; color:#b8ced5; }
+
+/* Studio di un movimento alla volta. Tutti i comandi restano fuori dal modello. */
+.mma-combo-modes{grid-template-columns:1.15fr 1.22fr 1fr .85fr}
+.mma-combo-modes button{min-height:44px;padding-inline:3px}
+.mma-study-motion{overflow:hidden;border-radius:16px;border:1px solid #78f3db38;background:radial-gradient(ellipse at 60% 19%,#284459 0%,#101e31 42%,#0d1826 74%);box-shadow:0 10px 24px #0001}
+.mma-study-motion-title,.mma-study-motion-view,.mma-study-motion-seek,.mma-video-tools,.mma-technique-slow{display:flex;align-items:center;gap:8px}
+.mma-study-motion-title{justify-content:space-between;padding:15px 14px 0;color:#afffe8;line-height:1.1}
+.mma-study-motion-title strong{font:700 19px/1.1 var(--font-display);letter-spacing:-.02em}
+.mma-study-motion-title span,.mma-study-motion>small{font:500 12px/1.45 var(--font-body);color:#bfced9}
+.mma-study-motion-title span{flex:none}
+.mma-study-motion-view,.mma-study-motion-seek{margin:0 10px}
+.mma-study-motion button,.mma-video-tools button,.mma-technique-slow button{background:#1b3043;border:1px solid #ffffff1a;border-radius:10px;color:#dcedf3;min-height:44px;font:650 13px/1.15 var(--font-body);padding:4px 7px;cursor:pointer}
+.mma-study-motion-view button,.mma-video-tools button{flex:1}
+.mma-study-motion-view [aria-pressed=true]{color:#ffde9a;border-color:#ffd27c52;background:#322f2c}
+
+.mma-study-motion-seek{gap:4px;padding-block:6px}
+.mma-study-motion-seek button{display:grid;place-items:center;min-width:44px;border-radius:50%;font-size:16px;border-color:transparent;background:transparent}
+.mma-study-motion-seek svg{width:20px;height:20px}
+.mma-study-motion-seek button:first-child,.mma-study-motion-parts button[aria-pressed=true],.mma-technique-slow button[aria-pressed=true]{background:#86f5df;color:#092332}
+.mma-study-motion-seek button:last-child{background:#1a3445;color:#98ffea;border-radius:12px}
+.mma-study-motion input,.mma-technique-slow input{margin:0 5px;flex:1 1 0;min-width:0;height:44px;accent-color:#86f5df;cursor:pointer}
+.mma-study-motion-parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:0 10px}
+.mma-study-motion-parts button{padding-inline:1px;font-size:clamp(11px,3.3vw,14px)}
+.mma-study-motion-cue{min-height:2.7em;margin:12px 14px 4px;font:600 16px/1.35 var(--font-body);color:#f5fbff}
+.mma-study-motion>small{display:block;margin:0 14px 13px}
+.mma-study-motion+.mma-combo-steps{padding-top:2px;flex-wrap:wrap}
+.mma-technique-slow{margin:6px 0}
+.mma-video-tools button{min-width:0}
+.mma-preparation-video{grid-template-columns:minmax(0,1fr)}
+.mma-preparation-video label{min-width:0;grid-template-columns:minmax(0,1fr)}
+
+.mma-friday-replays{padding:4px 10px;margin:12px 0;background:#0e2331;border:1px solid #78f3db38;border-radius:10px}
+.mma-friday-replays summary{cursor:pointer;padding:12px 0;color:#a8ffeb;font:650 14px/1.5 var(--font-body)}
+.mma-friday-replays>div{display:grid;gap:6px;margin-block:8px 14px}
+
+.mma-rhythm{padding:10px 12px;border-radius:12px;background:#112536}
+.mma-rhythm button{min-height:44px;width:100%;border-radius:8px;color:#a6f7e7;background:#153941;border:1px solid #84ffee66;font:650 14px/1.3 var(--font-body)}
+.mma-rhythm button[aria-pressed=true]{background:#83f3db;color:#06251f}
+.mma-rhythm>div{display:flex;align-items:center;gap:4px;padding-block:10px;overflow-x:auto}
+.mma-rhythm span{flex:1;white-space:nowrap;color:#c1d5e0;text-align:center;font:500 12px/1.3 var(--font-body);font-variant-numeric:tabular-nums}
+.mma-rhythm b{display:grid;place-items:center;flex:none;min-width:28px;height:28px;border-radius:50%;background:#213e50;color:#d9fffa}
+.mma-rhythm b.beat{background:#ffdf8a;color:#271c0b}
+.mma-rhythm small{display:block;color:#b9d1db;font-size:12px;line-height:1.45}

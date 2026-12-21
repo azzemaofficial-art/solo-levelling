@@ -52,6 +52,8 @@ function priorLift(saved, week, name, day) {
         const value = entries[exerciseKey(name, d)];
         if (value) return { week: w, day: d, value };
       }
+      // Prima del piano a quattro sedute i carichi non distinguevano il giorno.
+      if (w < week && entries[name]) return { week:w, value:entries[name] };
     }
   }
   return null;

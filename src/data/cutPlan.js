@@ -266,7 +266,7 @@ export const swapPools = (() => {
 // la sua foto e la ricetta completa, più due extra fuori calendario.
 const FIT_PORN = Object.entries(M)
   .filter(([, [text]], i, all) => mealRecipes[text]?.tags?.includes('fit porn') && all.findIndex(([, [t]]) => t === text) === i)
-  .map(([id, [text, img]]) => ({ ...mealRecipes[text], id, image: `/recipes/${img}.jpg`, tag: `Fit porn • ${mealRecipes[text].time}` }));
+  .map(([id, [text, img]]) => ({ ...mealRecipes[text], id, image: img ? `/recipes/${img}.jpg` : '/fumetto/cibo.webp', tag: `Fit porn • ${mealRecipes[text].time}` }));
 export const recipes = [
   ...FIT_PORN,
   { title: 'Smash burger fit col panino', tag: 'Fit porn • 20 min', image: '/recipes/smash-burger.jpg', ingredients: 'Burger magro 180 g, bun 90 g, cheddar 20 g, lattuga, pomodoro, salsa yogurt.', steps: 'Scotta il burger su piastra rovente, aggiungi cheddar; tosta il bun e monta con verdure e salsa. Servi con patate al forno.' },

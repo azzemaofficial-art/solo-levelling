@@ -7,7 +7,7 @@ import AnimeScene, { BreathScene, CHAPTER_SCENES, sceneOfArt } from './AnimeScen
 import CountUp from './CountUp';
 import { summonChase } from './DragonSky';
 import { backupEvent, privateBackupAllowed, privateBackupState } from '../utils/privateBackup.js';
-import { PLAN_WEEKS, weekMonday } from '../utils/planWeeks';
+import { PERSONAL_WEEKS, PLAN_WEEKS, weekMonday } from '../utils/planWeeks';
 import { CHAPTERS, CHEST_AT, CHEST_TICKETS, chapterArt, chapterOf, dayStreak, readComic, saveComic, ticketsOf, weekPanels, weekScore, weekSessionsDone } from '../utils/comic';
 import { motionAllowed, motionBlocked, setMotionOn } from '../utils/motion';
 import { playComboHit, playEpicDing } from '../utils/sfx';
@@ -149,7 +149,7 @@ export default function ComicHome({ log, days, week, start, level, todaySession,
         <motion.span className="cx-label" initial={{ x: -120, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18, delay: 0.2 }}>CAPITOLO {chapter}</motion.span>
         <motion.h1 data-egg="logo" initial={{ scale: 1.8, opacity: 0, rotate: -8 }} animate={{ scale: 1, opacity: 1, rotate: -2 }} transition={{ type: 'spring', stiffness: 300, damping: 16, delay: 0.35 }}>{CHAPTERS[chapter - 1].title}</motion.h1>
         <div className="cx-bar"><motion.i initial={{ scaleX: 0 }} animate={{ scaleX: Math.min(1, colored / 12) }} transition={{ duration: 1.1, delay: 0.6, ease: [0.16, 1, 0.3, 1] }} /></div>
-        <p><span>{colored} di 12 vignette colorate</span><span>Settimana {week + 1}/{PLAN_WEEKS}</span></p>
+        <p><span>{colored} di 12 vignette colorate</span><span>Settimana {week + 1}/{Math.max(PERSONAL_WEEKS, week+1)}</span></p>
         <button type="button" className={`cx-read ${newPage ? 'new' : ''}`} onClick={() => { setReader(true); patch(() => ({ read: page })); }}>{newPage ? 'È uscita una pagina nuova!' : 'Leggi il capitolo'} <ChevronRight size={16} /></button>
       </div>
     </section>
@@ -157,7 +157,7 @@ export default function ComicHome({ log, days, week, start, level, todaySession,
     {privateBackupAllowed() && !cloud.paired && <motion.button type="button" className="cx-alert" onClick={() => onNavigate('progress')} {...slideIn(-40)}><b>⚠️ Progressi solo su questo telefono</b><span>Tocca qui: al sicuro nel cloud in un minuto.</span></motion.button>}
     {blocked && <div className="cx-alert calm"><b>Il tuo iPhone tiene ferme le animazioni</b><span>È acceso «Riduci movimento». Se vuoi, qui nell’app si muovono lo stesso.</span><button type="button" className="cx-go small" onClick={() => { setMotionOn(); setBlocked(false); }}>Accendi le animazioni</button></div>}
 
-    <motion.button type="button" className={`cx-today ${todayDone ? 'done' : ''}`} onClick={onToday} {...slam(0)}>
+    <motion.button type="button" className={`cx-today ${todaySession.winter ? 'winter' : ''} ${todayDone ? 'done' : ''}`} onClick={onToday} {...slam(0)}>
       <img src={todayPanel?.art || '/fumetto/guardia.webp'} alt="" />{!todayDone && <AnimeScene scene={sceneOfArt(todayPanel?.art || 'guardia.webp')} />}
       <span className="cx-bubble">{todayDone ? 'Grande!' : todayPanel?.rest ? 'Riposa!' : 'Tocca a te!'}</span>
       <span className="cx-today-copy"><small>OGGI{todaySession.duration !== '—' ? ` · ${todaySession.duration.replace(/ \d+ s$/, '')}` : ''}</small><strong>{todaySession.short}</strong>

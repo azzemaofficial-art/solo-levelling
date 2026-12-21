@@ -19,7 +19,7 @@ const obj = value => Boolean(value) && typeof value === 'object' && !Array.isArr
 const array = value => Array.isArray(value) ? value : [];
 const parse = (raw, fallback) => { try { return JSON.parse(raw) ?? fallback; } catch { return fallback; } };
 // Piatti votati, piatti scelti e carichi: si uniscono voce per voce, il dato sul telefono vince.
-const cutMaps = ['mealPrefs','mealPicks','lifts','liftWeeks'];
+const cutMaps = ['mealPrefs','mealPicks','lifts','liftWeeks','mmaChecks'];
 const joinMaps = (older, newer) => Object.fromEntries(cutMaps.filter(k=>obj(older?.[k]) || obj(newer?.[k])).map(k=>{
   const joined = {...older?.[k],...newer?.[k]};
   if (k==='liftWeeks') for (const week of Object.keys(joined)) joined[week] = {...older?.[k]?.[week],...newer?.[k]?.[week]};

@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as T from 'three';
 import { MOVES } from '../data/mmaMoves';
 import { poseGuide } from '../mma/poseGuide';
+import { sampleKeys } from '../mma/skeleton';
 import { rigPose } from '../mma/rig';
 
 const V = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
@@ -201,8 +202,28 @@ function createStage(canvas) {
       axis.visible=dots[0].visible=dots[1].visible=show;
     };
   });
+  // La linea è nello spazio del modello. Ruota con l'atleta e resta
+  // ancorata alla mano, al piede o al centro seguito quando cambia guardia.
+  let trajectory,trail,tip;
   return {
-    render(pose,stance,angle,lines,high,focus,overlay) {
+    render(pose,stance,angle,lines,high,focus,overlay,points,studying) {
+      if (points && points!==trajectory) {
+        trajectory=points;
+        const path=new T.TubeGeometry(new T.CatmullRomCurve3(points),40,1.15,7,false);
+        if (!trail) {
+          const ink=new T.MeshBasicMaterial({color:0xffd77b,transparent:true,opacity:.88,depthTest:false,depthWrite:false});
+          trail=new T.Mesh(path,ink);
+          tip=new T.Mesh(orb,ink);
+          trail.renderOrder=tip.renderOrder=12;
+          tip.scale.setScalar(3.2);
+          model.add(trail,tip);
+        } else {
+          trail.geometry.dispose();
+          trail.geometry=path;
+        }
+        tip.position.copy(points.at(-1));
+      }
+      if (trail) trail.visible=tip.visible=Boolean(points);
       model.scale.x=stance==='southpaw'?-1:1;
       const tilt=new T.Quaternion().setFromUnitVectors(up,pose.neck.clone().sub(pose.pelvis).normalize());
       for(const m of [torso,panel,band,stripe]){
@@ -222,7 +243,7 @@ function createStage(canvas) {
       footGuides.forEach((draw,i)=>draw(pose.sides[i],lines || [1,2].includes(focus)));
       const radius=high ? 123 : 460;
       camera.position.set(model.scale.x*radius*Math.sin(rad(angle)),high?544:200,radius*Math.cos(rad(angle)));
-      const extent=high?145:119;
+      const extent=high?145:studying?105:119;
       camera.top=extent;
       camera.bottom=-extent;
       camera.right=extent*340/220;
@@ -332,9 +353,18 @@ function BodyMap({pose,stance,focus}) {
   </div>;
 }
 
-export default function MmaRigView({frame,stance,caption,label,onFallback,onReady,moveId,paused=false,compact=false,onFocusChange}) {
+export default function MmaRigView({frame,stance,caption,label,onFallback,onReady,moveId,paused=false,compact=false,onFocusChange,study,studyFocus,studyAngle,showPath=false}) {
   const overlay=useRef(null);
-  const [focus,setFocus]=useState(1);
+  const [preferred,setFocus]=useState(1);
+  const focus=studyFocus??preferred;
+  const points=useMemo(()=>{
+    if (!study || !showPath) return null;
+    const {keys,start,stop,side,joint}=study;
+    return Array.from({length:41},(_,i)=>{
+      const p=rigPose(sampleKeys(keys,start+(stop-start)*i/40));
+      return p.sides[side][joint] || p[joint];
+    });
+  },[study,showPath]);
   const guide=poseGuide(frame,stance);
   const limb=MOVES[moveId]?.limb;
   const arm=frame.poseKey==='base'?null:limb==='leadArm'?0:limb==='rearArm'?1:null;
@@ -343,7 +373,8 @@ export default function MmaRigView({frame,stance,caption,label,onFallback,onRead
   const cue=focus===2 ? guide.feet : [3,4].includes(focus) ? guide.hips :
     focus>=5 ? guide.upper : null;
   const canvas=useRef(null), stage=useRef(null), drag=useRef(null);
-  const [angle,setAngle]=useState(36);
+  const [angle,setAngle]=useState(studyAngle??36);
+  useLayoutEffect(()=>{ if(studyAngle!=null) setAngle(studyAngle); },[studyAngle]);
   const [lines,setLines]=useState(false);
   const [high,setHigh]=useState(false);
   const startDrag=e=>{
@@ -368,7 +399,7 @@ export default function MmaRigView({frame,stance,caption,label,onFallback,onRead
       stage.current?.dispose(); stage.current=null;
     };
   },[onFallback]);
-  useLayoutEffect(()=>{stage.current?.render(pose,stance,angle,lines,high,focus,overlay.current);},[pose,stance,angle,lines,high,focus]);
+  useLayoutEffect(()=>{stage.current?.render(pose,stance,angle,lines,high,focus,overlay.current,points,study);},[pose,stance,angle,lines,high,focus,points,study]);
   useLayoutEffect(()=>{if(stage.current) onReady?.();},[onReady]);
   return <div className="mma-orbit">
     <div className="mma-orbit-stage">
@@ -377,7 +408,7 @@ export default function MmaRigView({frame,stance,caption,label,onFallback,onRead
       onLostPointerCapture={()=>{drag.current=null;}} onPointerCancel={()=>{drag.current=null;}}/>
     <FocusRings overlay={overlay} focus={focus} guide={guide} arm={arm} paused={paused}/>
     </div>
-    <div className="mma-orbit-label">{title}</div>
+    {!study && <div className="mma-orbit-label">{title}</div>}
     {!compact && <>
     <div className="mma-orbit-focus" role="group" aria-label="Focus del movimento">
       {modes.map((name,i)=><button type="button" key={name} aria-label={name} aria-pressed={focus===i}

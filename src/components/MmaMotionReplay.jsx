@@ -1,6 +1,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, SkipBack, SkipForward } from 'lucide-react';
-import { createReplayTiming } from '../../lib/mmaReplayTiming';
+import { rhythmClicker } from '../utils/sfx';
+import { createReplayTiming, replayRhythm } from '../../lib/mmaReplayTiming';
 import { chainNotes } from '../../lib/mmaChainReview';
 import { pointStatus } from '../../lib/mmaFraming';
 import { sampleKeys } from '../mma/skeleton';
@@ -88,6 +89,10 @@ export default function MmaMotionReplay({ replay, combo, stance, mirrored, start
   const {frames,marks,moves,aspect}=replay;
   const keys=useMemo(()=>comboKeys(combo.moves,{lead:0,tail:0}),[combo]);
   const timing=useMemo(()=>createReplayTiming(frames,moves,keys),[frames,moves,keys]);
+  const beats=useMemo(()=>replayRhythm(timing,frames,moves,replay.extras),[timing,frames,moves,replay.extras]);
+  const [audible,setAudible]=useState(false);
+  const [muted,setMuted]=useState(false);
+  const click=useRef(null);
   const localPhotos=useReplayPhotos(replay.review);
   const photos=pictures || localPhotos;
   const [focus,setFocus]=useState(1);
@@ -96,7 +101,7 @@ export default function MmaMotionReplay({ replay, combo, stance, mirrored, start
   const [failed,setFailed]=useState(false);
   const fallback=useCallback(()=>{setFailed(true);setRig(false);},[]);
   const box=useMemo(()=>bodyBox(frames,aspect,mirrored),[frames,aspect,mirrored]);
-  const start=(frames[startIndex]?.t ?? frames[0]?.t)-frames[0]?.t;
+  const start=(frames[startIndex]?.t ?? frames[0]?.t ?? 0)-(frames[0]?.t??0);
   const [playing,setPlaying]=useState(()=>startIndex==null && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const [speed,setSpeed]=useState(.3);
   const [overlay,setOverlay]=useState(false);
@@ -107,14 +112,24 @@ export default function MmaMotionReplay({ replay, combo, stance, mirrored, start
     let last, next, drawn=-Infinity;
     function tick(now) {
       next=requestAnimationFrame(tick);
-      elapsed.current=(elapsed.current+Math.min(100,now-(last??now))*speed)%(timing.duration+250);
+      const previous=elapsed.current;
+      elapsed.current=(previous+Math.min(100,now-(last??now))*speed)%(timing.duration+250);
+      if (audible && !document.hidden) {
+        const beat=beats.find(b=>b.ms>previous && b.ms<=elapsed.current);
+        if(beat) click.current?.(beat.side);
+      }
       last=now;
       // 30 ridisegni al secondo sono sufficienti per la guida al rallentatore.
       if (now-drawn>=32) { setTime(Math.min(timing.duration,elapsed.current)); drawn=now; }
     }
     next=requestAnimationFrame(tick);
     return ()=>cancelAnimationFrame(next);
-  },[playing,timing,speed]);
+  },[playing,timing,speed,audible,beats]);
+  useEffect(()=>{
+    const hide=()=>{if(document.hidden){setPlaying(false);setAudible(false);}};
+    document.addEventListener('visibilitychange',hide);
+    return ()=>document.removeEventListener('visibilitychange',hide);
+  },[]);
 
   if (!timing) return <p>Non ci sono fotogrammi leggibili per questa ripetizione.</p>;
   const {index,demo,missing}=timing.at(time);
@@ -174,6 +189,20 @@ export default function MmaMotionReplay({ replay, combo, stance, mirrored, start
         {marks.length===1?'Vedi correzione':'Correzione '+(i+1)}</button>)}
       <button aria-pressed={overlay} onClick={()=>{if(view==='Camera')setView('Insieme');setOverlay(v=>!v);}}>Sovrapponi inizio</button>
     </div>
+    {beats.length>0 && <div className="mma-rhythm">
+      <button type="button" aria-pressed={audible} onClick={()=>{
+        if(audible){setAudible(false);return;}
+        click.current=rhythmClicker();
+        if (!click.current) { setMuted(true);return; }
+        setMuted(false);setAudible(true);elapsed.current=Math.max(0,beats[0].ms-300);
+        setTime(elapsed.current);setPlaying(true);
+      }}>{audible?'Spegni i battiti':'Ascolta il tuo ritmo'}</button>
+      <div>{beats.map(b=><React.Fragment key={b.i}>
+        {b.gap!=null && <span>{(b.gap/1000).toFixed(2).replace('.',',')} s</span>}
+        <b className={time>=b.ms && time<b.ms+100?'beat':''}>{MOVES[moves[b.i].id].num}</b>
+      </React.Fragment>)}</div>
+      <small>{muted?'Audio non disponibile. ':''}Intervalli stimati tra i picchi. I suoni seguono la velocità del replay.</small>
+    </div>}
     {timing.peaks.length>0 && <div className="mma-replay-actions">{timing.peaks.map(p=>
       <button key={p.i} aria-pressed={!playing && p.index===index} onClick={()=>seek(p.index)}>
         {p.i+1} · {MOVES[moves[p.i].id].name}

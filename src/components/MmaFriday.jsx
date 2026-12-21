@@ -1,9 +1,44 @@
-import React, { useState } from 'react';
+import { fridayChecklist } from '../../lib/mmaChecklist.js';
+import MmaCheckButton from './MmaCheckButton';
+import MmaFrameReview from './MmaFrameReview';
+import { localReplays } from '../../lib/mmaReplay.js';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, Play } from 'lucide-react';
 import { FRIDAY_ID, fridayDateFor, fridayPlan, fridayVideoId, fridayYears } from '../../lib/mmaFriday.js';
 import { durationLabel } from '../../lib/weeklyConditioning.js';
 import MmaPreparationVideo from './MmaPreparationVideo';
 import { readChatId } from '../../lib/mmaClips.js';
+
+function FridayReplays({weekly}) {
+  const [groups,setGroups]=useState(null);
+  const [current,show]=useState(null);
+  const owner=readChatId();
+  useEffect(()=>{
+    let active=true;
+    const recent=weekly.records.filter(s=>s.exerciseId===FRIDAY_ID && s.owner===owner)
+      .sort((a,b)=>b.at-a.at).slice(0,4);
+    Promise.all(recent.map(async s=>({
+      session:s,
+      rows:(await localReplays(s.id)).sort((a,b)=>a.first-b.first),
+    }))).then(data=>{if(active)setGroups(data);},()=>{if(active)setGroups(false);});
+    return ()=>{active=false;};
+  },[owner,weekly.records]);
+  if(weekly.unavailable || groups===false) return <p role="status">Impossibile verificare l’archivio sul telefono.</p>;
+  if(!groups || weekly.loading) return null;
+  const count=groups.reduce((n,g)=>n+g.rows.length,0);
+  return <details className="mma-friday-replays" onToggle={e=>{if(!e.currentTarget.open)show(null);}}>
+    <summary>Replay del venerdì · {count} sul dispositivo</summary>
+    {groups.length===0 && <p>Qui vedrai i replay delle ultime quattro sedute. La spunta da sola non registra un video.</p>}
+    {groups.map(({session:s,rows})=><div key={s.id}>
+      <strong>{new Date(s.at).toLocaleString('it-IT',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}</strong>
+      {!rows.length && <p>{s.mode==='guided'?'Solo timer':'Nessun replay disponibile su questo dispositivo'}</p>}
+      {rows.map(r=><button type="button" className="mma-pro-secondary" key={r.id} onClick={()=>show(r)}>
+        {r.title} · {Math.round(r.duration/1000)} s · {r.videoType?'Video':'Fotogrammi'}
+      </button>)}
+    </div>)}
+    {current && <MmaFrameReview key={current.id} rep={current} initialRotation onClose={()=>show(null)}/>}
+  </details>;
+}
 
 function ClubCheckpoint({ storageKey }) {
   const [entry, setEntry] = useState(() => {
@@ -48,6 +83,9 @@ function WeeklyAssignment({weekly}) {
 
 export default function MmaFriday({ weekly, onOpen }) {
   const p = weekly.friday;
+  const { list, steps, pending, totalSec, work } = fridayChecklist(p, weekly.checks, readChatId());
+  const done = list.length - pending;
+  const scheduled = {...p,steps,totalSec,manualPlan:done>0,remainingRounds:work};
   const last = weekly.records.filter(s => s.exerciseId === FRIDAY_ID && s.weekKey === p.weekKey && s.finished && s.activeMs > 0)
     .sort((a, b) => b.at - a.at)[0];
   const date = new Date(p.friday + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -66,13 +104,23 @@ export default function MmaFriday({ weekly, onOpen }) {
       <button type="button" aria-pressed={p.dose === 'standard'} onClick={() => weekly.chooseFridayDose('standard')}>In programma</button>
       <button type="button" aria-pressed={p.dose === 'light'} onClick={() => weekly.chooseFridayDose('light')}>Leggera</button>
     </div>
-    <p>Sforzo previsto {p.effort}/10. Se senti ancora il calcio di ieri, scegli «Leggera».</p>
+    <p>Sforzo previsto {p.effort}/10. Se senti ancora la fatica di ieri, scegli «Leggera».</p>
     {p.reason && <p>{p.reason}</p>}{p.check && <p>{p.check}</p>}
+    <FridayReplays key={readChatId()} weekly={weekly}/>
     <WeeklyAssignment key={p.friday} weekly={weekly}/>
     <MmaPreparationVideo videos={p.videos}/>
-    <button className="mma-week-go" onClick={() => onOpen({ kind: 'friday', exerciseId: FRIDAY_ID, weekKey: p.weekKey, friday: p })}>
+    <details className="mma-friday-checklist">
+      <summary className="mma-checklist-summary">Esercizi e round · {done}/{list.length} completati</summary>
+      <p className="mma-manual-note">Salta un esercizio per passare al successivo. Il timer esclude le fasi già spuntate. Puoi riaprirle qui.</p>
+      <ol className="mma-friday-list">{list.map(s=><li key={s.key} className={s.status?'done':''}>
+        <span>{s.title}<small>{s.status==='skipped'?'Completato a mano':s.status==='timed'?'Terminato col timer':durationLabel(s.sec)}</small></span>
+        <MmaCheckButton title={s.title} status={s.status} onChange={value=>weekly.mark(s.key,value)}/>
+      </li>)}</ol>
+    </details>
+    {done>0 && <p role="status">{pending ? 'Restano '+durationLabel(totalSec)+' · '+work+' round' : 'Hai completato la lista di venerdì.'}</p>}
+    {pending>0 && <button className="mma-week-go" onClick={() => onOpen({ kind: 'friday', exerciseId: FRIDAY_ID, weekKey: p.weekKey, friday: scheduled })}>
       <Play size={18}/><span>Apri il coach del venerdì<small>Timer e replay di spalle, anche e appoggi</small></span><ArrowRight size={17}/>
-    </button>
+    </button>}
     {last && <p>{last.routineComplete ? 'Seduta completata' : 'Seduta registrata'} · {last.completed}/{last.rounds} round · {durationLabel(last.activeMs / 1000)} di lavoro{Number.isInteger(last.effort) && ' · sforzo ' + last.effort + '/10'}.</p>}
     {baseline && <p>Con questi stessi round in settimana 10 avevi segnato uno sforzo di {baseline.effort}/10.</p>}
     <details className="mma-week-progression"><summary>I {p.rounds} round di questa settimana</summary>

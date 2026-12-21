@@ -347,3 +347,25 @@ export const playSample = (name, { enabled = true, volume = 0.5, rate = 1 } = {}
     .catch(() => sampleCache.delete(url));
   return false;
 };
+
+// Attivato esplicitamente dal pulsante nel replay. Il click usa lo stesso
+// orologio della figura e non accoda suoni futuri dopo una pausa.
+export function rhythmClicker() {
+  try {
+    const ctx=getContext();
+    if (!ctx) return null;
+    return side=>{
+      if(ctx.state!=='running') return;
+      const start=ctx.currentTime;
+      const osc=ctx.createOscillator(), gain=ctx.createGain();
+      osc.type='sine';
+      osc.frequency.setValueAtTime(side==='rear'?510:765,start);
+      osc.frequency.exponentialRampToValueAtTime(270,start+.055);
+      gain.gain.setValueAtTime(.0001,start);
+      gain.gain.exponentialRampToValueAtTime(.07,start+.004);
+      gain.gain.exponentialRampToValueAtTime(.0001,start+.08);
+      osc.connect(gain);gain.connect(ctx.destination);
+      osc.start(start);osc.stop(start+.09);
+    };
+  } catch {return null;}
+}

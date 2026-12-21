@@ -62,9 +62,10 @@ export default function MmaAcademy({ onNavigate, weekly, initialDay, onFridayDon
     const entry = { date: localDateKey(), kind: 'mma', title: `Lezione MMA · ${lesson.title}` };
     if (next[lesson.id]) logWorkout({ ...entry, minutes: durationMinutes(lesson.duration) }); else unlogWorkout(entry);
   };
-  const openLive = () => setStudioLesson(lesson);
+  const openLive = () => { window.dispatchEvent(new Event('solo-mma-stop-videos')); setStudioLesson(lesson); };
   // ogni blocco dell'allenamento di oggi apre il suo strumento
   const openBlock = (block) => {
+    window.dispatchEvent(new Event('solo-mma-stop-videos'));
     if (block.kind === 'mat' || block.kind === 'shadow' || block.kind === 'friday') setMat(block);
     else if (block.kind === 'reflex') { setReflexDrill(block.drill); setReflexOpen(true); }
     else if (block.kind === 'lesson' || block.kind === 'rounds') {
@@ -87,7 +88,7 @@ export default function MmaAcademy({ onNavigate, weekly, initialDay, onFridayDon
   const fighterPath = <MmaFighterPath state={fighter} onToggleGym={(id) => { toggleGym(id); refresh(); }} />;
 
   return <>
-    {mat && <Suspense fallback={<p role="status">Apro la seduta…</p>}><MmaMatStudio block={mat} onFridayDone={onFridayDone} onClose={()=>{setMat(null);refresh();}}/></Suspense>}
+    {mat && <Suspense fallback={<p role="status">Apro la seduta…</p>}><MmaMatStudio block={mat} onMark={weekly.mark} onFridayDone={onFridayDone} onClose={()=>{setMat(null);refresh();}}/></Suspense>}
     {studioLesson && <Suspense fallback={<div className="mma-pro" role="status"><div className="mma-pro-shell"><p>Preparo il Coach Studio…</p></div></div>}><MmaProCoach key={`${studioLesson.id}-${studioLesson.rounds}-${studioLesson.roundSeconds}`} lesson={studioLesson} onClose={closeStudio} /></Suspense>}
     {reflexOpen && <Suspense fallback={<div className="mma-pro" role="status"><div className="mma-pro-shell"><p>Preparo il laboratorio riflessi…</p></div></div>}><MmaReflexLab initialDrill={reflexDrill} onClose={() => { setReflexOpen(false); setReflexDrill(null); refresh(); }} /></Suspense>}
     {guided && <MmaGuided block={guided} onDone={() => { markTodayDone(guided.id); setGuided(null); refresh(); }} onClose={() => { setGuided(null); refresh(); }} />}
@@ -102,7 +103,7 @@ export default function MmaAcademy({ onNavigate, weekly, initialDay, onFridayDon
     {!comic && (!showFriday || comboRequest) && comboLibrary}
     {/* tutto il resto, chiuso: il mercoledì basta la card sopra (25/11, «il coach è confusionario») */}
     <details className="mma-more"><summary>Allenamento libero e tutto il resto</summary>
-    <MmaTodayCard state={fighter} now={now} onOpen={openBlock} onMinutes={(m) => { saveFighter({ minutes: m }); refresh(); }} onFreeze={(picks) => { freezeToday(picks); refresh(); }} />
+    <MmaTodayCard weekly={weekly} state={fighter} now={now} onOpen={openBlock} onMinutes={(m) => { saveFighter({ minutes: m }); refresh(); }} onFreeze={(picks) => { freezeToday(picks); refresh(); }} />
     <button className="mma-studio-entry" onClick={openLive}><Camera size={25} /><div><small>COACH STUDIO / NUOVO</small><h2>Osserva. Prova. Migliora.</h2><p>Schema della tecnica, round guidati e feedback locale.</p></div><ArrowRight size={18} /></button>
     <button className="mma-studio-entry mma-reflex-entry" onClick={() => setReflexOpen(true)}><Zap size={25} /><div><small>LABORATORIO RIFLESSI / NUOVO</small><h2>Segnale. Reazione. Colpo.</h2><p>Lo schermo si colora, tu rispondi: la camera misura reazione, velocità e scelta.</p></div><ArrowRight size={18} /></button>
     <div className="mma-signal"><div><small>IL TUO PERCORSO</small><strong>{practiced}/{mmaLessons.length}</strong><span>lezioni praticate</span></div><div className="mma-signal-mark"><ProtocolIcon name="mma" size={29} /></div></div>
@@ -118,6 +119,6 @@ export default function MmaAcademy({ onNavigate, weekly, initialDay, onFridayDon
     <section className="mma-lesson-detail" key={lesson.id}><div className="mma-lesson-top"><span>LEZIONE ATTIVA</span><strong>{lesson.duration}</strong></div><h2>{lesson.title}</h2><div className="mma-focus"><Focus size={17} /><p>{lesson.focus}</p></div><div className="mma-detail-row"><small>DRILL</small><p>{lesson.drill}</p></div><div className="mma-detail-row"><small>LA CAMERA OSSERVA</small><p>{lesson.camera}</p></div><div className="mma-detail-row"><small>CORREZIONE CHIAVE</small><p>{lesson.watch}</p></div><div className="mma-round-plan"><small>PIANO ROUND</small>{mmaRoundPlans[lesson.id].map((cue, index) => <p key={index}><b>{String(index + 1).padStart(2, '0')}</b>{cue}</p>)}</div><button className="mma-live" onClick={openLive}><Camera size={19} /><span>Apri Coach Studio<small>Prepara la lezione e scegli come allenarti</small></span><ArrowRight size={18} /></button><button className="mma-practiced" onClick={markPracticed}>{done[lesson.id] ? <Check size={16} /> : <Volume2 size={16} />}{done[lesson.id] ? 'Lezione praticata' : 'Segna pratica completata'}</button></section>
     {history.length > 0 && <section className="mma-pro-history" key={revision}><h3>Il tuo diario tecnico</h3>{history.slice(0, 4).map(item => <div key={item.id}><span>{new Date(item.date).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })}</span><div><b>{mmaLessons.find(l => l.id === item.lessonId)?.title || 'Pratica MMA'}</b><small>{item.completed}/{item.rounds} round · {item.mode === 'camera' ? `${item.coverage}% osservato` : 'guida senza camera'}{item.selfCheck?.length ? ` · ${item.selfCheck.length}/3 controlli personali` : ''}</small></div></div>)}</section>}
     </details>
-    <section className="cut-section mma-guidance"><div className="cut-section-title"><span>COME SI CRESCE</span></div><p>{showFriday ? "Il venerdì cade tra calcio e forza. Annota come ti senti a fine seduta per adattare i round della settimana dopo." : "Il mercoledì cade tra forza e calcio. Nella scheda settimanale trovi i tempi previsti e puoi scegliere la versione leggera secondo le energie del giorno."}</p><p>La camera misura postura e movimenti visibili. Prese, contatto, timing con un avversario e sicurezza nel grappling richiedono un istruttore e un partner.</p><button onClick={openFullCurriculum}>Apri curriculum completo <ArrowRight size={16} /></button></section>
+    <section className="cut-section mma-guidance"><div className="cut-section-title"><span>COME SI CRESCE</span></div><p>{showFriday ? "Annota come ti senti a fine seduta per adattare i round della settimana dopo." : "Nella scheda settimanale trovi i tempi previsti e puoi scegliere la versione leggera secondo le energie del giorno."}</p><p>La camera misura postura e movimenti visibili. Prese, contatto, timing con un avversario e sicurezza nel grappling richiedono un istruttore e un partner.</p><button onClick={openFullCurriculum}>Apri curriculum completo <ArrowRight size={16} /></button></section>
   </>;
 }

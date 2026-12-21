@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { mmaSyllabusWeek } from '../utils/planWeeks.js';
 import { ArrowRight } from 'lucide-react';
 import { durationLabel } from '../../lib/weeklyConditioning.js';
 import { shadowScheduleLabel, weeklyShadowPlan } from '../../lib/mmaShadowWeek.js';
@@ -12,7 +13,7 @@ export default function MmaShadowWeek({ week, dose, current, onOpen, loading }) 
   const next=new Map();
   for (const {shadow} of blocks) {
     const ref=current?.[shadow.lane]?.reference;
-    if (week.week>=16 || !ref || current[shadow.lane].kind!=='check') continue;
+    if (week.week>=week.total || !ref || current[shadow.lane].kind!=='check') continue;
     const key=ref.repId+'/'+ref.frame;
     if (!next.has(key)) next.set(key,{ref,rep:current[shadow.lane].source,titles:[]});
     next.get(key).titles.push(shadow.title.toLowerCase());
@@ -28,9 +29,9 @@ export default function MmaShadowWeek({ week, dose, current, onOpen, loading }) 
     {Array.from(next,([key,{ref,rep,titles}])=><div key={key} className="mma-mat-next"><b>Dal tuo replay alla settimana {week.week+1}</b><p>{ROTATION_MOVEMENTS[ref.movement]} · fotogramma {ref.frame+1} a {ref.timeMs} ms. Lo ritrovi nel primo recupero dei blocchi {titles.join(' e ')}.</p>
       <button type="button" className="mma-mat-link" onClick={()=>setOpened({ref,rep})}>Rivedi il fotogramma segnalato</button></div>)}
     {opened && <MmaFrameReview key={opened.rep.id} rep={opened.rep} initialRotation initialFeedback={opened.ref} onClose={()=>setOpened(null)}/>}
-    <details className="mma-week-progression"><summary>Tempi dei round dalla 10 alla 16</summary>
-      <ol>{Array.from({length:7},(_,i)=>10+i).map(n=>{
-        const single=weeklyShadowPlan(n,dose,'single'), combo=weeklyShadowPlan(n,dose,'combo');
+    <details className="mma-week-progression"><summary>Tempi dei round dalla 10 alla {week.total}</summary>
+      <ol>{Array.from({length:week.total-9},(_,i)=>10+i).map(n=>{
+        const single=weeklyShadowPlan(mmaSyllabusWeek(n),dose,'single'), combo=weeklyShadowPlan(mmaSyllabusWeek(n),dose,'combo');
         return <li key={n} aria-current={n===week.week?'step':undefined}><strong>{n}</strong><span>Colpi {single.rounds} × {durationLabel(single.sec)} · Combo {combo.rounds} × {durationLabel(combo.sec)}<small>Recupero {durationLabel(single.rest)} fra i round di ogni blocco</small><small>{single.focus}</small></span></li>;
       })}</ol>
     </details>

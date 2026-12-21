@@ -37,6 +37,8 @@ export const exerciseVideos = {
   'Riscaldamento parte alta': [V('uodkIIcXtRk', 'mobility by julia reppel', 'Routine 5 min')],
   'Piegamenti esplosivi': [V('FCNy_ZpF-aI', 'Feldkamp Performance Factory')],
   'Rotazione esplosiva con elastico': [V('0AHBdvW5iaM', 'Kristian Leach')],
+  'Distensioni su panca con manubri': [V('VmB1G1K7v94', 'ScottHermanFitness', 'Panca piana')],
+  'Affondo indietro': [V('xrPteyQLGAo', 'PureGym', 'Passo indietro')],
   'Distensioni a terra manubri': [V('Bx4QPVH-J1g', 'Colossus Fitness')],
   'Trazioni': [V('s9MlTeJHwAI', 'CrossFit Invictus'), chinNegative],
   'Rematore a un braccio': [V('tLnlWj7LQ34', 'Buff Dudes')],

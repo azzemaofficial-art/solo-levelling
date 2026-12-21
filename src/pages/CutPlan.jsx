@@ -28,7 +28,7 @@ import { CUT_PLAN_KEY, CUT_SYNC_EVENT, CUT_XP } from '../utils/cutSync';
 import { dateOfWeekday, durationMinutes, kindForSession, logWorkout, unlogWorkout } from '../utils/trainingLog';
 import TrainingLog, { useTrainingLog } from '../components/TrainingLog';
 import { StrengthPanel, ThisWeekCard, WeeksHistory, YearStats } from '../components/WeeksPanel';
-import { PLAN_START, planWeekIndex, weekMonday, weekRangeLabel } from '../utils/planWeeks';
+import { PLAN_START, PLAN_WEEKS, PERSONAL_WEEKS, isWinterWeek, trainingWeekIndex, planWeekIndex, weekMonday, weekRangeLabel } from '../utils/planWeeks';
 import { cutTrainingForWeek, previousLift } from '../data/cutTrainingWeek';
 import LiftField from '../components/LiftField';
 import { confirmLifts, liftEntry, liftFor, recordLift, tracksLift } from '../utils/liftMemory';
@@ -60,7 +60,7 @@ const DISH_IMAGE = Object.fromEntries([...Object.values(swapPools).flat(), ...NE
 const MY_DISHES = [...new Set([...Object.values(swapPools).flat(), ...menu16Dishes.filter((dish) => dish.family)].map((dish) => dish.id))];
 const OLD_WEEKS = mealWeeks.length;
 const TOTAL_WEEKS = OLD_WEEKS + menu16Weeks.length;
-const TRAINING_WEEKS = 16;
+
 const doseLine = ([name, grams], people) => `${name} ${Math.round(grams * people)} g${/^uov/i.test(name) ? ` (≈ ${Math.max(1, Math.round((grams * people) / 50))} uova)` : ''}`;
 const readSaved = () => {
   try {
@@ -223,11 +223,13 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
   }, [chatId, fixedMenu, massPlan, view]);
   const day = pickedDay ?? getMondayIndex();
   const [light, setLight] = useState(false);
-  const currentWeek = planWeekIndex(new Date(), planStart);
+  const currentWeek = personalPlan ? trainingWeekIndex(new Date(calendarDay+'T12:00:00')) : planWeekIndex(new Date(), planStart);
+  const trainingWeeks = personalPlan ? Math.max(PERSONAL_WEEKS, currentWeek+1) : PLAN_WEEKS;
   const trainingWeek = previewWeek ?? currentWeek;
   const showTrainingWeek = index => setPreviewWeek(index === currentWeek ? null : index);
   const shownWeek = view === 'program' ? trainingWeek : currentWeek;
-  const mmaWeek = view === 'mma' ? planWeekIndex(new Date(), PLAN_START) : shownWeek;
+  const winter = personalPlan && isWinterWeek(shownWeek + 1);
+  const mmaWeek = !personalPlan && view === 'mma' ? planWeekIndex(new Date(), PLAN_START) : shownWeek;
   const fridayDate = personalPlan ? fridayDateFor(view === 'program' && previewWeek != null ? weekMonday(previewWeek) : new Date(calendarDay + 'T12:00:00')) : null;
   const weekly = useWeeklyConditioning(weekMonday(mmaWeek), mmaWeek >= 9 && (view === 'mma' || (!massPlan && ['today','program'].includes(view))), fridayDate);
   const trainingDays = useMemo(() => {
@@ -344,12 +346,16 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     const recipe = recipeFor(meal);
     return { kcal: sum.kcal + (recipe?.kcal || 0), protein: sum.protein + (recipe?.protein || 0), fiber: sum.fiber + (recipe?.fiber || 0) };
   }, { kcal: 0, protein: 0, fiber: 0 });
+  // Keep the original label as the identifier for food swaps, pictures and family menus.
+  const mealText = (text, weekIndex = week) => personalPlan && isWinterWeek(weekIndex+1)
+    ? text.replace(/^Pre-calcio( · 20:45)?/i, 'Spuntino').replace(/^Dopo calcio( · 23:15)?/i, 'Spuntino serale').replace(/^Cena · 18:45$/, 'Cena')
+    : text;
   const openMeal = (label, meal, id) => {
     const recipe = recipeFor(meal);
     if (!recipe) return;
-    setSelectedRecipe({ ...recipe, id, slotLabel: label, image: slotImage(label), tag: `${label} • ${recipe.time}` });
+    setSelectedRecipe({ ...recipe, title:mealText(recipe.title), id, slotLabel: label, image: slotImage(label), tag: `${mealText(label)} • ${recipe.time}` });
   };
-  const extraRecipes = <div className="cut-recipes">{recipes.filter((recipe) => mealPrefs[recipe.id] !== 'down').map((recipe) => <button className="cut-recipe" key={recipe.title} onClick={() => setSelectedRecipe(recipe)}>{missingImages[recipe.image] ? <i className="cut-recipe-icon" aria-hidden="true"><ProtocolIcon name="food" size={30} /></i> : <img src={recipe.image} alt="" loading="lazy" onError={() => imageMissing(recipe.image)} />}<span><small>{recipe.tag}</small><b>{recipe.title}</b></span><ArrowRight size={17} /></button>)}</div>;
+  const extraRecipes = <div className="cut-recipes">{recipes.filter((recipe) => mealPrefs[recipe.id] !== 'down').map((recipe) => <button className="cut-recipe" key={recipe.title} onClick={() => setSelectedRecipe(recipe)}>{!recipe.image || missingImages[recipe.image] ? <i className="cut-recipe-icon" aria-hidden="true"><ProtocolIcon name="food" size={30} /></i> : <img src={recipe.image} alt="" loading="lazy" onError={() => imageMissing(recipe.image)} />}<span><small>{recipe.tag}</small><b>{recipe.title}</b></span><ArrowRight size={17} /></button>)}</div>;
   const peoplePicker = <div className="cut-people" role="group" aria-label="Persone a tavola"><span>PER QUANTE PERSONE</span>{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} className={people === n ? 'active' : ''} aria-pressed={people === n} onClick={() => setSaved((prev) => ({ ...prev, people: n }))}>{n}</button>)}</div>;
   // pollici: piccoli sulla scheda del pasto, grandi nella ricetta
   const thumbs = (id, big = false) => family.reader ? (mealPrefs[id] &&
@@ -366,10 +372,10 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
   const dislikedIds = Object.keys(mealPrefs).filter((id) => mealPrefs[id] === 'down' && SWAPPABLE.has(id));
   const sharedDishes = Object.keys(shared.counts).filter(id => SWAPPABLE.has(id) && shared.counts[id] > 0);
   const todayTraining = trainingDays[today];
-  const currentPhase = massPlan ? massaPhaseOf(shownWeek) : phases[shownWeek < 7 ? 0 : shownWeek < 10 ? 1 : shownWeek === 10 ? 2 : shownWeek < 13 ? 3 : 4];
+  const currentPhase = winter ? { name: 'Forza e MMA', detail:'Quattro giorni di forza con cardio, due di tecnica e domenica di riposo.' } : massPlan ? massaPhaseOf(shownWeek) : phases[shownWeek < 7 ? 0 : shownWeek < 10 ? 1 : shownWeek === 10 ? 2 : shownWeek < 13 ? 3 : 4];
   const completed = saved.completed || {};
   const sessionKey = scheduledDay.fridayDate ? 'mma-friday-' + scheduledDay.fridayDate : `${trainingWeek}-${day}`;
-  const liftSlot = { week: shownWeek + 1, currentWeek: currentWeek + 1, day: massPlan ? day : null };
+  const liftSlot = { week: shownWeek + 1, currentWeek: currentWeek + 1, day: massPlan || scheduledDay.winter ? day : null };
   const scheduledDate = scheduledDay.fridayDate || dateOfWeekday(day, weekMonday(trainingWeek, planStart));
   const guided = personalPlan && shownExercises?.length > 0 && !scheduledDay.weeklyMma && !scheduledDay.fridayDate;
   const canMakeUpToday = scheduledDay.unica && !completed[sessionKey] &&
@@ -401,6 +407,9 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
       unlogWorkout({ ...entry, date: scheduledDate });
     }
   };
+  function markMmaExercise(key, value) {
+    setSaved(prev => ({ ...prev, mmaChecks:{...prev.mmaChecks, [key]:value} }));
+  }
   function finishFriday(plan) {
     const key = 'mma-friday-' + plan.friday;
     logWorkout({ kind:'mma', title:FRIDAY_TITLE, date:getLocalDateKey(), scheduledDate:plan.friday, minutes:Math.round(plan.totalSec / 60) });
@@ -465,7 +474,10 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
   const planInfo = view === 'program' && <>
       <p className="cut-fine">{scheduledDay.unica ? 'Tocca ▶ accanto a ogni esercizio per vedere la tecnica. Segna il peso una volta. Lo ritrovi alla prossima seduta e puoi cambiarlo con la matita. Nelle note puoi aggiungere ripetizioni e regolazione della Unica.' : massPlan ? 'Scrivi il carico sotto ogni esercizio: più ripetizioni o più peso con la stessa tecnica vuol dire che stai crescendo. Quando arrivi in cima alle ripetizioni in tutte le serie, aumenta.' : 'Finché sei in deficit il muscolo cresce poco per tutti: se braccia e cosce non calano e le ripetizioni salgono, sta funzionando. Scrivi il carico sotto ogni esercizio, così vedi se avanzi.'}</p>
       <p className="cut-note"><strong>{currentPhase.name}</strong> · {scheduledDay.coaching || currentPhase.detail}</p>
-      <div className="cut-phase-list">{phases.map((phase) => <details key={phase.weeks}><summary><span>SETTIMANE {phase.weeks}</span><b>{phase.name}</b></summary><p>{phase.detail}</p></details>)}</div>
+      {winter ? <div className="cut-phase-list"><p>Serie tradizionali. Completa un esercizio alla volta, poi passa al successivo. Scegli la versione leggera se recuperi con difficoltà.</p>
+        <a className="cut-source" href="https://acsm.org/resistance-training-guidelines-update-2026/" target="_blank" rel="noreferrer">Allenamento di forza · ACSM</a>
+        <a className="cut-source" href="https://www.cdc.gov/physical-activity-basics/measuring/index.html" target="_blank" rel="noreferrer">Ritmo della camminata · CDC</a>
+      </div> : <div className="cut-phase-list">{phases.map((phase) => <details key={phase.weeks}><summary><span>SETTIMANE {phase.weeks}</span><b>{phase.name}</b></summary><p>{phase.detail}</p></details>)}</div>}
   </>;
   const sharedBoxes = <>
     {view === 'food' && fixedMenu && <FamilyMenuControls family={family} chatId={chatId} canPublish={personalPlan}
@@ -484,8 +496,8 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     <header className="cut-topline"><span>SHADOW / 01</span><span>PROTOCOLLO {massPlan ? 'MASSA' : fixedMenu || fuelGoal === 'cut' ? 'CUT' : 'BULK'}</span></header>
     {view === 'today' && personalPlan && <ComicHome log={trainingLog} days={trainingDays} week={currentWeek} start={planStart} level={level}
       todaySession={todayTraining} tomorrow={trainingDays[(today + 1) % 7]} creatineTaken={creatineTaken} onCreatine={toggleCreatine} weight={latestWeight && round1(latestWeight)}
-      meals={plannedWeeks[currentWeek][today].slots.map((slot) => ({ label: slot.label, title: recipeFor(slot.meal)?.title || slot.meal, image: slot.image && !missingImages[slot.image] ? slot.image : null }))}
-      onToday={() => guided && !completed[sessionKey] ? setPlaying(true) : todayTraining.fridayDate ? onNavigate('mma', { mmaDay: 4 }) : onNavigate('program')}
+      meals={plannedWeeks[Math.min(currentWeek, totalWeeks - 1)][today].slots.map((slot) => ({ label: mealText(slot.label,currentWeek), title: mealText(recipeFor(slot.meal)?.title || slot.meal,currentWeek), image: slot.image && !missingImages[slot.image] ? slot.image : null }))}
+      onToday={() => guided && !completed[sessionKey] ? setPlaying(true) : todayTraining.weeklyMma ? onNavigate('mma', { mmaDay: today }) : onNavigate('program')}
       onOpenDay={(i) => onNavigate('program', { mmaDay: i })} onNavigate={onNavigate} rewardOnce={rewardOnce} imageMissing={imageMissing} />}
     {view === 'today' && !personalPlan && <>
       {massPlan ? <section className="manga-hero">
@@ -493,7 +505,7 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
         <span className="manga-sfx" aria-hidden="true">ゴゴゴ</span>
         <div><span className="manga-chapter">第{trainingWeek + 1}話 · Capitolo {trainingWeek + 1}</span><h1>{currentPhase.name}</h1><p>Oggi circa {targetFor(today).toLocaleString('it-IT')} kcal. Si sale piano: 0,2–0,3 kg a settimana, muscolo prima del grasso.</p></div>
       </section> : <section className="cut-hero">
-        <div className="cut-hero-copy"><span className="cut-kicker">IL TUO PERCORSO • {TRAINING_WEEKS} SETTIMANE</span><h1>Il prossimo<br /><em>livello.</em></h1><p>{!fixedMenu ? (fuel ? `${fuelGoal === 'bulk' ? 'Bulk' : 'Cut'}: circa ${fuel.kcal.toLocaleString('it-IT')} kcal e ${fuel.protein} g di proteine al giorno. ` : '') : profile ? `Da ${formatKg(profile.startWeightKg)} kg verso ${formatKg(profile.targetWeightKg)} kg. ` : ''}Forza, velocità e continuità. Una giornata alla volta.</p></div>
+        <div className="cut-hero-copy"><span className="cut-kicker">IL TUO PERCORSO • {trainingWeeks} SETTIMANE</span><h1>Il prossimo<br /><em>livello.</em></h1><p>{!fixedMenu ? (fuel ? `${fuelGoal === 'bulk' ? 'Bulk' : 'Cut'}: circa ${fuel.kcal.toLocaleString('it-IT')} kcal e ${fuel.protein} g di proteine al giorno. ` : '') : profile ? `Da ${formatKg(profile.startWeightKg)} kg verso ${formatKg(profile.targetWeightKg)} kg. ` : ''}Forza, velocità e continuità. Una giornata alla volta.</p></div>
         <img src="/avatar8.png" alt="" className="cut-hero-art" /><button type="button" className="cut-hero-summon" onClick={summonChase} aria-label="Evoca il drago" />
         <div className="cut-hero-line" />
       </section>}
@@ -515,7 +527,7 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
       <section className="cut-section cut-brief"><span className="cut-kicker">LA REGOLA DI OGGI</span><p>{rules[today % rules.length]}</p></section>
     </>}
 
-    {view === 'mma' && <MmaAcademy onNavigate={onNavigate} weekly={weekly} initialDay={mmaDay} onFridayDone={finishFriday} />}
+    {view === 'mma' && <MmaAcademy onNavigate={onNavigate} weekly={{ ...weekly, checks:saved.mmaChecks, mark:markMmaExercise }} initialDay={mmaDay} onFridayDone={finishFriday} />}
 
     {!personalPlan && sharedBoxes}
     {view === 'food' && !fixedMenu && <FuelTracker profile={profile} saveProfile={saveProfile} weightKg={latestWeight} systemLogs={systemLogs} onLogFood={onFoodEvent} onUndoFood={onFoodEvent} onTargets={onFuelTargets} />}
@@ -528,8 +540,8 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
       <div className="cut-plan-totals"><span><small>NEL PIANO</small><b>≈ {planTotals.kcal.toLocaleString('it-IT')} kcal</b></span><span className={planTotals.protein < (massPlan ? 122 : 140) ? 'low' : ''}><small>PROTEINE</small><b>≈ {planTotals.protein} g</b></span><span className={planTotals.fiber < 25 ? 'low' : ''}><small>FIBRE</small><b>≈ {planTotals.fiber} g</b></span></div>
       {!massPlan && planTotals.protein < 140 && <p className="cut-note">Proteine un po’ basse oggi: aggiungi uno shake con la tua whey al cioccolato-wafer (30 g ≈ +23 g).</p>}
 
-      {selectedMeal.slots.map((slot, index) => { const { id, label, meal, swappedFrom, swapReason } = slot; const recipe = recipeFor(meal); const canRate = Boolean(week < oldWeeks ? swapGroup(day, index) : slot.family); const alternatives = family.reader ? [] : alternativesFor(slot, mealPrefs); return <MealRow className={`cut-meal-row cut-meal-${index}`} key={personalPlan ? `${week}-${day}-${label}` : label} {...(personalPlan ? slam(index) : null)}><button type="button" className="cut-meal" onClick={() => openMeal(label, meal, id)} aria-label={`Ricetta: ${recipe?.title || label}`}>{slotImage(label) ? <img className="cut-meal-image" src={slotImage(label)} alt="" loading="lazy" onError={() => imageMissing(slotImage(label))} /> : personalPlan ? <img className="cut-meal-image cut-meal-comic" src={mealArt(label)} alt="" loading="lazy" /> : <span className="cut-meal-image cut-meal-icon" aria-hidden="true"><ProtocolIcon name={/calcio/i.test(label) ? 'football' : 'food'} size={34} /></span>}<div className="cut-meal-copy"><span>0{index + 1} / {label}</span>{personalPlan && meal.includes(': ') ? <p><b>{meal.slice(0, meal.indexOf(': '))}</b>{meal.slice(meal.indexOf(': ') + 2)}</p> : <p>{meal}</p>}{swappedFrom && <small className="cut-meal-swap">{swapReason === 'scelta' ? `Scelto da ${family.reader ? 'Emanuele' : 'te'} al posto di ${recipeFor(swappedFrom)?.title || swappedFrom}` : swapReason === 'gusto' ? `👎 al posto di ${recipeFor(swappedFrom)?.title || swappedFrom}` : `al posto di ${recipeFor(swappedFrom)?.title || swappedFrom}: tiene la settimana in equilibrio`}</small>}{recipe && <em className="cut-meal-macros">≈ {recipe.kcal} kcal · {recipe.protein} g proteine{recipe.tags?.includes('sera prima') ? ' · 🌙 sera prima' : ''} · <b>Ricetta</b></em>}</div><ArrowRight size={16} className="cut-meal-go" /></button>{canRate && thumbs(id)}{alternatives.length > 0 && <button type="button" className="cut-alt-open" onClick={() => setAltSlot(slot)}><Shuffle size={13} aria-hidden="true" /> {alternatives.length} alternative con gli stessi valori</button>}</MealRow>; })}
-      {selectedMeal.note && <p className="cut-note">{selectedMeal.note}</p>}
+      {selectedMeal.slots.map((slot, index) => { const { id, label, meal, swappedFrom, swapReason } = slot; const recipe = recipeFor(meal); const canRate = Boolean(week < oldWeeks ? swapGroup(day, index) : slot.family); const alternatives = family.reader ? [] : alternativesFor(slot, mealPrefs); return <MealRow className={`cut-meal-row cut-meal-${index}`} key={personalPlan ? `${week}-${day}-${label}` : label} {...(personalPlan ? slam(index) : null)}><button type="button" className="cut-meal" onClick={() => openMeal(label, meal, id)} aria-label={`Ricetta: ${mealText(recipe?.title || label)}`}>{slotImage(label) ? <img className="cut-meal-image" src={slotImage(label)} alt="" loading="lazy" onError={() => imageMissing(slotImage(label))} /> : personalPlan ? <img className="cut-meal-image cut-meal-comic" src={mealArt(mealText(label))} alt="" loading="lazy" /> : <span className="cut-meal-image cut-meal-icon" aria-hidden="true"><ProtocolIcon name={/calcio/i.test(label) ? 'football' : 'food'} size={34} /></span>}<div className="cut-meal-copy"><span>0{index + 1} / {mealText(label)}</span>{personalPlan && meal.includes(': ') ? <p><b>{mealText(meal.slice(0, meal.indexOf(': ')))}</b>{meal.slice(meal.indexOf(': ') + 2)}</p> : <p>{meal}</p>}{swappedFrom && <small className="cut-meal-swap">{swapReason === 'scelta' ? `Scelto da ${family.reader ? 'Emanuele' : 'te'} al posto di ${recipeFor(swappedFrom)?.title || swappedFrom}` : swapReason === 'gusto' ? `👎 al posto di ${recipeFor(swappedFrom)?.title || swappedFrom}` : `al posto di ${recipeFor(swappedFrom)?.title || swappedFrom}: tiene la settimana in equilibrio`}</small>}{recipe && <em className="cut-meal-macros">≈ {recipe.kcal} kcal · {recipe.protein} g proteine{recipe.tags?.includes('sera prima') ? ' · 🌙 sera prima' : ''} · <b>Ricetta</b></em>}</div><ArrowRight size={16} className="cut-meal-go" /></button>{canRate && thumbs(id)}{alternatives.length > 0 && <button type="button" className="cut-alt-open" onClick={() => setAltSlot(slot)}><Shuffle size={13} aria-hidden="true" /> {alternatives.length} alternative con gli stessi valori</button>}</MealRow>; })}
+      {selectedMeal.note && !(personalPlan && isWinterWeek(week+1) && /calcio|partita/i.test(selectedMeal.note)) && <p className="cut-note">{selectedMeal.note}</p>}
       {week >= oldWeeks && <section className="cut-section cut-week-tools">
         {peoplePicker}
         <details><summary>🛒 Spesa della settimana</summary>{shoppingList(plannedWeeks[week], people).groups.map(([title, rows]) => <React.Fragment key={title}><h4 className="cut-shop-title">{title}</h4><ul className="cut-shop">{rows.map(([name, qty]) => <li key={name} className={ticked.includes(name) ? 'got' : ''}><label><input type="checkbox" checked={ticked.includes(name)} onChange={() => toggleShop(name)} /><span>{name}</span><b>{qty}</b></label></li>)}</ul></React.Fragment>)}<p className="cut-fine">{personalPlan && 'La domenica alle 10 ti arriva anche su Telegram, per la settimana dopo. '}Pollo, macinato e merluzzo costano meno comprati in blocco e congelati.</p></details>
@@ -556,20 +568,25 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     {personalPlan && sharedBoxes}
 
     {view === 'program' && <>
-      {massPlan ? <section className="cut-page-head"><span className="cut-kicker">3 SEDUTE • ≈ 45 MIN</span><h1>Allenati<br /><em>per crescere.</em></h1><p>Martedì, giovedì e sabato, sempre tutto il corpo. Martedì e sabato con Emanuele, giovedì per conto tuo.</p></section> : <section className="cut-page-head"><span className="cut-kicker">CALCIO • FORZA • VELOCITÀ</span><h1>Allenati<br /><em>con metodo.</em></h1><p>{weekly.friday ? 'Calcio lunedì e giovedì, forza martedì e sabato, MMA mercoledì e venerdì.' : 'Il calcio resta fisso lunedì e giovedì. I carichi più impegnativi per le gambe arrivano sabato.'}</p></section>}
-      {scheduledDay.fridayDate && weekly.friday.week > TRAINING_WEEKS
+      {winter ? <section className="cut-page-head winter-heading">
+        <span className="cut-kicker">FINO AL 31 GENNAIO · CUT</span>
+        <h1>Forza e <em>MMA.</em></h1>
+        <p>Parte alta lunedì e giovedì, gambe martedì e sabato. Dopo i pesi, camminata. MMA mercoledì e venerdì. Domenica riposo.</p>
+      </section> : massPlan ? <section className="cut-page-head"><span className="cut-kicker">3 SEDUTE • ≈ 45 MIN</span><h1>Allenati<br /><em>per crescere.</em></h1><p>Martedì, giovedì e sabato, sempre tutto il corpo. Martedì e sabato con Emanuele, giovedì per conto tuo.</p></section> : <section className="cut-page-head"><span className="cut-kicker">CALCIO • FORZA • VELOCITÀ</span><h1>Allenati<br /><em>con metodo.</em></h1><p>{weekly.friday ? 'Calcio lunedì e giovedì, forza martedì e sabato, MMA mercoledì e venerdì.' : 'Il calcio resta fisso lunedì e giovedì. I carichi più impegnativi per le gambe arrivano sabato.'}</p></section>}
+      {scheduledDay.fridayDate && weekly.friday.week > trainingWeeks
         ? <div className="cut-week-picker"><span>VENERDÌ · SETTIMANA <strong>{weekly.friday.week}</strong> · ANNO {weekly.friday.year}</span></div>
-        : <div className="cut-week-picker"><button aria-label="Settimana precedente" onClick={() => showTrainingWeek(Math.max(0, trainingWeek - 1))}><ChevronLeft size={20} /></button><span>SETTIMANA <strong>{trainingWeek + 1}</strong> / {TRAINING_WEEKS}</span><button aria-label="Settimana successiva" onClick={() => showTrainingWeek(Math.min(TRAINING_WEEKS - 1, trainingWeek + 1))}><ChevronRight size={20} /></button></div>}
+        : <div className="cut-week-picker"><button aria-label="Settimana precedente" onClick={() => showTrainingWeek(Math.max(0, trainingWeek - 1))}><ChevronLeft size={20} /></button><span>SETTIMANA <strong>{trainingWeek + 1}</strong> / {trainingWeeks}</span><button aria-label="Settimana successiva" onClick={() => showTrainingWeek(Math.min(trainingWeeks - 1, trainingWeek + 1))}><ChevronRight size={20} /></button></div>}
       {!personalPlan && planInfo}
       <div className="cut-day-strip">{dayNames.map((name, index) => <button key={name} className={day === index ? 'active' : ''} onClick={() => setDay(index)}>{name.slice(0, 3)}</button>)}</div>
-      <section key={personalPlan ? day : undefined} className={`cut-feature cut-${trainingDays[day].type}`}>{personalPlan && <><img src={sessionArt(day)} alt="" /><span className="cx-speed" aria-hidden="true" /></>}<div className="cut-feature-icon">{sessionIcon(trainingDays[day].type)}</div><div>{trainingDays[day].duration !== '—' && <small>{scheduledDay.fridayDate && new Date(scheduledDay.fridayDate + 'T12:00:00').toLocaleDateString('it-IT', { day:'numeric', month:'long', year:'numeric' }) + ' · '}{trainingDays[day].duration}</small>}<h2>{trainingDays[day].short}</h2><p>{trainingDays[day].detail}</p></div></section>
+      <section key={personalPlan ? day : undefined} className={`cut-feature cut-${trainingDays[day].type}`}>{personalPlan && <><img src={sessionArt(day, scheduledDay)} alt="" /><span className="cx-speed" aria-hidden="true" /></>}<div className="cut-feature-icon">{sessionIcon(trainingDays[day].type)}</div><div>{trainingDays[day].duration !== '—' && <small>{scheduledDay.fridayDate && new Date(scheduledDay.fridayDate + 'T12:00:00').toLocaleDateString('it-IT', { day:'numeric', month:'long', year:'numeric' }) + ' · '}{trainingDays[day].duration}</small>}<h2>{trainingDays[day].short}</h2><p>{trainingDays[day].detail}</p></div></section>
+      {scheduledDay.winter && <p className="cut-note"><strong>{weekRangeLabel(trainingWeek)}</strong> · {scheduledDay.coaching}</p>}
       {trainingDays[day].focus && <p className="cut-note"><strong>Un solo obiettivo in campo:</strong> {trainingDays[day].focus}</p>}
       {guided && <motion.button type="button" className="cx-go cx-start" onClick={() => setPlaying(true)} {...slam(1)}>▶ Seduta guidata</motion.button>}
       {shownExercises && <><button className={`cut-toggle ${lightSelected ? 'active' : ''}`} aria-pressed={lightSelected}
         onClick={() => scheduledDay.fridayDate ? weekly.chooseFridayDose(lightSelected ? 'standard' : 'light') : scheduledDay.weeklyMma ? weekly.chooseDose(lightSelected ? 'standard' : 'light') : setLight(n => !n)}>
         {lightSelected ? 'Versione leggera attiva' : 'Scegli la versione leggera'} <RotateCcw size={15} /></button>
         {scheduledDay.weeklyMma && trainingWeek === currentWeek && <button className="cut-secondary" onClick={() => onNavigate('mma', { mmaDay: day })}>{scheduledDay.fridayDate ? 'Apri il coach del venerdì' : 'Apri il coach della settimana'} <ArrowRight size={16}/></button>}
-        <div className="cut-exercises" key={personalPlan ? day : undefined}>{shownExercises.map(([name, prescription, info = {}], index, list) => <React.Fragment key={name}>{info.block && info.block !== list[index - 1]?.[2]?.block && <h3 className="cut-block-title">{info.block}</h3>}<div className={`cut-exercise ${exerciseVideo?.name === name ? 'open' : ''}`}><span>{String(index + 1).padStart(2, '0')}</span><div className="cut-exercise-main"><b>{name}</b><small>{scheduledDay.weeklyStrength ? prescription : light && info.block?.startsWith('Superserie') ? '2 serie facili, 3 ripetizioni di margine' : (trainingWeek < 7 || trainingWeek === 10) && info.block?.startsWith('Superserie') ? prescription.replace(/^3 ×/, '2 ×') : prescription}</small>{info.cue && <small className="cut-exercise-cue">{info.cue}</small>}{tracksLift(info) && liftField(name)}
+        <div className="cut-exercises" key={personalPlan ? day : undefined}>{shownExercises.map(([name, prescription, info = {}], index, list) => <React.Fragment key={name}>{info.block && info.block !== list[index - 1]?.[2]?.block && <h3 className="cut-block-title">{info.block}</h3>}<div className={`cut-exercise ${exerciseVideo?.name === name ? 'open' : ''}`}><span>{String(index + 1).padStart(2, '0')}</span><div className="cut-exercise-main"><b>{name}</b><small>{scheduledDay.winter && info.rest ? prescription + " · recupero " + info.rest + " s" : scheduledDay.weeklyStrength ? prescription : light && info.block?.startsWith('Superserie') ? '2 serie facili, 3 ripetizioni di margine' : (trainingWeek < 7 || trainingWeek === 10) && info.block?.startsWith('Superserie') ? prescription.replace(/^3 ×/, '2 ×') : prescription}</small>{info.cue && <small className="cut-exercise-cue">{info.cue}</small>}{tracksLift(info) && liftField(name)}
         {exerciseVideo?.name === name && (() => { const videos = info.videos || videosFor(name); const current = videos[exerciseVideo.index] || videos[0]; return <div className="cut-exercise-video">
           {videos.length > 1 && <div className="cut-video-tabs">{videos.map((video, videoIndex) => <button type="button" key={video.id} className={videoIndex === exerciseVideo.index ? 'active' : ''} onClick={() => setExerciseVideo({ name, index: videoIndex })}>{video.label}</button>)}</div>}
           <iframe key={current.id} className="cut-video-frame" title={`Video tecnica: ${name}`} src={videoSrc(current)} allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen loading="lazy" />
@@ -591,16 +608,16 @@ export default function CutPlan({ view = 'today', mmaDay, onNavigate, systemLogs
     </>}
 
     {view === 'progress' && (() => {
-      const nowWeek = planWeekIndex(new Date(), planStart);
+      const nowWeek = currentWeek;
       const status = (onOpen) => <SaveStatus log={trainingLog} measures={progress.length} votes={Object.keys(mealPrefs).length} onOpen={onOpen} />;
       const strengthInputs = <><label>Piegamenti consecutivi<input inputMode="numeric" value={pushups} onChange={(e) => setPushups(e.target.value)} placeholder="es. 30" /></label><label>Trazioni consecutive<input inputMode="numeric" value={pullups} onChange={(e) => setPullups(e.target.value)} placeholder="es. 3" /></label><label>Carico di riferimento (kg per manubrio)<input inputMode="decimal" value={load} onChange={(e) => setLoad(e.target.value)} placeholder="es. 12" /></label></>;
       const form = <form className="cut-form" onSubmit={saveMeasure}><label>Peso del mattino (kg)<input inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="es. 86,2" /></label><label>Girovita (cm)<input inputMode="decimal" value={waist} onChange={(e) => setWaist(e.target.value)} placeholder="es. 91" /></label>{personalPlan ? <details className="px-tests"><summary>Aggiungi una prova di forza</summary>{strengthInputs}</details> : strengthInputs}<button className="cut-primary" type="submit">Salva misura <Plus size={17} />{!saved.xpAwarded?.[`measure-${todayKey}`] && <span className="cut-xp">+{XP.measure} XP</span>}</button></form>;
       const trend = <WeightTrend progress={progress} startWeight={profile?.startWeightKg} targetWeight={profile?.targetWeightKg} />;
       const history = <section className="cut-section"><div className="cut-section-title"><span>STORICO MISURE</span></div>{progress.length ? [...progress].reverse().map((entry, index) => <div className="cut-history" key={`${entry.date}-${index}`}><span>{new Date(`${entry.date}T12:00:00`).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</span><b>{entry.weight ? `${round1(entry.weight)} kg` : entry.pushups ? `${entry.pushups} pieg.` : '—'}</b><b>{entry.waist ? `${round1(entry.waist)} cm` : entry.pullups ? `${entry.pullups} traz.` : entry.load ? `${round1(entry.load)} kg` : '—'}</b></div>) : <p className="cut-fine">La prima misura del mattino avvierà lo storico dei progressi.</p>}</section>;
       const panels = {
-        anno: <YearStats log={trainingLog} progress={progress} start={planStart} currentWeek={nowWeek} />,
+        anno: <YearStats log={trainingLog} progress={progress} start={planStart} currentWeek={nowWeek} totalWeeks={trainingWeeks} />,
         settimane: <>
-        <WeeksHistory log={trainingLog} start={planStart} currentWeek={nowWeek} />
+        <WeeksHistory log={trainingLog} start={planStart} currentWeek={nowWeek} totalWeeks={trainingWeeks} />
       <TrainingLog />
         </>,
         forza: <StrengthPanel progress={progress} onAddMeasure={() => personalPlan ? document.querySelector('.cut-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) : setProgressTab('corpo')} />,

@@ -38,7 +38,7 @@ export function useSkeletonPlayer({ keys, speed = 1, playing = true, repeat = In
       const prev = trailRef.current[trailRef.current.length - 1];
       trailRef.current = [...trailRef.current.slice(-7), tip];
       const fast = prev ? tip.map((pt, i) => Math.hypot(pt[0] - prev[i][0], pt[1] - prev[i][1]) > 3.5 * Math.max(0.35, speed)) : [];
-      setFrame({ ...sample, bob: bob && playing && isUpright(sample.pose) ? Math.sin(now / 430) * 1.8 : 0, fast, trail: trailRef.current });
+      setFrame({ ...sample, timeMs: clockRef.current % total, bob: bob && playing && isUpright(sample.pose) ? Math.sin(now / 430) * 1.8 : 0, fast, trail: trailRef.current });
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); lastRef.current = null; };

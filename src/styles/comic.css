@@ -566,3 +566,15 @@ button.cx-sheet{width:100%;height:100%;border:0}
 .cloud-steps{margin:8px 0 14px;padding-left:22px;line-height:1.5}.cloud-steps li{margin:6px 0}.cloud-steps a{color:#4DA8FF;font-weight:800}
 /* spento ma leggibile: era scritta nera su blu scuro */
 .comic .private-backup .cut-primary:disabled{background:#23232e!important;color:#f6f1e4!important;box-shadow:none!important;opacity:.75}
+
+.comic.cut-view-program .winter-heading{--head:url(/fumetto/fasce.webp);--head-y:40%}
+.cx-today.winter .cx-today-copy strong{font-size:clamp(20px,6.35vw,31px);text-wrap:balance}
+.cx-today.winter .cx-go{padding-inline:12px;font-size:clamp(18px,5vw,22px)}
+
+button.cx-ringtime{border:none;background:none;color:var(--paper);padding:0;cursor:pointer}
+.cx-ringtime>svg{width:100%;height:100%}
+.cx-ringtime>span{display:flex;align-items:center;gap:3px;position:absolute;top:68%;font:600 10px/1 var(--font-body);color:var(--cy)}
+.cx-ringtime>span svg{position:static;transform:none;width:10px;height:10px}
+.rest .cx-ringtime>span{font-size:15px}
+.rest .cx-ringtime>span svg{height:16px;width:16px}
+@media(max-width:365px){.cx-lesson footer .cx-go{padding-inline:6px;font-size:23px}}

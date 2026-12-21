@@ -27,7 +27,7 @@ export const chapterArt = (n) => `/fumetto/cap${n}.webp`;
 
 // un disegno per ogni giorno della settimana (lunedì = 0)
 const ART = ['calcio', 'forza', 'pugno', 'tiro', 'mma', 'affondo', 'riposo'];
-export const sessionArt = (index) => `/fumetto/${ART[index]}.webp`;
+export const sessionArt = (index, session) => `/fumetto/${session?.winter ? (index === 0 || index === 3 ? "forza" : "affondo") : ART[index]}.webp`;
 
 // pasti senza foto (shake, pre-calcio, contorni): un disegno al posto del riquadro vuoto
 const MEAL_ART = [[/pre-calcio/i, 'calcio'], [/dopo calcio/i, 'esulta'], [/pesi/i, 'forza'], [/mma|allenamento/i, 'fasce'], [/uscita/i, 'riposo']];
@@ -40,7 +40,7 @@ export function weekPanels(log, days, week, start, now = new Date()) {
     const session = days[i];
     const rest = session.duration === '—';
     const done = log.some((e) => plannedWorkoutDate(e) === date);
-    return { date, i, session, rest, done, today: date === today, missed: !done && !rest && session.type !== 'optional' && date < today, art: sessionArt(i) };
+    return { date, i, session, rest, done, today: date === today, missed: !done && !rest && session.type !== 'optional' && date < today, art: sessionArt(i, session) };
   });
 }
 
@@ -95,7 +95,7 @@ export function sessionCards(exercises) {
     const rest = group.length > 1 ? 75 : block === 'Forza' ? 90 : 60;
     for (let set = 1; set <= Math.max(...group.map((g) => g.sets)); set += 1) {
       const turn = group.filter((g) => g.sets >= set);
-      turn.forEach((g, k) => cards.push({ ...g, set, rest: g.sets > 1 && k === turn.length - 1 ? rest : 0 }));
+      turn.forEach((g, k) => cards.push({ ...g, set, rest: g.sets > 1 && k === turn.length - 1 ? (g.info.rest ?? rest) : 0 }));
     }
     i = end;
   }

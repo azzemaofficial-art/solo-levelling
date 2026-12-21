@@ -63,9 +63,9 @@ const Line = ({ points, w = 300, h = 70 }) => {
 };
 
 // Progressi: barre di tutte le 16 settimane (tocca per aprirne una) + forza stimata.
-export function WeeksHistory({ log, start, currentWeek }) {
+export function WeeksHistory({ log, start, currentWeek, totalWeeks = PLAN_WEEKS }) {
   const [open, setOpen] = useState(currentWeek);
-  const weeks = Array.from({ length: PLAN_WEEKS }, (_, w) => { const items = doneIn(log, weekDates(w, start)); return { w, items, mins: items.reduce((n, e) => n + (e.minutes || 0), 0) }; });
+  const weeks = Array.from({ length: totalWeeks }, (_, w) => { const items = doneIn(log, weekDates(w, start)); return { w, items, mins: items.reduce((n, e) => n + (e.minutes || 0), 0) }; });
   const max = Math.max(3, ...weeks.map((x) => x.items.length));
   const sel = weeks[open];
   return <section className="cut-section wk-history">
@@ -104,7 +104,7 @@ export function StrengthPanel({ progress, onAddMeasure }) {
 const MONTHS = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 
 // Scheda Anno: tutto il percorso, dalla settimana 1 a oggi.
-export function YearStats({ log, progress, start, currentWeek }) {
+export function YearStats({ log, progress, start, currentWeek, totalWeeks = PLAN_WEEKS }) {
   const first = localDateKey(start);
   const mine = log.filter((e) => e.date >= first);
   const perWeek = Array.from({ length: currentWeek + 1 }, (_, w) => doneIn(mine, weekDates(w, start)).length);
@@ -116,14 +116,14 @@ export function YearStats({ log, progress, start, currentWeek }) {
   const months = {};
   mine.forEach((e) => { const k = e.date.slice(0, 7); months[k] = (months[k] || 0) + 1; });
   // tutti i mesi del piano (anche vuoti), dalla settimana 1 alla 16
-  const keys = [...new Set(Array.from({ length: PLAN_WEEKS * 7 }, (_, d) => localDateKey(new Date(start.getFullYear(), start.getMonth(), start.getDate() + d)).slice(0, 7)))];
+  const keys = [...new Set(Array.from({ length: totalWeeks * 7 }, (_, d) => localDateKey(new Date(start.getFullYear(), start.getMonth(), start.getDate() + d)).slice(0, 7)))];
   const mMax = Math.max(1, ...Object.values(months));
   const kinds = Object.entries(WORKOUT_KINDS).map(([id, k]) => ({ ...k, n: mine.filter((e) => e.kind === id).length })).filter((k) => k.n);
   const weights = (progress || []).filter((e) => e.weight);
   const rec = (key) => Math.max(0, ...(progress || []).map((e) => e[key] || 0));
   const stat = (n, label) => <div><b>{n}</b><small>{label}</small></div>;
   return <section className="cut-section wk-year">
-    <div className="cut-section-title"><span>IL TUO PERCORSO · SETTIMANA {currentWeek + 1} / {PLAN_WEEKS}</span></div>
+    <div className="cut-section-title"><span>IL TUO PERCORSO · SETTIMANA {currentWeek + 1} / {totalWeeks}</span></div>
     <div className="tlog-stats">{stat(mine.length, 'allenamenti')}{stat(hours, 'ore totali')}{stat(active, 'settimane attive')}</div>
     <div className="tlog-stats">{stat(best, 'record in una settimana')}{stat(streak, 'settimane attive di fila')}{stat(weights.length > 1 ? `${(weights[weights.length - 1].weight - weights[0].weight > 0 ? '+' : '')}${(weights[weights.length - 1].weight - weights[0].weight).toFixed(1).replace('.', ',')}` : '—', 'kg dal primo peso')}</div>
     <div className="cut-section-title"><span>ALLENAMENTI PER MESE</span></div>

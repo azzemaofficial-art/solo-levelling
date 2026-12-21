@@ -144,3 +144,47 @@ test('guardia obliqua, avampiede stabile e tallone verso l’esterno sul colpo',
     assert.equal(rest.footAngle,base[i].footAngle);
   }
 });
+
+function pairs(rows,lead='L') {
+  const tracker=createHookTracker(lead);
+  const sign=Math.sign(rows[0].points[11].x-rows[0].points[12].x);
+  return rows.flatMap(row=>{
+    tracker.push(row,1,sign);
+    return tracker.pair(1)||[];
+  });
+}
+test('diretti frontali con polso che si ferma al centro, ordine e picchi separati',()=>{
+  for (const lead of ['L','R']) for (const mirror of [true,false]) {
+    const rows=trace({lead,mirror}).slice(0,8);
+    const wrist=lead==='L'?15:16;
+    for(const i of [2,3]) {
+      rows[i].points[wrist].x=.5;
+      rows[i].points[wrist].y=.31;
+    }
+    const result=pairs(rows,lead);
+    assert.deepEqual(result.map(g=>g.side),['lead','rear']);
+    assert.ok(result[0].peakT<result[1].peakT);
+    assert.ok(result.every(g=>g.speed==null && !teachSample('jab',g)));
+  }
+});
+test('guardia fissa, braccia simultanee, occlusioni e gesto troncato non producono una coppia',()=>{
+  for (const mode of ['guardia','insieme','singolo','coperto','ritardo','taglio','senza rientro']) {
+    const rows=trace().slice(0,8);
+    if(mode==='guardia') for (const row of rows) row.points=rows[0].points;
+    if(mode==='insieme') for(const i of [2,3]) for (const j of [14,16]) rows[i].points[j]=rows[5].points[j];
+    if(mode==='singolo') rows[3].points=rows[0].points;
+    if(mode==='coperto') rows[4].points[16].visibility=.1;
+    if(mode==='ritardo') for (const row of rows.slice(4)) row.t+=400;
+    if(mode==='taglio') rows.splice(0,2);
+    if(mode==='senza rientro') rows.pop();
+    assert.deepEqual(pairs(rows),[],mode);
+  }
+});
+test('rientro lento del gancio richiede anche il ritorno di spalla e gomito',()=>{
+  const rows=trace({step:100});
+  rows.splice(10,0,...[10,11,12].map(i=>({t:i*100,points:rows[10].points})));
+  rows.slice(13).forEach(r=>{r.t+=300;});
+  assert.equal(detect(rows).at(-1)?.kind,'hook');
+  for(const row of rows.slice(14)) row.points[13].x=rows[9].points[13].x;
+  assert.deepEqual(detect(rows),[]);
+});

@@ -1,7 +1,9 @@
 import { durationLabel } from '../../lib/weeklyConditioning.js';
 import { fridayDateFor, fridayPlan, fridayTrainingDay } from '../../lib/mmaFriday.js';
 import { durationMinutes } from '../utils/trainingLog.js';
-import { planWeekIndex } from '../utils/planWeeks.js';
+import { trainingWeekIndex, isWinterWeek } from '../utils/planWeeks.js';
+import { winterStrength } from './winterStrength.js';
+import { weekPlan } from '../../lib/mmaFighterPath.js';
 import { trainingDays } from './cutPlan.js';
 import { unicaProgression, unicaStrengthSession } from './unicaTraining.js';
 
@@ -44,8 +46,14 @@ function strengthDay(day, week, light, equipment) {
 // Wednesday's calendar is built from the same blocks that the Academy actually opens.
 export function cutTrainingForWeek(days, mma, lightDay = -1, withUnica = false, friday = null) {
   if (!mma?.conditioning) return days;
+  const winter = withUnica && mma.winter;
   return days.map((day, i) => {
     if (i === 4 && friday) return fridayTrainingDay(friday);
+    if (winter) {
+      const session = winterStrength(mma.week, i, i === lightDay);
+      if (session) return session;
+      if (i === 2) day = {...day, type:'mma', short:'MMA · '+mma.title};
+    }
     if (i === 1 || i === 5) {
       const session = withUnica && unicaStrengthSession(mma.week, i);
       return strengthDay(day, mma.week, i === lightDay, session);
@@ -59,13 +67,22 @@ export function cutTrainingForWeek(days, mma, lightDay = -1, withUnica = false, 
 // Telegram receives a civil date, including when a check-in is delivered late.
 export function unicaStrengthForDate(isoDate) {
   const date = new Date(isoDate+'T12:00:00');
-  const index = (date.getDay()+6)%7, weekIndex = planWeekIndex(date);
-  const equipment = unicaStrengthSession(weekIndex+1,index);
-  return equipment ? {...strengthDay(trainingDays[index],weekIndex+1,false,equipment), weekIndex} : null;
+  const index = (date.getDay()+6)%7, weekIndex = trainingWeekIndex(date);
+  if (isWinterWeek(weekIndex+1)) {
+    const workout = winterStrength(weekIndex+1,index);
+    return workout ? {...workout, weekIndex} : null;
+  }
+  const week = Math.min(16, weekIndex+1);
+  const equipment = unicaStrengthSession(week,index);
+  return equipment ? {...strengthDay(trainingDays[index],week,false,equipment), weekIndex} : null;
 }
 
 export function personalSessionForDate(isoDate) {
   const date = new Date(isoDate + 'T12:00:00');
+  if (date.getDay() === 3 && isWinterWeek(trainingWeekIndex(date)+1)) {
+    const mma = weekPlan({}, +date, undefined, 'standard', true);
+    return {...cutTrainingForWeek(trainingDays, mma, -1, true)[2], weekIndex:mma.week-1};
+  }
   if (date.getDay() === 5 && fridayDateFor(date)) return fridayTrainingDay(fridayPlan(isoDate));
   return unicaStrengthForDate(isoDate);
 }

@@ -23,6 +23,7 @@ import useMmaArchive from '../hooks/useMmaArchive';
 import MmaSessionReview from './MmaSessionReview';
 import MmaFrameReview from './MmaFrameReview';
 import useMmaCamera from '../hooks/useMmaCamera';
+import useScreenAwake from '../hooks/useScreenAwake';
 import MmaDemo from './MmaDemo';
 import { useSkeletonPlayer } from './MmaFigure';
 import { createReadiness, readPose } from '../../lib/mmaReadiness';
@@ -96,6 +97,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
   const [reps, setReps] = useState(6);
   const [voice, setVoice] = useState(() => { try { return localStorage.getItem('shadow_monarch_coach_voice') !== '0'; } catch { return true; } });
   const [phase, setPhase] = useState('setup'); // setup calibrate demo countdown go result summary
+  useScreenAwake(phase !== 'setup' && phase !== 'summary');
   const [count, setCount] = useState(3);
   const [calib, setCalib] = useState(0);
   const [comboGuide, setComboGuide] = useState(true);
@@ -141,7 +143,8 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
   const [vote, setVote] = useState(NO_VOTE); // 👍/👎 sull'ultima ripetizione e colpi letti male
   const [votes, setVotes] = useState({}); // giudizi della serie (rep → voto): si vota anche dal riassunto
   const bag = useMmaBag({ stance, moves, labels: moves.map((id) => MOVES[id].num) });
-  const judgeRef = useRef(createComboJudge({ stance, templates }));
+  const judgeRef = useRef(null);
+  if (!judgeRef.current) judgeRef.current = createComboJudge({ stance, templates });
   const templatesRef = useRef(templates); templatesRef.current = templates;
   // nuovi esempi tuoi (da una combo riuscita, o tolti dopo "Il coach ha sbagliato"): salvati e subito in uso
   const applyTemplates = useCallback((t) => {
