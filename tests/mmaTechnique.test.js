@@ -7,6 +7,7 @@ import { MOVES, comboKeys } from '../src/data/mmaMoves.js';
 import { lessons } from '../src/mma/lessons.js';
 import { POSES, sampleKeys, timelineDuration } from '../src/mma/skeleton.js';
 import { rigPose } from '../src/mma/rig.js';
+import { studyMove } from '../src/mma/focus.js';
 
 const at = (k) => rigPose({ pose: POSES[k], poseKey: k });
 const B = at('base');
@@ -97,6 +98,33 @@ test('Nei colpi che girano, le anche partono prima delle spalle', () => {
     const a = rigPose(sampleKeys(keys, t0)), z = rigPose(sampleKeys(keys, t0 + dur)), q = rigPose(sampleKeys(keys, t0 + dur / 4));
     assert.ok((q.waist - a.waist) / (z.waist - a.waist) >= (q.chest - a.chest) / (z.chest - a.chest), id);
   }
+});
+
+test('Ordine di partenza: piede, bacino, spalle e per ultimo il braccio o la gamba. Nel jab prima il pugno', () => {
+  const line = (a, b) => Math.atan2(b.z - a.z, b.x - a.x) * 180 / Math.PI;
+  const leg = { rearKnee: 1, teep: 0, lowKick: 1, bodyKick: 1, headKick: 1, switchKick: 0 };
+  const arm = { jab: 0, cross: 1, hook: 0, rearHook: 1, uppercut: 0, rearUppercut: 1, bodyHook: 0, bodyCross: 1, leadElbow: 0, rearElbow: 1 };
+  for (const [id, i] of Object.entries({ ...leg, ...arm })) for (const study of [true, false]) {
+    const keys = study ? studyMove(id).keys : comboKeys([id]), h = keys.findIndex((k) => k.pose === MOVES[id].keys.find((m) => m.curve === 'out').pose);
+    const t0 = timelineDuration(keys.slice(0, h)), path = [], sum = [0, 0, 0, 0];
+    let prev;
+    for (let t = 0; t <= keys[h].move; t += 1) {
+      const p = rigPose(sampleKeys(keys, t0 + t)), s = p.sides[i];
+      const now = [p.sides[id in leg ? 1 - i : i].footAngle, line(p.sides[0].hip, p.sides[1].hip), line(p.sides[0].shoulder, p.sides[1].shoulder),
+        id in leg ? s.foot.clone().sub(s.hip) : s.hand.clone().sub(s.shoulder)];
+      if (prev) now.forEach((x, j) => { sum[j] += j === 3 ? x.distanceTo(prev[j]) : turn(x, prev[j]); });
+      prev = now; path.push([...sum]);
+    }
+    const [foot, hip, chest, limb] = sum.map((all, j) => all < 3 ? null : path.findIndex((x) => x[j] >= all / 2) / keys[h].move);
+    if (id === 'jab') { assert.ok(limb < hip - .05 && limb < chest - .05, 'jab: prima il pugno'); continue; }
+    const row = [foot, hip, chest, limb].filter((x) => x != null);
+    assert.ok(row.every((x, j) => !j || x > row[j - 1] + .02), `${id} ${row.map((x) => x.toFixed(2))}`);
+  }
+});
+
+test('Un tempo appena fuori da 0-1 per arrotondamento non fa sparire il braccio', () => {
+  for (const blend of [-3e-16, 1 - 1e-16, 1 + 3e-16]) for (const [from, to] of [['lowRear', 'bodyCross'], ['bodyKickChamber', 'bodyKick'], ['leadSet', 'jab']])
+    for (const s of rigPose({ pose: POSES[from], fromKey: from, poseKey: to, blend }).sides) assert.ok([...s.hand.toArray(), ...s.foot.toArray()].every(Number.isFinite), to);
 });
 
 test('Rotolamento: la testa passa sotto il gancio piegando le gambe, busto dritto', () => {

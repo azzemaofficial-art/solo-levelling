@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { BASE, POSES } from './skeleton.js';
+import { BASE, POSES, mixPose } from './skeleton.js';
 
 // Rotazioni di scena disegnate per le pose didattiche, mai ricavate dal
 // telefono. Assi del modello: x avanti, y alto, z verso il fianco anteriore.
@@ -30,6 +30,23 @@ const turns = {
   feint:[36,25,-12,-36,3], crouch:[20,16,-12,-30,0], levelChange:[17,16,-12,-29,0],
   doubleLeg:[10,14,-12,-22,0], floorBrace:[8,7,7,-12,0], sprawl:[4,5,5,-6,0],
 };
+// Parte che colpisce: [lato avanti, lato dietro].
+const strikes = {
+  arm:[['jab','hook','bodyHook','uppercut','leadElbow'],['cross','bodyCross','rearHook','rearUpper','rearElbow']],
+  leg:[['teep','switchKick'],['rearKnee','lowKick','bodyKick','headKick']],
+};
+// Catena del colpo: ogni parte fa lo stesso percorso, ma parte dopo quella che
+// la spinge. Piede, bacino, spalle e per ultimo il braccio o la gamba.
+// Nel jab il pugno parte per primo, senza preavviso, e il busto lo segue.
+const early = (b,n) => 1-(1-b)**n;
+function relay(key,blend) {
+  const b=clamp(blend); // gli arrotondamenti escono di un soffio da 0-1 e la potenza darebbe NaN
+  if (key==='jab') return {foot:b,hips:b**2,chest:b**2,limb:early(b,1.2)};
+  if (![...strikes.arm,...strikes.leg].some(side=>side.includes(key))) return {foot:b,hips:b,chest:b,limb:b};
+  // Le gambe pesano di più: con un ritardo maggiore la coscia scatterebbe.
+  const kick=strikes.leg.some(side=>side.includes(key));
+  return {foot:early(b,4),hips:early(b,2.2),chest:early(b,1.3),limb:b**(kick?1.6:2.5)};
+}
 const v = (x,y,z) => new Vector3(x,y,z);
 const rad = deg => deg*Math.PI/180;
 const clamp = t => Math.max(0,Math.min(1,t));
@@ -73,24 +90,27 @@ function stepOffset(key,lead) {
 }
 
 function solve({pose:p=BASE,poseKey='base',fromKey='base',blend=1}) {
-  const mix = (a,b) => a+(b-a)*blend;
-  const weight = (...names) => mix(+names.includes(fromKey),+names.includes(poseKey));
-  // Gli appoggi anticipano leggermente il bacino e il torace.
-  const driving=['cross','bodyCross','hook','bodyHook','rearHook','uppercut','rearUpper',
-    'leadElbow','rearElbow','lowKick','bodyKick','headKick','switchKick','rearKnee','teep'].includes(poseKey);
+  const weightAt = k => (...names) => {
+    const a=+names.includes(fromKey);
+    return a+(+names.includes(poseKey)-a)*k;
+  };
+  const weight = weightAt(blend);
+  const order = relay(poseKey,blend), pivot = weightAt(order.foot);
+  const kicking = strikes.leg.map(side=>side.includes(poseKey));
+  const footTurn = i => kicking[i] ? order.limb : order.foot;
+  const pace = [order.chest,order.hips,footTurn(0),footTurn(1),blend];
   const [chest,waist,frontFoot,backFoot,lateral] =
     (turns[poseKey]||turns.base).map((value,i)=>{
       const start=(turns[fromKey]||turns.base)[i];
-      const k=driving ? blend+[.35,.6,.8,.8,0][i]*blend*(1-blend) : blend;
-      return start+(value-start)*k;
+      return start+(value-start)*pace[i];
     });
   const ground = weight('floorBrace','sprawl');
   const footX = x => (x-164)*.73;
   const deep = clamp(((p.hl[1]+p.hr[1])/2-123)/15);
   const kickL = weight('teepChamber','teep','teepBack','check','checkLift','switchLift','switchKick','switchBack');
   const kickR = weight('lowKickChamber','lowKick','lowArc','bodyKickChamber','bodyKick','midArc','headKickChamber','headKick','highArc','kneeLift','rearKnee','kneeBack');
-  const frontTurn=weight('hook','bodyHook','leadElbow')+.65*weight('uppercut')+.5*weight('leadFold');
-  const rearTurn=weight('cross','bodyCross','rearHook','rearElbow','rearUpper')+.5*weight('crossBack','rearFold');
+  const frontTurn=pivot('hook','bodyHook','leadElbow')+.65*pivot('uppercut')+.5*pivot('leadFold');
+  const rearTurn=pivot('cross','bodyCross','rearHook','rearElbow','rearUpper')+.5*pivot('crossBack','rearFold');
   const wide=weight('kickStep','lowKickChamber','lowKick','lowArc');
   const change=weight('switchStep','switchLift','switchKick','switchBack');
   const lean=weight('slip','duckIn')-weight('duckOut');
@@ -103,8 +123,11 @@ function solve({pose:p=BASE,poseKey='base',fromKey='base',blend=1}) {
   pelvis.x = pelvis.x*(1-kickL-kickR)+.78*(supportX*kickL+(footX(BASE.ftl[0])+5*wide)*kickR)
     + 6*weight('teep','rearKnee')+3*weight('bodyKick','headKick','switchKick');
   pelvis.z=(13+6*wide)*kickR-13*kickL+3*(rearTurn-frontTurn)-4*lean+6*weight('sideStep')+12*weight('sideSet');
-  const legs=[1,-1].map(side=>{
-    const lead=side===1, foot=lead?p.ftl:p.ftr, lift=lead?kickL:kickR;
+  // La gamba che calcia lascia il caricamento quando il bacino è già girato.
+  const late = kicking.includes(true) ? mixPose(POSES[fromKey]||BASE,POSES[poseKey],order.limb) : p;
+  const legs=[1,-1].map((side,i)=>{
+    const lead=side===1, leg=kicking[i]?late:p, foot=lead?leg.ftl:leg.ftr, lift=lead?kickL:kickR;
+    const swing=kicking[i]?weightAt(order.limb):weight;
     const hipOffset=axis(waist).multiplyScalar(10*side);
     const rest=rad(turns.base[lead?2:3]), a=rad(lead?frontFoot:backFoot);
     const [x0,z0]=stepOffset(fromKey,lead),[x1,z1]=stepOffset(poseKey,lead);
@@ -121,13 +144,13 @@ function solve({pose:p=BASE,poseKey='base',fromKey='base',blend=1}) {
     const planted=12*Math.cos(arch/12);
     const ankle=v(footX((lead?BASE.ftl:BASE.ftr)[0])+x0+(x1-x0)*t+12*Math.cos(rest)-planted*Math.cos(a),
       6+12*Math.sin(arch/12)+stepLift, side*16+z0+(z1-z0)*t+12*Math.sin(rest)-planted*Math.sin(a));
-    const arc = lead ? weight('switchLift','switchBack','check') : weight('lowKickChamber','bodyKickChamber','headKickChamber','lowArc','midArc','highArc');
+    const arc = lead ? swing('switchLift','switchBack','check') : swing('lowKickChamber','bodyKickChamber','headKickChamber','lowArc','midArc','highArc');
     ankle.x+=lift*(pelvis.x+(foot[0]-164)*.91-ankle.x);
     ankle.y+=lift>0 ? Math.max(12*lift,193-foot[1]) : 0;
     ankle.z+=side*(arc*21-lift*9);
     const span = Math.hypot(ankle.x-pelvis.x-hipOffset.x,ankle.z-pelvis.z-hipOffset.z);
     if (lift<.1) pelvis.y=Math.min(pelvis.y,ankle.y+Math.sqrt(Math.max(1,85.9**2-span**2)));
-    const pitch=-(arch/12)*(1-lift)-.92*lift + (lead ? 2.4*weight('teep')+.8*weight('teepChamber')+1.7*weight('teepBack')+.72*weight('switchKick') : .72*weight('bodyKick','headKick','lowKick'));
+    const pitch=-(arch/12)*(1-lift)-.92*lift + (lead ? 2.4*swing('teep')+.8*swing('teepChamber')+1.7*swing('teepBack')+.72*swing('switchKick') : .72*swing('bodyKick','headKick','lowKick'));
     return {ankle,side,hipOffset,lift,stepLift,pitch};
   });
   const neck=v(p.neck[0]-(p.hl[0]+p.hr[0])/2, (p.hl[1]+p.hr[1])/2-p.neck[1],lateral)
@@ -242,20 +265,31 @@ export function rigPose(frame) {
   const rig=solve(frame);
   if (!frame.fromKey || !(frame.blend<1)) return rig;
   if ([frame.fromKey,frame.poseKey].every(k=>k==='floorBrace'||k==='sprawl')) return rig;
-  const from=armAxes(frame.fromKey), to=armAxes(frame.poseKey);
+  const axes=[frame.fromKey,frame.poseKey].map(armAxes);
   rig.sides.forEach((s,i)=>{
-    s.elbow.copy(s.shoulder).addScaledVector(arc(from[i][0],to[i][0],frame.blend),32);
-    s.hand.copy(s.elbow).addScaledVector(arc(from[i][1],to[i][1],frame.blend),36);
+    const hitting=strikes.arm[i].includes(frame.poseKey);
+    const k=hitting ? relay(frame.poseKey,frame.blend).limb : frame.blend;
     // Guida il polso nei diretti e nell'appoggio a terra. Due archi
     // separati alzavano il pugno e incrociavano i guanti nello sprawl.
-    const guided=i===0?['jab','leadBack','floorBrace']:['cross','crossBack','bodyCross','floorBrace'];
-    if (guided.includes(frame.poseKey) || guided.includes(frame.fromKey)) {
-      const offset=axes=>axes[i][0].clone().multiplyScalar(32).addScaledVector(axes[i][1],36);
-      const goal=offset(from).lerp(offset(to),frame.blend).add(s.shoulder);
+    const guided=(i===0?['jab','leadBack','floorBrace']:['cross','crossBack','bodyCross','floorBrace'])
+      .some(key=>key===frame.poseKey || key===frame.fromKey);
+    // Nei ganci e nei montanti il busto porta con sé il braccio piegato mentre
+    // gira. Nelle gomitate no: la mano resta alla tempia.
+    const [from,to]=axes.map((pose,j)=>{
+      if (!hitting || guided || frame.poseKey.endsWith('Elbow')) return pose[i];
+      const carried=new Quaternion().setFromAxisAngle(v(0,1,0),rad(rig.chest-turns[j?frame.poseKey:frame.fromKey][0]));
+      const [upper,fore,glove]=pose[i];
+      return [upper.clone().applyQuaternion(carried),fore.clone().applyQuaternion(carried),carried.multiply(glove)];
+    });
+    s.elbow.copy(s.shoulder).addScaledVector(arc(from[0],to[0],k),32);
+    s.hand.copy(s.elbow).addScaledVector(arc(from[1],to[1],k),36);
+    if (guided) {
+      const offset=([upper,fore])=>upper.clone().multiplyScalar(32).addScaledVector(fore,36);
+      const goal=offset(from).lerp(offset(to),k).add(s.shoulder);
       const pole=s.elbow.clone().sub(s.shoulder);
       [s.elbow,s.hand]=chain(s.shoulder,goal,pole,32,36);
     }
-    s.palm.set(0,0,1).applyQuaternion(from[i][2].clone().slerp(to[i][2],frame.blend));
+    s.palm.set(0,0,1).applyQuaternion(from[2].clone().slerp(to[2],k));
   });
   return rig;
 }

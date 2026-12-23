@@ -92,10 +92,10 @@ hand('doubleLeg','Le mani scendono ai lati, dietro le ginocchia. Solo con istrut
 hand('floorBrace sprawl','Palmi a terra sotto le spalle, braccia salde.');
 
 // Ordine di partenza di ogni tecnica: cosa si muove per primo e cosa arriva
-// per ultimo. Nei diretti parte il pugno, nei ganci e nei calci la base.
+// per ultimo. Nel jab parte il pugno, in tutti gli altri colpi la base.
 const chains={
   jab:['Parte il pugno {L}: è la prima cosa che si muove.','Il piede {R} spinge e il {L} mantiene la posizione.','La spalla {l} sale a coprire il mento.','Il pugno torna sulla stessa linea.'],
-  cross:['Il pugno {R} parte dritto dalla guancia.','Insieme il piede {R} gira sulla punta, tallone in fuori.','Anca e spalla {r} ruotano verso il bersaglio.','Il pugno torna alla guancia, il tallone in base.'],
+  cross:['Il piede {R} gira sulla punta, tallone in fuori.','Anca e spalla {r} ruotano verso il bersaglio.','Il pugno {R} parte dritto dalla guancia, per ultimo.','Il pugno torna alla guancia, il tallone in base.'],
   hook:['Il peso passa un poco sul piede {L}.','Il piede {L} gira sulla punta, tallone in fuori.','Anca e spalla {l} ruotano insieme: il braccio piegato è portato dal busto.','Il pugno torna alla tempia.'],
   rearHook:['Il peso resta al centro, pugno {R} alla guancia.','Il piede {R} gira sulla punta, tallone in fuori.','Anca e spalla {r} ruotano: il braccio piegato è portato dal busto.','Il pugno torna alla guancia.'],
   uppercut:['Scendi un poco piegando le ginocchia.','Spingi dal piede {L} e gira l’anca {l}.','Il pugno {L} sale per ultimo, palmo verso di te.','Torna in guardia alta.'],

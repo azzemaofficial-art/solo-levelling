@@ -14,6 +14,9 @@ test('Focus · quattro fermate, traiettoria tridimensionale e ritorno in guardia
     const {keys,peak,start,stop,back,total,marks,joint,side}=study;
     assert.ok(peak>=1 && start<stop && stop<back && back<total,id);
     assert.ok(back-stop>=300);
+    // «Gesto» si accende quando parte il braccio, non a colpo finito.
+    assert.equal(studyPhase(study,study.launch,'orthodox').name,'Gesto',id);
+    assert.ok(study.launch<stop-150,id);
     for(const stance of ['orthodox','southpaw']) marks.forEach((t,index)=>{
       const phase=studyPhase(study,t,stance);
       assert.equal(phase.index,index,id);
