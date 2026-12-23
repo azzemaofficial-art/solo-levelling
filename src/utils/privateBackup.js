@@ -1,6 +1,6 @@
 import { getFrames, repetitions, replayPhotoBlob, restoreReplayRecord, sessions } from '../../lib/mmaReplay.js';
 import { cameraReplay, reviewExcerpt } from '../../lib/archivedCamera.js';
-import { comboProgress, planReplayBackup, replayReceipt } from './replayBackup.js';
+import { comboProgress, planReplayBackup, replayReceipt, compressFrames, decodeDocument } from './replayBackup.js';
 import { readConnection } from './familyMenuLink.js';
 import { backupLiftCount } from './liftMemory.js';
 import { AURA_KEY } from '../../lib/mmaAura.js';
@@ -16,7 +16,7 @@ const recoveryVersionKey='solo_backup_recovery_version', recoveryVersion='4';
 const restorePendingKey='solo_backup_recover_pending';
 export { archiveKey };
 export const backupEvent='solo-private-backup-state';
-const encoder=new TextEncoder(), decoder=new TextDecoder();
+const encoder=new TextEncoder();
 const transient=['tg_sync','ls_version','auto_backup_meta','daily_restore_meta','archivio_verificato_v1','session_step','shop'];
 let state={phase:'idle'}, active, localSignature, replayDirty=true, queued=false, restoring=false;
 const allowed=()=>{
@@ -64,14 +64,15 @@ export async function comboReceipt(data) {
 async function inventory() {
   const docs=new Map(); let cursor='0',device;
   do {
-    const page=await call('indice',{cursor});
+    const page=await call('indice',{cursor,archiveAware:true});
     cursor=page.cursor; device=page.device; for (const entry of page.entries) docs.set(entry.name,entry);
   } while (cursor!=='0');
   return {docs,device};
 }
 async function upload(name,value,docs) {
   const binary=value instanceof Uint8Array;
-  const bytes=binary ? value : encoder.encode(JSON.stringify(value)), chunks=[];
+  const raw=binary ? value : encoder.encode(JSON.stringify(value)), chunks=[];
+  const bytes=name.startsWith('fotogrammi/') ? await compressFrames(raw) : raw;
   if (binary && bytes.length>1024*96000) throw new Error('Filmato troppo grande per la copia privata. Originale conservato sul dispositivo.');
   const part=i=>b64(bytes.subarray(96000*i,96000*(i+1)));
   for (let i=0;i<bytes.length;i+=96000) chunks.push(await digest(part(i/96000)));
@@ -96,7 +97,7 @@ async function download(hash,binary=false) {
   }
   const result=new Uint8Array(size); let off=0;
   for (const bytes of parts) {result.set(bytes,off); off+=bytes.length;}
-  return binary ? result.buffer : JSON.parse(decoder.decode(result));
+  return binary ? result.buffer : decodeDocument(result);
 }
 async function packFrames(record) {
   const saved=[];
@@ -242,7 +243,7 @@ async function synchronize(restore,force) {
   // già contenere un altro peso: conta la copia inviata, non la memoria live.
   const liftCount=backupLiftCount(data);
   const receipt=await comboReceipt(data).catch(()=>({}));
-  const stamp=({repCount,frameCount,pending,combo})=>{ try { localStorage.setItem(lastKey,JSON.stringify({at:Date.now(),liftCount,repCount,frameCount,pending,combo,...receipt})); } catch { /* la ricevuta locale può non avere spazio */ } };
+  const stamp=({repCount,frameCount,pending,combo,archived})=>{ try { localStorage.setItem(lastKey,JSON.stringify({at:Date.now(),liftCount,repCount,frameCount,pending,combo,archived,...receipt})); } catch { /* la ricevuta locale può non avere spazio */ } };
   const last=privateBackupState().saved;
   stamp({repCount:last?.repCount || 0,frameCount:last?.frameCount || 0,pending:null,combo:null});
   if (deferReplay) {

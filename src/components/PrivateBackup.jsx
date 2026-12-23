@@ -50,6 +50,7 @@ export default function PrivateBackup() {
         {status.saved.auraCount != null && <><br/>{status.saved.auraCount} prove combo · {status.saved.exampleCount} esempi personali</>}
         <br/>{status.saved.pending == null ? 'Replay da verificare' : <>{status.saved.repCount} replay con fotogrammi · {status.saved.frameCount} fotogrammi</>}</p>}
       {status.saved?.combo && <p><strong>Combo del {status.saved.combo.date} nel cloud</strong><br/>{comboSummary(status.saved.combo)}</p>}
+      {status.saved?.archived>0 && <p>{status.saved.archived} replay archiviati sul Mac in Filmati → Solo Levelling → Replay MMA. Le pose restano nel Cloud personale.</p>}
       <p>Salvataggio automatico attivo. Se sei offline, la copia riprende quando riapri con connessione.</p>
       <div className="mma-reference-options">
         <button type="button" disabled={waiting} onClick={()=>work(()=>syncPrivateBackup({force:true}))}>Salva ora</button>
