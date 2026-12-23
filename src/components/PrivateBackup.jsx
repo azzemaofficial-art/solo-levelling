@@ -3,6 +3,7 @@ import { sessions, repetitions } from '../../lib/mmaReplay.js';
 import { readCharacterProgress, progressRestoredEvent } from '../utils/progressRecovery.js';
 import { TRAINING_LOG_EVENT, readTrainingLog } from '../utils/trainingLog.js';
 import { xpNeededFor } from '../utils/xpLogic.js';
+import { comboSummary } from '../utils/replayBackup.js';
 import { archiveKey, backupEvent, disconnectPrivateBackup, pairPrivateBackup, privateBackupAllowed,
   privateBackupState, syncPrivateBackup } from '../utils/privateBackup.js';
 
@@ -44,10 +45,11 @@ export default function PrivateBackup() {
       <p>Collega una volta l’app che usi per allenarti. Recupera le copie disponibili e attiva il salvataggio automatico di personaggio, diario, pesi e replay.</p>
       <button type="submit" className="cut-primary" disabled={waiting || code.replace(/[-\s]/g,'').length!==20}>Collega e recupera</button>
     </form> : <>
-      {status.saved && <p><strong>Ultima copia confermata</strong> · {new Date(status.saved.at).toLocaleString('it-IT')}
+      {status.saved && <p><strong>Ultima copia del profilo</strong> · {new Date(status.saved.at).toLocaleString('it-IT')}
         {status.saved.liftCount != null && <><br/>{status.saved.liftCount} {status.saved.liftCount === 1 ? 'carico salvato' : 'carichi salvati'}</>}
         {status.saved.auraCount != null && <><br/>{status.saved.auraCount} prove combo · {status.saved.exampleCount} esempi personali</>}
-        <br/>{status.saved.repCount} replay · {status.saved.frameCount} fotogrammi</p>}
+        <br/>{status.saved.pending == null ? 'Replay da verificare' : <>{status.saved.repCount} replay con fotogrammi · {status.saved.frameCount} fotogrammi</>}</p>}
+      {status.saved?.combo && <p><strong>Combo del {status.saved.combo.date} nel cloud</strong><br/>{comboSummary(status.saved.combo)}</p>}
       <p>Salvataggio automatico attivo. Se sei offline, la copia riprende quando riapri con connessione.</p>
       <div className="mma-reference-options">
         <button type="button" disabled={waiting} onClick={()=>work(()=>syncPrivateBackup({force:true}))}>Salva ora</button>

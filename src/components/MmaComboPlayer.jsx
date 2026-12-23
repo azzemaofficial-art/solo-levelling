@@ -14,6 +14,26 @@ import AnimeScene from './AnimeScene';
 import { MOVES, comboKeys } from '../data/mmaMoves';
 import { LEVELS } from '../data/mmaCombos';
 import { localDateKey, logWorkout, readTrainingLog, unlogWorkout } from '../utils/trainingLog';
+import { backupEvent, privateBackupState, syncPrivateBackup } from '../utils/privateBackup.js';
+import { comboSummary } from '../utils/replayBackup.js';
+
+function ComboBackup() {
+  const [cloud,setCloud]=useState(privateBackupState);
+  useEffect(()=>{
+    const update=()=>setCloud(privateBackupState());
+    window.addEventListener(backupEvent,update);
+    return ()=>window.removeEventListener(backupEvent,update);
+  },[]);
+  const c=cloud.combo;
+  if (!cloud.paired || !c || (c.complete && new Date(c.at).toDateString()!==new Date().toDateString())) return null;
+  const waiting=cloud.phase==='pending' && !c.complete;
+  return <div className="mma-combo-backup" role="status">
+    <strong>Cloud · {c.date} · {c.complete ? 'Combo salvate' : waiting ? 'Copia in attesa' : 'Lascia aperta l’app'}</strong>
+    <span>{comboSummary(c)}</span>
+    {!c.complete && <progress aria-label="File delle combo nel cloud" value={c.films+c.frames} max={c.videos+c.total}/>}
+    {waiting && <button type="button" onClick={()=>void syncPrivateBackup({force:true})}>Riprova</button>}
+  </div>;
+}
 
 // Coach con camera: caricato solo quando serve (MediaPipe e giudice)
 const MmaComboTrainer = lazy(() => import('./MmaComboTrainer'));
@@ -183,6 +203,7 @@ export default function MmaComboPlayer({ phone, combo, learned, onLearned, onClo
   // Portal sul body: la sezione che lo contiene ha un'animazione di ingresso e su Safari
   // un elemento animato "cattura" i figli position:fixed (il player restava dentro la pagina).
   return createPortal(<div className="mma-combo" role="dialog" aria-modal="true" aria-label={`Combo ${combo.name}`}>
+    {!training && <ComboBackup/>}
     <header className="mma-combo-head">
       <button className="mma-combo-icon" onClick={onClose} aria-label="Torna alle combo"><ArrowLeft size={20} /></button>
       <div><small>COMBO · {LEVELS[combo.level].toUpperCase()}</small><h2>{combo.name}</h2></div>

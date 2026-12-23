@@ -1,5 +1,6 @@
 import { getFrames, repetitions, replayPhotoBlob, restoreReplayRecord, sessions } from '../../lib/mmaReplay.js';
 import { cameraReplay, reviewExcerpt } from '../../lib/archivedCamera.js';
+import { comboProgress, planReplayBackup, replayReceipt } from './replayBackup.js';
 import { readConnection } from './familyMenuLink.js';
 import { backupLiftCount } from './liftMemory.js';
 import { AURA_KEY } from '../../lib/mmaAura.js';
@@ -101,7 +102,7 @@ async function packFrames(record) {
   const saved=[];
   for (const frame of record.saved) {
     const blob=replayPhotoBlob(frame.photo);
-    if (frame.photo && !blob) throw new Error('Un fotogramma usa un formato non leggibile. La copia è in attesa.');
+    if (frame.photo && !blob) return null;
     saved.push({...frame,photo:blob ? {type:blob.type,base64:b64(new Uint8Array(await blob.arrayBuffer()))} : null});
   }
   return {id:record.id,saved,...(record.movie && {videoType:record.movie.type,videoBytes:record.movie.bytes.byteLength})};
@@ -225,7 +226,7 @@ async function synchronize(restore,force) {
   const deferReplay=!restore && activeCamera();
   if (deferReplay && sign===localSignature) {replayDirty=true;return;}
   if (!restore && !force && sign===localSignature) return;
-  publish({phase:'working',message:restore ? 'Cerco le copie e recupero i dati del tuo profilo…' : 'Salvo le modifiche nel cloud…'});
+  publish({phase:'working',combo:null,message:restore ? 'Cerco le copie e recupero i dati del tuo profilo…' : 'Salvo le modifiche nel cloud…'});
   const {docs,device}=await inventory();
   if (localStorage.getItem(deviceKey)!==device) throw new Error('Ricollega questo dispositivo al cloud personale.');
   // Prima del recupero conserva il punto locale senza spostare la versione
@@ -241,58 +242,67 @@ async function synchronize(restore,force) {
   // già contenere un altro peso: conta la copia inviata, non la memoria live.
   const liftCount=backupLiftCount(data);
   const receipt=await comboReceipt(data).catch(()=>({}));
-  const stamp=(repCount,frameCount)=>{ try { localStorage.setItem(lastKey,JSON.stringify({at:Date.now(),liftCount,repCount,frameCount,...receipt})); } catch { /* la ricevuta locale può non avere spazio */ } };
+  const stamp=({repCount,frameCount,pending,combo})=>{ try { localStorage.setItem(lastKey,JSON.stringify({at:Date.now(),liftCount,repCount,frameCount,pending,combo,...receipt})); } catch { /* la ricevuta locale può non avere spazio */ } };
   const last=privateBackupState().saved;
-  stamp(last?.repCount || 0,last?.frameCount || 0);
+  stamp({repCount:last?.repCount || 0,frameCount:last?.frameCount || 0,pending:null,combo:null});
   if (deferReplay) {
     localSignature=JSON.stringify(data); replayDirty=true;
-    publish({phase:'pending',message:'Progressi e diario salvati. Il backup dei replay riprende alla chiusura della camera.'});
+    publish({phase:'pending',combo:null,message:'Progressi e diario salvati. Il backup dei replay riprende alla chiusura della camera.'});
     return;
   }
-  let repCount=0,frameCount=0;
-  const movies=[];
-  for (const session of await sessions()) {
+  let historicalReps=0,historicalFrames=0;
+  const rows=[];
+  // Prima tutte le schede, anche quelle che IndexedDB restituisce per ultime.
+  for (const session of (await sessions()).sort((a,b)=>b.at-a.at)) {
     if (session.owner!==owner) continue;
     if (!session.historicalCamera) await upload('seduta/'+device+'/'+session.id,session,docs);
     for (const rep of await repetitions(session.id)) {
       if (rep.historicalCamera) {
         if (rep.notes?.length || rep.feedback || rep.rotationReview || rep.verdict!==rep.originalVerdict)
           await upload('ripetizione/'+device+'/'+rep.id,rep,docs);
-        repCount++; frameCount+=rep.count || 0; continue;
+        historicalReps++; historicalFrames+=rep.count || 0; continue;
       }
-      await upload('ripetizione/'+device+'/'+rep.id,rep,docs); repCount++;
-      const name='fotogrammi/'+rep.id;
-      if (!docs.has(name)) {
-        const record=await getFrames(rep.id);
-        if (!record || !Array.isArray(record.saved) || record.saved.length!==rep.count)
-          continue; // un replay rovinato non deve fermare gli altri
-        await upload(name,await packFrames(record),docs);
-      }
-      if (rep.videoType && !docs.has('filmato/'+rep.id)) movies.push(rep);
-      frameCount+=rep.count || 0;
+      await upload('ripetizione/'+device+'/'+rep.id,rep,docs);
+      rows.push(rep);
     }
   }
-  check();
-  stamp(repCount,frameCount);
-  // All skeletons and the diary are already safe before the larger uploads.
-  // Retry only absent chunks after network loss. Never send video via mma_train.
-  for (const [i,rep] of movies.entries()) {
+  const progress=()=>{
+    check();
+    const saved=replayReceipt(rows,docs), combo=comboProgress(rows,docs);
+    stamp({...saved,repCount:saved.repCount+historicalReps,frameCount:saved.frameCount+historicalFrames,combo});
+    return {combo,pending:saved.pending};
+  };
+  let current=progress();
+  const queue=planReplayBackup(rows,docs);
+  for (const [i,{rep,kind}] of queue.entries()) {
     if (activeCamera() && !restore) {
       replayDirty=true;
-      publish({phase:'pending',message:'Video sul dispositivo. Riprendo la copia privata quando chiudi la fotocamera.'});
+      publish({phase:'pending',...current,message:'Riprendo la copia dei replay quando chiudi la fotocamera.'});
       return;
     }
-    const movie=(await getFrames(rep.id))?.movie;
-    if (!movie?.bytes || movie.bytes.byteLength!==rep.videoBytes) continue;
-    publish({phase:'working',message:'Copia privata del video '+(i+1)+' di '+movies.length+'. Tieni aperta l’app.'});
-    await upload('filmato/'+rep.id,new Uint8Array(movie.bytes),docs);
+    const film=kind==='filmato';
+    publish({phase:'working',...current,message:'Copia privata · '+(film?'video':'fotogrammi')+' · file '+(i+1)+' di '+queue.length+'. Tieni aperta l’app.'});
+    const record=await getFrames(rep.id);
+    if (film) {
+      if (!record?.movie?.bytes || record.movie.bytes.byteLength!==rep.videoBytes) continue;
+      await upload('filmato/'+rep.id,new Uint8Array(record.movie.bytes),docs);
+    } else {
+      if (!Array.isArray(record?.saved) || record.saved.length!==rep.count) continue;
+      const packed=await packFrames(record);
+      if (packed) await upload('fotogrammi/'+rep.id,packed,docs);
+    }
+    current=progress();
   }
   if (restore) {
     localStorage.setItem(recoveryVersionKey,recoveryVersion);
     localStorage.removeItem(restorePendingKey);
   }
   localSignature=JSON.stringify(data);
-  publish({phase:'saved',message:recovered ? 'Recupero completato. I progressi e il diario sono aggiornati.' : 'Copia verificata nel cloud.',
+  if (current.pending) {
+    publish({phase:'pending',...current,message:'Replay incompleti nel cloud · '+current.pending+'. Riapri l’app sul dispositivo che li ha registrati e tocca «Salva ora».'});
+    return;
+  }
+  publish({phase:'saved',...current,message:recovered ? 'Recupero completato. I progressi e il diario sono aggiornati.' : 'Copia verificata nel cloud.',
     ...(restore && {recovered})});
 }
 export async function syncPrivateBackup({restore=false,force=false}={}) {
@@ -336,7 +346,7 @@ export async function pairPrivateBackup(code) {
 }
 export async function disconnectPrivateBackup() {
   await call('scollega'); localStorage.removeItem(deviceKey); localStorage.removeItem(restorePendingKey);
-  localSignature=null; publish({phase:'idle',message:'Backup disattivato su questo dispositivo.',recovered:0});
+  localSignature=null; publish({phase:'idle',combo:null,pending:0,message:'Backup disattivato su questo dispositivo.',recovered:0});
 }
 export function startPrivateBackup() {
   let timer, checkedDevice=false, localCheck, stopped=false;

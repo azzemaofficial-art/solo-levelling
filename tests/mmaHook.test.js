@@ -259,3 +259,106 @@ test('ricomparsa dello stesso braccio di profilo e nuovo quarto colpo restano di
   assert.ok(!sameProfilePass([...rows,newArm],hook,ev,1));
   assert.ok(!sameProfilePass([...rows,{...repeated,t:t+600}],hook,{...ev,peakT:t+600},1));
 });
+
+// Dopo il diretto il braccio sale, il gomito rimane sul lato di
+// partenza e il polso descrive un arco davanti alla linea delle spalle.
+function compactTrace(options={}) {
+  const {lead='L',mirror=false,step=80,scale=.24}=options;
+  const rows=trace({lead,mirror,step,scale}).slice(0,7);
+  const sign=(lead==='L'?1:-1)*(mirror?-1:1);
+  const j=lead==='L'?11:12, k=23-j;
+  for (const [width,ex,ey,wx,wy] of [
+    [.56,.38,.48,.34,.50],[.59,.48,.42,.45,.36],
+    [.60,.63,.01,.38,-.04],[.55,.47,-.02,.04,-.10],
+    [.47,.29,.03,-.21,-.05],[.43,.22,.03,-.25,-.03],
+    [.48,.36,.15,-.06,-.01],[.56,.54,.32,.28,.05],
+  ]) {
+    const points=structuredClone(rows[0].points);
+    const set=(id,x,y)=>{points[id]={x:.5+sign*scale*x,y:.38+scale*y,visibility:1};};
+    set(j,width/2,0);set(k,-width/2,0);set(j+2,ex,ey);set(j+4,wx,wy);
+    rows.push({points,t:step*rows.length});
+  }
+  return rows;
+}
+function withPair(rows,lead='L') {
+  const tracker=createHookTracker(lead);
+  const sign=Math.sign(rows[0].points[11].x-rows[0].points[12].x);
+  const arcs=[];
+  for(const row of rows) {
+    const arc=tracker.push(row,1,sign);
+    if(arc) arcs.push(...arc);
+    else tracker.pair(1);
+  }
+  return arcs;
+}
+test('gancio frontale corto dopo due diretti, conserva il calo di guardia e distingue il quarto colpo',()=>{
+  for(const lead of ['L','R']) for(const mirror of [true,false]) for(const step of [65,90,110]) {
+    const rows=compactTrace({lead,mirror,step,scale:.18});
+    const arc=withPair(rows,lead);
+    assert.deepEqual(arc.map(g=>g.kind),['straight','straight','hook']);
+    const [one,two,hook]=arc;
+    assert.equal(hook.projection,'compact');
+    assert.equal(hook.S,lead);
+    assert.equal(hook.peakT,rows[12].t);
+    assert.equal(two.guardDip.at,rows[7].t);
+    assert.ok(one.peakT<two.peakT && two.peakT<hook.peakT);
+    assert.equal(teachSample('hook',hook),null);
+    const four={...two,start:hook.end+30,peakT:hook.end+250,end:hook.end+400,guardDip:null};
+    const result=judgeSequence(['jab','cross','hook','cross'],[...arc,four]);
+    assert.ok(result.moves.every(m=>m.status==='ok'));
+    assert.equal(result.moves[1].issues[0].key,'guard');
+    assert.notEqual(result.grade,'perfect');
+    assert.equal(result.moves[3].gesture,four);
+  }
+});
+test('gancio corto dalla guardia alta senza richiedere o segnalare un abbassamento',()=>{
+  const rows=compactTrace();
+  for (const i of [7,8]) rows[i].points=rows[0].points;
+  const arc=withPair(rows);
+  assert.equal(arc.at(-1)?.projection,'compact');
+  assert.equal(arc[1].guardDip,undefined);
+  assert.equal(arc[2].checkLoadAt,undefined);
+  rows[8].points[15].y=.40;
+  assert.deepEqual(withPair(rows),[]);
+});
+test('ripresa rada, il diretto si distingue mentre il gomito davanti finisce il rientro',()=>{
+  const rows=compactTrace({step:100});
+  const set=(i,j,x,y)=>{rows[i].points[j]={x:.5+x*.24,y:.38+y*.24,visibility:1};};
+  set(5,13,.50,.22);set(5,14,-.38,-.16);set(5,16,-.10,-.27);
+  set(14,14,-.42,.09);set(14,16,-.22,-.13);
+  assert.equal(withPair(rows).at(-1)?.projection,'compact');
+  set(14,16,.02,-.18);
+  assert.deepEqual(withPair(rows),[]);
+  set(14,16,-.22,-.13);
+  set(5,16,-.10,-.05);
+  assert.deepEqual(withPair(rows),[]);
+});
+test('nessun gancio corto senza gomito alto, attraversamento, rotazione, continuità e rientro',()=>{
+  for(const mode of ['montante','gomito','solo polso','guardia','unico','spalle','salto','tempo','fine','coperto','diretto','jab']) {
+    const rows=compactTrace();
+    if(mode==='montante')for(const r of rows.slice(9,13))r.points[15].x=.55;
+    if(mode==='gomito')rows[9].points[13].y=.47;
+    if(mode==='solo polso')for(const r of rows.slice(10,13))r.points[13].x=.63;
+    if(mode==='guardia')for(const r of rows.slice(9))r.points=rows[0].points;
+    if(mode==='unico')rows[11].points[15].x=.53;
+    if(mode==='spalle')for(const r of rows)for(const j of [11,12])r.points[j].x=rows[0].points[j].x;
+    if(mode==='salto')rows.splice(10,1);
+    if(mode==='tempo')for(const r of rows.slice(9))r.t+=110;
+    if(mode==='fine')rows.pop();
+    if(mode==='coperto')rows[10].points[16].visibility=.13;
+    if(mode==='diretto')for(const i of [5,6])rows[i].points=rows[0].points;
+    if(mode==='jab')for(const i of [2,3])rows[i].points=rows[0].points;
+    assert.deepEqual(withPair(rows),[],mode);
+  }
+});
+test('rientro raccolto del gancio e diretto simultaneo, senza cancellare un nuovo pugno o un esempio personale',()=>{
+  const arc=withPair(compactTrace()), h=arc.at(-1);
+  const front={limb:'arm',kind:'strike',reason:'return',side:'lead',start:h.end-20,end:h.end+400,
+    peakT:h.end+180,reach:.20,elbowAngle:35,maxExt:.26,peakVec:[.18,.08]};
+  const rear={...front,side:'rear',start:h.end+30,reach:.5,peakVec:[.3,-.4]};
+  const count=(a,b)=>visibleGestures([], [...arc,a,b]).length;
+  assert.equal(count(front,rear),4);
+  for(const change of [{move:'jab'},{maxExt:.85},{start:h.end+50},{elbowAngle:null},{peakT:rear.peakT+150}])
+    assert.equal(count({...front,...change},rear),5);
+  assert.equal(count(front,{...rear,reach:.22}),5);
+});
