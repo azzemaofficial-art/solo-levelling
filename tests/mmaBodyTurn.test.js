@@ -96,7 +96,8 @@ test('rig 3D di ogni combo, segmenti rigidi e almeno un piede in appoggio',()=>{
     const keys=comboKeys(combo.moves);
     for(let t=0;t<timelineDuration(keys);t+=23) {
       const pose=rigPose(sampleKeys(keys,t));
-      assert.ok(Math.min(...pose.sides.map(s=>s.foot.y))<8,combo.id);
+      // in appoggio: la punta del piede (12 davanti alla caviglia, inclinata) tocca terra; vale anche sulle punte nello sprawl
+      assert.ok(Math.min(...pose.sides.map(s=>s.foot.y-12*Math.sin(Math.max(0,-s.pitch))))<8,combo.id);
       for(const s of pose.sides){
         for (const [a,b,size] of [['shoulder','elbow',32],['elbow','hand',36],['hip','knee',43],['knee','foot',43]]) {
           assert.ok(Math.abs(s[a].distanceTo(s[b])-size)<.001,combo.id+' '+a);

@@ -17,6 +17,8 @@ import MmaFrameReview from './MmaFrameReview';
 import MmaPreparationVideo from './MmaPreparationVideo';
 import MmaSourceFrame from './MmaSourceFrame';
 
+const VIDEO_PAUSE = 'Il video si è fermato. Riparto da solo appena torna, oppure continua con il timer.';
+
 export default function MmaMatStudio({ block, onClose, onFridayDone, onMark }) {
   const friday = Boolean(block.friday);
   const plan = block.friday || block.shadow || block.mat, archive = useMmaArchive();
@@ -78,7 +80,7 @@ export default function MmaMatStudio({ block, onClose, onFridayDone, onMark }) {
   function advance(now, skip = false) {
     if (rt.last == null) return;
     const delta = now-rt.last;
-    if (delta>2000) { rt.last=null; setPause('Il timer ha perso continuità. Riprendi quando sei pronto.'); return; }
+    if (delta>2000) { rt.last=null; setPause(withCamera ? VIDEO_PAUSE : 'Il timer ha perso continuità. Riprendi quando sei pronto.'); return; }
     rt.last=now;
     const old = rt.clock, next = advanceGuidedClock(plan.steps,old,delta,skip);
     const previous = plan.steps[old.index];
@@ -124,7 +126,7 @@ export default function MmaMatStudio({ block, onClose, onFridayDone, onMark }) {
       if (withCamera) {
         const video = camera.videoRef.current, now = performance.now();
         if (video && video.currentTime !== rt.videoTime) { rt.videoTime = video.currentTime; rt.videoAt = now; }
-        else if (now - rt.videoAt > 4000) { suspend('Il video si è fermato. Puoi ricollegare la camera o continuare con il timer.'); return; }
+        else if (now - rt.videoAt > 4000) { suspend(VIDEO_PAUSE); return; }
       }
       advance(performance.now());
     },200);
@@ -133,6 +135,18 @@ export default function MmaMatStudio({ block, onClose, onFridayDone, onMark }) {
     document.addEventListener('visibilitychange',hide); window.addEventListener('pagehide',pageHide);
     return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',pageHide);};
   },[view,pause,clock.ended,withCamera]);
+  // pausa causata dal video: quando l'immagine torna a muoversi per un secondo si riprende da soli
+  useEffect(()=>{
+    if (view!=='round' || pause!==VIDEO_PAUSE || !withCamera || review || showSource || busy) return;
+    let last = camera.videoRef.current?.currentTime, moving = 0;
+    const timer=setInterval(()=>{
+      const time = camera.videoRef.current?.currentTime;
+      moving = !document.hidden && time !== last ? moving+1 : 0;
+      last = time;
+      if (moving>=4) resume(true);
+    },250);
+    return ()=>clearInterval(timer);
+  },[view,pause,withCamera,review,showSource,busy]);
   function openCamera() { setWithCamera(true); setVisibility(''); camera.start('user'); }
   function start(useCamera) {
     if (rt.starting) return;

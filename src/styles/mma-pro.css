@@ -677,7 +677,8 @@
 .mma-chain-guide{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 12px;color:#e3effd;font:500 13px/1.4 system-ui;padding:12px 14px 5px;text-align:left}
 .mma-chain-guide b{color:#74f1d8}
 .mma-chain-guide b:nth-of-type(2){color:#d8afff}
-.mma-chain-guide b:last-of-type{color:#ffdc91}
+.mma-chain-guide b:nth-of-type(3){color:#ffdc91}
+.mma-chain-guide b:nth-of-type(4){color:#ffb0c4}
 .mma-chain-guide>span{display:flex;align-items:flex-start;min-height:2.8em}
 .mma-body-map{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;margin:8px 8px 0;background:#081726;border:1px solid #28425b;border-radius:12px;padding:4px 8px;gap:6px}
 .mma-body-map>svg{width:100%;margin:auto;max-height:160px}
@@ -762,3 +763,28 @@
 .mma-rhythm b{display:grid;place-items:center;flex:none;min-width:28px;height:28px;border-radius:50%;background:#213e50;color:#d9fffa}
 .mma-rhythm b.beat{background:#ffdf8a;color:#271c0b}
 .mma-rhythm small{display:block;color:#b9d1db;font-size:12px;line-height:1.45}
+
+/* Scheda della fase: tutto il corpo, la riga che conta adesso è accesa */
+.mma-study-sheet{display:grid;gap:6px;margin:10px 0 0;text-align:left}
+.mma-study-sheet>div{display:grid;grid-template-columns:62px minmax(0,1fr);gap:10px;align-items:start;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);opacity:.72;transition:opacity .25s,background .25s,border-color .25s}
+.mma-study-sheet>div.on{opacity:1;background:rgba(134,245,223,.12);border-color:rgba(134,245,223,.55)}
+.mma-study-sheet dt{font:700 12px/1.4 system-ui;letter-spacing:.04em;text-transform:uppercase;color:#86f5df}
+.mma-study-sheet>div:nth-child(2) dt{color:#d8afff}.mma-study-sheet>div:nth-child(3) dt{color:#ffdc91}.mma-study-sheet>div:nth-child(4) dt{color:#ffb0c4}
+.mma-study-sheet dd{margin:0;color:#e9f3ff;font:500 14px/1.4 system-ui}
+.mma-study-chain,.mma-combo-chain{text-align:left}
+.mma-study-chain{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(255,220,145,.07);border:1px solid rgba(255,220,145,.25)}
+.mma-study-chain b{display:block;color:#ffdc91;font:700 12px/1.4 system-ui;letter-spacing:.04em;text-transform:uppercase;margin-bottom:4px}
+.mma-study-chain ol,.mma-combo-chain{margin:0;padding-left:20px;color:#e9f3ff;font:500 14px/1.45 system-ui}
+.mma-combo-chain{margin:6px 0}
+.mma-study-chain li::marker,.mma-combo-chain li::marker{color:#ffdc91;font-weight:700}
+@media (prefers-reduced-motion:reduce){.mma-study-sheet>div{transition:none}}
+
+/* Correzioni del coach spiegate, dentro il Focus 3D */
+.mma-study-fixes{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(255,145,123,.07);border:1px solid rgba(255,145,123,.28);text-align:left}
+.mma-study-fixes summary{cursor:pointer;color:#ffb3a3;font:700 13px/1.4 system-ui;min-height:32px;display:flex;align-items:center}
+.mma-study-fixes>div{padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}
+.mma-study-fixes>div:first-of-type{margin-top:6px}
+.mma-study-fixes b{display:block;color:#ffe0d6;font:700 14px/1.4 system-ui}
+.mma-study-fixes p{margin:4px 0;color:#e2ecf8;font:500 13.5px/1.45 system-ui}
+.mma-study-fixes strong{color:#86f5df}
+.mma-study-fixes button{margin-top:4px;min-height:36px;padding:6px 12px;border-radius:10px;border:1px solid rgba(134,245,223,.5);background:rgba(134,245,223,.1);color:#86f5df;font:700 13px system-ui;cursor:pointer}

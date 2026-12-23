@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHookTracker, loweredAfterHook } from '../lib/mmaHook.js';
-import { judgeSequence, measured, teachSample } from '../lib/mmaComboJudge.js';
+import { createHookTracker, loweredAfterHook, sameProfilePass } from '../lib/mmaHook.js';
+import { judgeSequence, measured, teachSample, visibleGestures } from '../lib/mmaComboJudge.js';
 import { evidenceFor } from '../lib/mmaReviewFocus.js';
 import { rigPose } from '../src/mma/rig.js';
 import { comboKeys } from '../src/data/mmaMoves.js';
@@ -9,7 +9,7 @@ import { sampleKeys, timelineDuration } from '../src/mma/skeleton.js';
 
 // Sequenza sintetica frontale. Coordinate in lunghezze del busto rispetto
 // al centro delle spalle. Nessun dato di una ripresa personale.
-function trace({lead='L',mirror=false,step=90,low=false,offset=0,scale=.24}={}) {
+function trace({lead='L',mirror=false,step=90,low=false,projection,offset=0,scale=.24}={}) {
   const ready=[.43,.41,.19,-.12], back=[-.44,.41,-.19,-.12];
   const jab=[.17,.03,-.20,-.23], cross=[-.36,.02,-.06,-.18];
   const prepare=[.42,.43,.31,low ? .32 : -.11];
@@ -20,6 +20,20 @@ function trace({lead='L',mirror=false,step=90,low=false,offset=0,scale=.24}={}) 
     [.35,[.01,.07,-.32,-.13],back],[.31,[-.06,.08,-.41,-.16],back],
     [.4,[.14,.19,-.19,-.1],back],[.52,ready,back],[.58,ready,back],
   ];
+  if (projection) {
+    cross[3]=-.34;
+    poses[7]=[.55,[.52,.38,.53,.31],back];
+    if (projection==='profile') {
+      poses.splice(8,5,
+        [.34,[.01,.04,-.16,-.21],back],
+        [.07,[-.44,.04,-.64,-.22],back]);
+    } else {
+      poses.splice(8,3,
+        [.37,[-.035,.25,-.36,-.03],back],
+        [.34,[-.08,.27,-.45,-.03],back],
+        [.29,[-.13,.26,-.5,-.05],back]);
+    }
+  }
   const sign=(lead==='L'?1:-1)*(mirror?-1:1);
   const j=lead==='L'?11:12, k=23-j;
   return poses.map(([width,a,b],i)=>{
@@ -187,4 +201,61 @@ test('rientro lento del gancio richiede anche il ritorno di spalla e gomito',()=
   assert.equal(detect(rows).at(-1)?.kind,'hook');
   for(const row of rows.slice(14)) row.points[13].x=rows[9].points[13].x;
   assert.deepEqual(detect(rows),[]);
+});
+
+test('due proiezioni del gancio, entrambe le guardie e video specchiato',()=>{
+  for (const projection of ['profile','shoulder']) for (const lead of ['L','R']) {
+    for (const mirror of [true,false]) for (const step of [70,90,110]) {
+      const rows=trace({lead,mirror,projection,step,offset:-.08,scale:.19});
+      const found=detect(rows,lead);
+      assert.deepEqual(found.map(g=>g.kind),['straight','straight','hook']);
+      assert.deepEqual(found.map(g=>g.side),['lead','rear','lead']);
+      assert.equal(found.at(-1).projection,projection);
+      assert.ok(found.every(g=>g.start<=g.peakT && g.peakT<=g.end));
+      assert.ok(found.every(g=>g.speed==null && !measured('return',{gesture:g}) && !teachSample('hook',g)));
+      assert.ok(judgeSequence(['jab','cross','hook'],found).moves.every(m=>m.status==='ok'));
+    }
+  }
+});
+
+test('la proiezione non basta senza partenza, cambio di braccio o arco continuo',()=>{
+  for (const projection of ['profile','shoulder']) {
+    for (const mode of ['jab','diretto','inizio','guardia','gomito','rotazione','salto','coperto','tempo','fine']) {
+      const rows=trace({projection});
+      if(mode==='jab')for(const i of [2,3])rows[i].points=rows[0].points;
+      if(mode==='diretto')for(const i of [5,6])rows[i].points=rows[0].points;
+      if(mode==='inizio')rows.splice(0,2);
+      if(mode==='guardia')for(const row of rows.slice(7))row.points=rows[0].points;
+      if(mode==='gomito')for(const row of rows.slice(8))row.points[13].x=.58;
+      if(mode==='rotazione')for(const row of rows.slice(8))for(const j of [11,12])row.points[j].x=rows[0].points[j].x;
+      if(mode==='salto')rows.splice(8,1);
+      if(mode==='coperto')rows[8].points[14].visibility=.1;
+      if(mode==='tempo')for(const row of rows.slice(8))row.t+=120;
+      if(mode==='fine')rows.splice(projection==='profile'?9:11);
+      assert.deepEqual(detect(rows),[],projection+' '+mode);
+    }
+  }
+});
+
+test('una sovrapposizione successiva non cancella un gancio già concluso, un clinch durante il gesto sì',()=>{
+  const arc=detect(trace({projection:'profile'})), hook=arc.at(-1);
+  const filter=start=>visibleGestures(['jab','cross','hook'],[...arc,{kind:'clinch',start,end:start+500}]);
+  assert.ok(filter(hook.end+35).includes(hook));
+  assert.ok(!filter(hook.end-35).includes(hook));
+});
+
+test('ricomparsa dello stesso braccio di profilo e nuovo quarto colpo restano distinti',()=>{
+  const rows=trace({projection:'profile'}), hook=detect(rows).at(-1);
+  const t=hook.peakT+180;
+  const repeated={...rows.at(-1),t};
+  const ev={S:'L',kind:'strike',reason:'return',start:t,peakT:t,end:t+700};
+  assert.ok(sameProfilePass([...rows,repeated],hook,ev,1));
+  assert.ok(!sameProfilePass([...rows,repeated],hook,{...ev,move:'jab'},1));
+  assert.ok(!sameProfilePass([...rows,repeated],hook,{...ev,reason:'again'},1));
+  const guard={...rows[0],t:t-90};
+  assert.ok(!sameProfilePass([...rows,guard,repeated],hook,ev,1));
+  const newArm=structuredClone(repeated);
+  newArm.points[15].y+=.09;
+  assert.ok(!sameProfilePass([...rows,newArm],hook,ev,1));
+  assert.ok(!sameProfilePass([...rows,{...repeated,t:t+600}],hook,{...ev,peakT:t+600},1));
 });

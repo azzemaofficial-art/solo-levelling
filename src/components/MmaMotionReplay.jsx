@@ -6,6 +6,8 @@ import { chainNotes } from '../../lib/mmaChainReview';
 import { pointStatus } from '../../lib/mmaFraming';
 import { sampleKeys } from '../mma/skeleton';
 import { MOVES, comboKeys } from '../data/mmaMoves';
+import MmaCorrectionGuide from './MmaCorrectionGuide';
+import MmaSkeletonLayer from './MmaSkeletonLayer';
 import MmaAnimeFigure from './MmaAnimeFigure';
 import Rig from './MmaLazyRig';
 
@@ -49,8 +51,6 @@ function bodyBox(frames,aspect,mirrored) {
 
 const edges=[[11,23],[12,24],[11,13],[13,15],[12,14],[14,16],[23,25],[24,26],[25,27],[26,28],
   [27,29],[28,30],[29,31],[30,32],[11,12],[23,24]];
-const color=(a,b)=>a===11 && b===12 ? '#ffd57a' : a===23 && b===24 ? '#d398ff' : b%2 ? '#6de2d3' : '#b8a4ff';
-
 function BodyLines({ frame, mirrored, aspect, reference=false, issue, focus=1 }) {
   // Conserva il rapporto originale fra x e y anche quando la ripresa è verticale.
   const h=Math.min(210,330/aspect), w=h*aspect;
@@ -64,17 +64,13 @@ function BodyLines({ frame, mirrored, aspect, reference=false, issue, focus=1 })
   const center=hipA && hipB && [(hipA[0]+hipB[0])/2,(hipA[1]+hipB[1])/2];
   const unit=Math.max(.33,Math.min(1,h*.0028));
   return <g opacity={reference ? .28 : 1} strokeLinecap="round">
-    {edges.map(([a,b])=>{
+    {reference ? edges.map(([a,b])=>{
       const p=xy(a), q=xy(b);
-      if (!p || !q) return null;
-      const axis=b===12 || (b===24 && a===23) || b>=31;
-      return <line key={a+'-'+b} x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]}
-        stroke={reference?'#e1f3fc':color(a,b)} strokeWidth={unit*(axis?2.3:1.55)} strokeDasharray={reference?'3 4':undefined}/>;
-    })}
-    {[0,11,12,13,14,15,16,23,24,25,26,27,28,29,30,31,32].map(id=>{
-      const p=xy(id);
-      return p && <circle key={id} cx={p[0]} cy={p[1]} r={unit*(id===0?2.7:id>28?1.15:1.9)} fill={id===15 || id===16?'#ffcd90':'#e9ffff'}/>;
-    })}
+      return p && q && <line key={a+'-'+b} x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]}
+        stroke="#e1f3fc" strokeWidth={unit*1.6} strokeDasharray="3 4"/>;
+    }) : <g transform={`translate(${170-w/2} ${110-h/2})`}>
+      <MmaSkeletonLayer points={frame?.points} width={w} height={h} mirrored={mirrored}/>
+    </g>}
     {!reference && target.map(id=>{
       const p=xy(id);
       return p && <circle key={'focus'+id} cx={p[0]} cy={p[1]} r={unit*(id>=29?4.6:7)}
@@ -106,6 +102,7 @@ export default function MmaMotionReplay({ replay, combo, stance, mirrored, start
   const [speed,setSpeed]=useState(.3);
   const [overlay,setOverlay]=useState(false);
   const [time,setTime]=useState(start);
+  const [picked,setPicked]=useState(replay.startMark);
   const elapsed=useRef(start);
   useEffect(()=>{
     if (!playing || !timing) return;
@@ -139,9 +136,13 @@ export default function MmaMotionReplay({ replay, combo, stance, mirrored, start
   const move=MOVES[combo.moves[pose.tag]];
   const h=Math.min(210,330/aspect), w=h*aspect;
   const photo=photos?.get(Math.round(frames[index].t-timing.first));
-  const issue=!missing && marks.filter(m=>Math.abs(frames[index].t-m.t)<=180)
-    .sort((a,b)=>Math.abs(frames[index].t-a.t)-Math.abs(frames[index].t-b.t))[0];
-  function seek(i) {
+  // Più osservazioni possono riferirsi allo stesso picco. Conserva quella
+  // scelta esplicitamente finché il replay rimane fermo in quel punto.
+  const issue=!missing && (!playing && picked && Math.abs(frames[index].t-picked.t)<=180 ? picked :
+    marks.filter(m=>Math.abs(frames[index].t-m.t)<=180)
+      .sort((a,b)=>Math.abs(frames[index].t-a.t)-Math.abs(frames[index].t-b.t))[0]);
+  function seek(i,mark) {
+    setPicked(mark);
     setPlaying(false);
     elapsed.current=frames[i].t-timing.first;
     setTime(elapsed.current);
@@ -177,15 +178,16 @@ export default function MmaMotionReplay({ replay, combo, stance, mirrored, start
     </div>
     {notes.length>0 && <div className="mma-observed-chain"><strong>Nel tuo video · {MOVES[moves[selectedPeak.i].id].name}</strong>{notes.map(n=><p key={n}>{n}</p>)}</div>}
     {issue && <p className="mma-replay-tip">{issue.text}</p>}
+    {issue?.key && <MmaCorrectionGuide stance={stance} key={marks.indexOf(issue)} issue={issue} moveId={issue.moveId} onInspect={()=>setPlaying(false)}/>}
     <div className="mma-replay-controls">
       <button aria-label="Fotogramma precedente" disabled={!index} onClick={()=>seek(index-1)}><SkipBack/></button>
-      <button aria-label={playing?'Pausa replay':'Riproduci replay'} onClick={()=>setPlaying(v=>!v)}>{playing?<Pause/>:<Play/>}</button>
+      <button aria-label={playing?'Pausa replay':'Riproduci replay'} onClick={()=>{setPicked(null);setPlaying(v=>!v);}}>{playing?<Pause/>:<Play/>}</button>
       <button aria-label="Fotogramma successivo" disabled={index>=frames.length-1} onClick={()=>seek(index+1)}><SkipForward/></button>
       <input type="range" min="0" max={frames.length-1} value={index} aria-label="Fotogramma del replay" onChange={e=>seek(Number(e.target.value))}/>
     </div>
     <div className="mma-replay-actions">
       {[.3,.5,1].map(s=><button key={s} onClick={()=>setSpeed(s)} aria-pressed={speed===s}>{String(s).replace('.',',')}×</button>)}
-      {marks.map((m,i)=><button key={i} onClick={()=>{setView('Insieme');seek(nearestFrame(frames,m.t));}}>
+      {marks.map((m,i)=><button type="button" key={i} aria-pressed={!playing && issue===m} onClick={()=>{setView('Insieme');seek(nearestFrame(frames,m.t),m);}}>
         {marks.length===1?'Vedi correzione':'Correzione '+(i+1)}</button>)}
       <button aria-pressed={overlay} onClick={()=>{if(view==='Camera')setView('Insieme');setOverlay(v=>!v);}}>Sovrapponi inizio</button>
     </div>
@@ -194,7 +196,7 @@ export default function MmaMotionReplay({ replay, combo, stance, mirrored, start
         if(audible){setAudible(false);return;}
         click.current=rhythmClicker();
         if (!click.current) { setMuted(true);return; }
-        setMuted(false);setAudible(true);elapsed.current=Math.max(0,beats[0].ms-300);
+        setPicked(null);setMuted(false);setAudible(true);elapsed.current=Math.max(0,beats[0].ms-300);
         setTime(elapsed.current);setPlaying(true);
       }}>{audible?'Spegni i battiti':'Ascolta il tuo ritmo'}</button>
       <div>{beats.map(b=><React.Fragment key={b.i}>

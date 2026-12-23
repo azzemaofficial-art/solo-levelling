@@ -1,74 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { pointStatus } from '../../lib/mmaFraming.js';
-import { watchCameraPreview } from '../../lib/cameraPreview.js';
-import { createPoseChannel, analysisInterval } from '../../lib/mmaPoseChannel.js';
+import { drawSkeleton } from '../../lib/mmaSkeletonDrawing.js';
+import { createCameraRecovery, watchCameraPreview } from '../../lib/cameraPreview.js';
+import { createPoseChannel, analysisInterval, waitingSince } from '../../lib/mmaPoseChannel.js';
 import { startupWait } from '../../lib/mmaPoseStartup.js';
 import { createFrameSync, createPoseView, SYNC, toImagePoint as mapToImage } from '../../lib/poseView.js';
-const CONNECTIONS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32],[15,19],[16,20]];
-// lato sinistro del corpo turchese, destro viola: capisci subito quale braccio ha visto
 const LITE_ONLY = 'shadow_monarch_pose_lite_only'; // questo telefono non regge il modello full
 // lato lungo dell'immagine passata al modello: MediaPipe la riduce comunque a 256 px intorno al
 // corpo, quindi 640 non perde dettaglio e costa meno della piena risoluzione da copiare e caricare
 const ANALYSIS_SIDE = 640;
 // se copiare un fotogramma costa più di così (ms, in media) il telefono fatica: si torna al video in diretta
 const HEAVY_COPY_MS = 8;
-const LEFT = [11,13,15,19,23,25,27,29,31], RIGHT = [12,14,16,20,24,26,28,30,32];
-const sideColor = (a, b) => (a===11 && b===12 ? '255,213,122' : a===23 && b===24 ? '211,152,255' : LEFT.includes(a) && LEFT.includes(b) ? '109,226,211' : RIGHT.includes(a) && RIGHT.includes(b) ? '184,164,255' : '224,240,255');
-function drawSkeleton(ctx, points, W, H) {
-  if (!points?.length) return;
-  const lw = Math.max(3, W / 160);
-  ctx.lineCap = 'round';
-  // visibilità già sfumata (lib/poseView.js): le linee svaniscono piano invece di lampeggiare.
-  // Il bagliore è una seconda linea larga e trasparente: shadowBlur a 60 Hz rallenta l'iPhone.
-  for (const glow of [true, false]) {
-    for (const [a,b] of CONNECTIONS) {
-      const A = points[a], B = points[b];
-      if (!A || !B) continue;
-      const vis = Math.min(A.visibility ?? 1, B.visibility ?? 1);
-      const k = Math.min(1, Math.max(0, (vis - .3) / .35));
-      if (k <= 0) continue;
-      // punto stimato ma coperto (tre quarti) → tratteggiato e più tenue
-      const hidden = vis < .55;
-      if (glow && hidden) continue;
-      ctx.setLineDash(!glow && hidden ? [lw * 1.5, lw * 1.5] : []);
-      ctx.strokeStyle = `rgba(${sideColor(a, b)},${(glow ? .22 : hidden ? .45 : .9) * k})`;
-      ctx.lineWidth = glow ? lw * 2.6 : lw;
-      ctx.beginPath(); ctx.moveTo(A.x * W, A.y * H); ctx.lineTo(B.x * W, B.y * H); ctx.stroke();
-    }
-  }
-  ctx.setLineDash([]);
-  for (const i of [0,11,12,13,14,15,16,23,24,25,26,27,28,29,30,31,32]) {
-    const p = points[i]; if (!p) continue;
-    const k = Math.min(1, Math.max(0, ((p.visibility ?? 1) - .3) / .35)); if (k <= 0) continue;
-    const r = i === 0 ? lw * 2.4 : i === 15 || i === 16 ? lw * 1.9 : lw * 1.1;
-    ctx.globalAlpha = k;
-    ctx.beginPath(); ctx.arc(p.x * W, p.y * H, r, 0, Math.PI*2);
-    ctx.fillStyle = i === 15 || i === 16 ? '#ffcf99' : i === 0 ? 'rgba(224,240,255,.35)' : '#e0fff7'; ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-  // Riferimenti visivi nello stesso fotogramma, senza estrapolare gli
-  // appoggi coperti. Le linee di spalle e anche mantengono i colori del 3D.
-  const clear=i=>pointStatus(points[i])==='clear';
-  const ring=(p,r,color)=>{
-    ctx.beginPath(); ctx.arc(p.x*W,p.y*H,r*lw,0,Math.PI*2);
-    ctx.lineWidth=lw*.9;ctx.strokeStyle='#071525cc';ctx.stroke();
-    ctx.lineWidth=lw*.48;ctx.strokeStyle=color;ctx.stroke();
-  };
-  if ([11,12,23,24].every(clear)) {
-    const mid=i=>({x:(points[i].x+points[i+1].x)/2,y:(points[i].y+points[i+1].y)/2});
-    const top=mid(11), hips=mid(23);
-    ctx.beginPath();ctx.moveTo(top.x*W,top.y*H);ctx.lineTo(hips.x*W,hips.y*H);
-    ctx.lineWidth=.55*lw;ctx.strokeStyle='#f8faff99';ctx.stroke();
-    ring(hips,2.1,'#e1b6ff');
-  }
-  for(const i of [0,1]) {
-    if (clear(15+i) && clear(13+i)) ring(points[15+i],2.65,'#ffda9d');
-    if (![27+i,29+i,31+i].every(clear)) continue;
-    const a=points[29+i],b=points[31+i];
-    if (Math.hypot((a.x-b.x)*W,(a.y-b.y)*H)<5*lw) continue;
-    ring(a,1.9,'#ff9b81'); ring(b,1.8,'#ffffff');
-  }
-}
 // camera frontale specchiata via CSS (transform: scaleX(-1)) dai componenti
 const mirroredOf = (el) => { try { const tr = getComputedStyle(el).transform; return Boolean(tr && tr !== 'none' && new DOMMatrixReadOnly(tr).a < 0); } catch { return false; } };
 const clamp01 = (v) => Math.min(1, Math.max(0, Number(v) || 0));
@@ -97,7 +38,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
   const bindPreview = useCallback(() => {
     const r = runtime.current;
     r.preview?.close();
-    r.preview = videoRef.current && r.stream ? watchCameraPreview(videoRef.current,r.stream,setPreviewState) : null;
+    r.preview = videoRef.current && r.stream ? watchCameraPreview(videoRef.current,r.stream,state=>{ setPreviewState(state); if (state==='stalled') void r.recover?.(); }) : null;
   }, []);
   const attachVideo = useCallback(node => {
     videoRef.current = node;
@@ -112,7 +53,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
     r.channel?.stop(); r.stream?.getTracks().forEach(t => t.stop());
     // tele a misura zero: Safari libera subito la memoria (altrimenti la tiene fino al garbage collector)
     r.ring?.forEach((s) => { s.canvas.width = 0; s.canvas.height = 0; });
-    r.channel = null; r.stream = null; r.ring = null; r.vfc = null; r.vfcVideo = null;
+    r.channel = null; r.stream = null; r.recover = null; r.ring = null; r.vfc = null; r.vfcVideo = null;
     if (videoRef.current) videoRef.current.srcObject = null;
   }, []);
   const stop = useCallback(() => { release(); setFresh(false); setPreviewState(''); setStatus('idle'); }, [release]);
@@ -128,11 +69,21 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
     const mobile = window.matchMedia?.('(pointer: coarse)').matches || /iPhone|iPad|Android/i.test(navigator.userAgent);
     let interval = minInterval, cost = 0;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: mobile ? 640 : 960 }, height: { ideal: mobile ? 480 : 720 }, frameRate: { ideal: 30, max: 30 } } });
+      const open = () => navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: mobile ? 640 : 960 }, height: { ideal: mobile ? 480 : 720 }, frameRate: { ideal: 30, max: 30 } } });
+      const stream = await open();
       if (!current()) { stream.getTracks().forEach(t => t.stop()); return; }
-      r.stream = stream;
-      bindPreview();
-      stream.getVideoTracks()[0].addEventListener('ended', () => fail('La fotocamera si è disconnessa. Riaprila per continuare.'));
+      const use = next => {
+        const old = r.stream;
+        r.stream = next;
+        old?.getTracks().forEach(t => t.stop());
+        bindPreview();
+        next.getVideoTracks()[0].addEventListener('ended', async () => {
+          if (r.stream === next && !await r.recover?.()) fail('La fotocamera si è disconnessa. Riaprila per continuare.');
+        });
+      };
+      // immagine congelata o traccia chiusa da iOS: si riapre la camera da sola, il modello resta carico
+      r.recover = createCameraRecovery({ open, replace: use, isCurrent: current });
+      use(stream);
       setStatus('loading');
       let analyzing = true;
       function analysisFailed(message) {
@@ -156,7 +107,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
       }
       waitForModel();
       let busy = false, busySince = 0, lastSentT = -Infinity, upgradeReady = false, swapping = false;
-      const view = createPoseView({staleMs:SYNC.liveAfter}), sync = createFrameSync();
+      const view = createPoseView({staleMs:SYNC.liveAfter,quickArms:mobile}), sync = createFrameSync();
       // nastro degli ultimi fotogrammi della camera (copie a piena risoluzione), per mostrarli in ritardo
       const ring = r.ring = [];
       let ringW = 0, ringH = 0, head = -1, latest = null, lastT = -Infinity;
@@ -249,7 +200,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
       // nuovo fotogramma della camera
       const capture = (t) => {
         const video = videoRef.current;
-        if (document.hidden || !video || video.paused || video.readyState < 2 || !(t > lastT)) return;
+        if (document.hidden || !video || r.preview?.canRead()===false || video.paused || video.readyState < 2 || !(t > lastT)) return;
         if (!video.videoWidth || !video.videoHeight) return;
         const scale = mobile ? Math.min(1, ANALYSIS_SIDE / Math.max(video.videoWidth, video.videoHeight)) : 1;
         const w = Math.round(video.videoWidth * scale), h = Math.round(video.videoHeight * scale);
@@ -276,6 +227,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
         const cb = (now, meta) => {
           if (!analyzing || !current() || r.vfcVideo !== video) return;
           r.vfc = video.requestVideoFrameCallback(cb); lastVfcAt = performance.now();
+          r.preview?.presented();
           const wasPolling = polling;
           polling = false;
           lastVideoTime = video.currentTime;
@@ -334,6 +286,7 @@ export default function useMmaCamera(onFrame, { minInterval = 80, canSwap, overl
         updateFresh(now);
         if (document.hidden) return;
         if (now - lastLoopAt > 500) lastVfcAt = now; // tornati dallo sfondo: non è un blocco
+        busySince = waitingSince(busySince, lastLoopAt, now);
         lastLoopAt = now;
         if (video && typeof video.requestVideoFrameCallback === 'function' && r.vfcVideo !== video) watchVideo(video);
         if (video && (!video.requestVideoFrameCallback || (!video.paused && now - lastVfcAt > 1000))) polling = true;

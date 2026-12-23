@@ -15,7 +15,7 @@ const pose = (over) => ({ ...BASE, ...over });
 
 // Posture di partenza abbassata (montanti, colpi al corpo, schivate)
 const DIP = { head: [165, 50], neck: [163, 72], sl: [176, 87], sr: [154, 87], hl: [172, 127], hr: [157, 127], kl: [192, 162], kr: [134, 161] };
-const LOW = { head: [168, 58], neck: [166, 80], sl: [178, 95], sr: [156, 95], hl: [173, 130], hr: [158, 130], kl: [194, 165], kr: [136, 163] };
+const LOW = { head: [168, 66], neck: [166, 88], sl: [178, 103], sr: [156, 103], hl: [173, 138], hr: [158, 138], kl: [196, 168], kr: [135, 166] };
 const REAR_SWING = { sr: [150, 83], er: [124, 98], fr: [110, 80] }; // braccio dietro che bilancia i calci
 
 export const POSES = {
@@ -27,12 +27,12 @@ export const POSES = {
   hookLoad: pose({ sl: [176, 82], el: [202, 96], fl: [206, 72] }),
   hook: pose({ head: [166, 46], neck: [164, 67], sl: [170, 79], el: [203, 71], fl: [216, 63], hl: [170, 122], ftl: [209, 192] }),
   rearHook: pose({ head: [168, 45], neck: [166, 66], sr: [161, 80], er: [197, 73], fr: [211, 64], hr: [165, 123], kr: [146, 158], ftr: [124, 190] }),
-  upperLoad: pose({ ...DIP, el: [187, 116], fl: [192, 100], er: [138, 110], fr: [150, 64] }),
+  upperLoad: pose({ ...DIP, el: [187, 113], fl: [189, 86], er: [138, 110], fr: [150, 64] }),
   uppercut: pose({ head: [165, 44], sl: [176, 80], el: [199, 90], fl: [214, 50] }),
-  rearUpperLoad: pose({ ...DIP, er: [150, 118], fr: [170, 103], el: [190, 112], fl: [184, 66] }),
+  rearUpperLoad: pose({ ...DIP, er: [150, 114], fr: [168, 88], el: [190, 112], fl: [184, 66] }),
   rearUpper: pose({ head: [168, 45], sr: [161, 80], er: [188, 94], fr: [207, 53], hr: [165, 123], ftr: [122, 190] }),
-  bodyHook: pose({ ...LOW, el: [203, 110], fl: [216, 103], er: [136, 114], fr: [148, 72] }),
-  bodyCross: pose({ ...LOW, head: [172, 58], sr: [166, 94], er: [207, 106], fr: [248, 112], el: [192, 120], fl: [186, 74], hr: [166, 130], kr: [146, 163], ftr: [124, 190] }),
+  bodyHook: pose({ ...LOW, el: [203, 113], fl: [216, 104], er: [136, 122], fr: [148, 80] }),
+  bodyCross: pose({ ...LOW, head: [172, 66], sr: [166, 102], er: [207, 109], fr: [248, 112], el: [192, 128], fl: [186, 82], hr: [166, 138], kr: [146, 167], ftr: [124, 190] }),
   // gomiti e clinch
   leadElbow: pose({ head: [166, 45], sl: [176, 80], el: [211, 64], fl: [185, 56] }),
   rearElbow: pose({ head: [168, 45], sr: [163, 80], er: [209, 66], fr: [183, 58], hr: [165, 123], ftr: [122, 190] }),
@@ -42,37 +42,37 @@ export const POSES = {
   teepChamber: pose({ head: [158, 44], neck: [159, 66], hl: [174, 121], kl: [208, 119], ftl: [205, 159] }),
   teep: pose({ head: [152, 46], neck: [155, 68], sl: [170, 82], hl: [176, 120], kl: [222, 120], ftl: [271, 122] }),
   lowKickChamber: pose({ head: [160, 45], neck: [160, 67], hr: [165, 122], kr: [181, 146], ftr: [168, 178], er: [128, 92], fr: [138, 72] }),
-  lowKick: pose({ ...REAR_SWING, head: [156, 47], neck: [158, 68], hr: [168, 122], kr: [206, 152], ftr: [247, 168] }),
+  lowKick: pose({ ...REAR_SWING, head: [156, 47], neck: [158, 68], hr: [168, 122], kr: [214, 135], ftr: [262, 149] }),
   bodyKickChamber: pose({ head: [158, 46], neck: [159, 67], hr: [166, 121], kr: [193, 128], ftr: [173, 160], er: [127, 95], fr: [132, 76] }),
   bodyKick: pose({ ...REAR_SWING, head: [152, 48], neck: [156, 69], hr: [170, 120], kr: [211, 114], ftr: [265, 110] }),
   headKickChamber: pose({ head: [154, 48], neck: [157, 69], hr: [168, 120], kr: [197, 112], ftr: [183, 140], er: [124, 98], fr: [128, 80] }),
-  headKick: pose({ ...REAR_SWING, head: [146, 52], neck: [152, 72], sl: [168, 86], el: [182, 112], fl: [178, 70], hr: [172, 118], kr: [215, 92], ftr: [263, 57] }),
+  headKick: pose({ ...REAR_SWING, head: [146, 52], neck: [152, 72], sl: [168, 86], el: [182, 112], fl: [178, 70], hr: [172, 118], kr: [210, 80], ftr: [245, 30] }),
   switchStep: pose({ kl: [161, 160], ftl: [150, 193], kr: [172, 158], ftr: [191, 193] }),
   switchKick: pose({ head: [152, 48], neck: [156, 69], el: [176, 110], fl: [170, 76], hl: [174, 120], kl: [213, 114], ftl: [267, 110], kr: [170, 158], ftr: [188, 193] }),
   // difesa
-  check: pose({ head: [161, 44], el: [186, 104], fl: [179, 55], kl: [201, 134], ftl: [209, 168] }),
+  check: pose({ head: [161, 44], el: [186, 104], fl: [179, 55], kl: [201, 106], ftl: [209, 140] }), // ginocchio sale fin quasi al gomito: niente buco
   slip: pose({ head: [175, 55], neck: [171, 75], sl: [183, 89], sr: [161, 89], el: [195, 115], fl: [189, 69], er: [143, 109], fr: [155, 65], hl: [174, 125], hr: [158, 125], kl: [195, 161] }),
-  roll: pose({ head: [158, 77], neck: [160, 96], sl: [172, 105], sr: [150, 105], el: [186, 131], fl: [180, 85], er: [132, 125], fr: [144, 81], hl: [170, 132], hr: [156, 132], kl: [196, 168], kr: [132, 166] }),
+  roll: pose({ head: [158, 77], neck: [160, 96], sl: [172, 105], sr: [150, 105], el: [186, 131], fl: [180, 85], er: [132, 125], fr: [144, 81], hl: [170, 140], hr: [156, 140], kl: [198, 170], kr: [130, 168] }),
   parry: pose({ head: [162, 44], er: [152, 96], fr: [177, 63] }),
   feint: pose({ head: [166, 44], sl: [178, 80], el: [197, 95], fl: [198, 64] }),
   // lotta
   levelChange: pose({ head: [184, 92], neck: [178, 104], sl: [188, 110], sr: [170, 112], el: [204, 132], fl: [213, 108], er: [181, 134], fr: [195, 112], hl: [166, 142], hr: [152, 142], kl: [199, 168], kr: [138, 166] }),
   doubleLeg: pose({ dx: 23, head: [214, 118], neck: [204, 122], sl: [206, 124], sr: [190, 128], el: [229, 142], fl: [245, 132], er: [215, 150], fr: [237, 146], hl: [172, 142], hr: [160, 144], kl: [211, 176], ftl: [217, 193], kr: [156, 173], ftr: [92, 193] }),
   sprawl: pose({
-    head: [224, 105], neck: [209, 112], sl: [206, 116], sr: [191, 119], el: [210, 150], fl: [216, 185], er: [186, 152], fr: [190, 186],
-    hl: [155, 134], hr: [145, 138], kl: [116, 154], ftl: [77, 188], kr: [98, 160], ftr: [60, 193],
+    head: [218, 105], neck: [203, 113], sl: [200, 118], sr: [186, 122], el: [208, 150], fl: [216, 185], er: [183, 153], fr: [190, 186],
+    hl: [155, 148], hr: [145, 152], kl: [115, 167], ftl: [77, 188], kr: [102, 171], ftr: [60, 193],
   }),
 
   // Disegni intermedi. Piedi di appoggio fermi e richiamo su un arco diverso dall'andata.
   leadSet: pose({ head: [160,45], neck: [160,68], sl:[172,83], el:[185,105], fl:[180,62], kr:[132,159] }),
-  leadBack: pose({ head:[167,45], sl:[178,79], el:[209,94], fl:[230,70], kl:[193,160] }),
+  leadBack: pose({ head:[167,45], sl:[178,79], el:[196,92], fl:[203,60], kl:[193,160] }),
   rearSet: pose({ ...DIP, er:[131,109], fr:[146,64], sr:[151,85], hr:[154,127], kr:[131,161] }),
-  crossBack: pose({ head:[169,45], sr:[162,83], er:[193,99], fr:[218,71], hr:[162,122], kr:[144,159], ftr:[120,191] }),
+  crossBack: pose({ head:[169,45], sr:[162,83], er:[154,90], fr:[176,58], hr:[162,122], kr:[144,159], ftr:[120,191] }),
   leadFold: pose({ head:[167,45], sl:[177,81], el:[204,87], fl:[200,59], kl:[194,161] }),
   rearFold: pose({ head:[168,46], sr:[159,82], er:[177,91], fr:[187,60], hr:[163,123], ftr:[120,192] }),
   rearOpen: pose({ ...DIP, er:[152,96], fr:[174,78], fl:[185,66] }),
-  lowLead: pose({ ...LOW, el:[192,120], fl:[196,91], er:[136,114], fr:[148,70] }),
-  lowRear: pose({ ...LOW, er:[149,115], fr:[165,83], el:[192,120], fl:[186,73] }),
+  lowLead: pose({ ...LOW, el:[192,128], fl:[196,99], er:[136,122], fr:[148,78] }),
+  lowRear: pose({ ...LOW, er:[149,123], fr:[165,91], el:[192,128], fl:[186,81] }),
   reach: pose({ head:[167,45], el:[197,100], fl:[207,63], er:[163,104], fr:[180,68] }),
   kneeLift: pose({ head:[171,46], neck:[167,67], el:[205,81], fl:[225,71], er:[197,88], fr:[221,78], hr:[163,121], kr:[173,145], ftr:[148,174] }),
   kneeBack: pose({ head:[170,47], el:[205,84], fl:[226,75], er:[194,86], fr:[220,80], hr:[162,123], kr:[186,136], ftr:[159,164] }),
@@ -123,7 +123,7 @@ export function sampleKeys(keys, ms, from = BASE) {
       return { keyIndex, pose: mixPose(prev, to, blend), fromKey, poseKey:k.pose, blend, tag:k.tag, striking:k.curve === 'out' };
     }
     t -= k.move;
-    if (t < k.hold) return { keyIndex, fromKey, pose: to, poseKey:k.pose, tag: k.tag, holding: k.curve === 'out' };
+    if (t < k.hold) return { keyIndex, fromKey, pose: to, poseKey:k.pose, tag: k.tag, holding: k.curve === 'out', hold: t / k.hold };
     t -= k.hold;
     prev = to; fromKey = k.pose;
   }

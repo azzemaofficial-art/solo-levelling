@@ -5,10 +5,10 @@
 const k = (pose, move, hold = 0, curve = 'io') => ({ pose, move, hold, curve });
 
 export const MOVES = {
-  jab: { num: '1', name: 'Jab', limb: 'leadArm', keys: [k('leadSet', 70), k('jab', 125, 115, 'out'), k('leadBack', 100), k('base', 145, 65)],
+  jab: { num: '1', name: 'Jab', limb: 'leadArm', keys: [k('leadSet', 70), k('jab', 125, 115, 'out'), k('leadBack', 140), k('base', 145, 65)],
     cue: 'Mano anteriore dritta verso il mento, la spalla copre il viso. Espira e torna subito in guardia.',
     mistake: 'Non abbassare la mano posteriore mentre colpisci.' },
-  cross: { num: '2', name: 'Diretto', limb: 'rearArm', keys: [k('rearSet', 95), k('cross', 155, 140, 'out'), k('crossBack', 120), k('base', 180, 85)],
+  cross: { num: '2', name: 'Diretto', limb: 'rearArm', keys: [k('rearSet', 95), k('cross', 155, 140, 'out'), k('crossBack', 200), k('base', 180, 85)],
     cue: 'Ruota il piede e l’anca posteriori, il pugno parte dritto. La mano anteriore resta sulla guancia.',
     mistake: 'Non sporgerti oltre il ginocchio anteriore.' },
   hook: { num: '3', name: 'Gancio anteriore', limb: 'leadArm', keys: [k('hookLoad', 140), k('hook', 170, 150, 'out'), k('leadFold', 120), k('base', 145, 80)],

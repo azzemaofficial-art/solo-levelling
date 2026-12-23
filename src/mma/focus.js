@@ -36,8 +36,12 @@ export function studyPhase(study,ms,stance) {
   const exit=poseGuide({poseKey:keys[peak+1].pose,fromKey:keys[peak].pose},stance);
   const index=ms<start?0:ms<stop?1:ms<back?2:3;
   const lower=joint==='foot'||joint==='knee';
-  const focus=[2,guide.hip==null?4:3,lower?1:joint==='hand'||joint==='elbow'?6:5,1][index];
-  const cue=[guide.feet,guide.hips,guide.upper,
-    lower?exit.feet:joint==='pelvis'?exit.hips:exit.upper][index];
-  return {index,focus,cue,name:phaseNames[index]};
+  const limb=lower||joint==='hand'||joint==='elbow';
+  const focus=[2,guide.hip==null?4:3,lower?1:limb?6:5,1][index];
+  // Riga della scheda accesa: piedi, anche, busto o parte che colpisce.
+  const row=[0,1,limb?3:2,lower?0:joint==='pelvis'?1:2][index];
+  const sheet=index===0 ? poseGuide({poseKey:keys[peak-1].pose,fromKey:keys[peak-2]?.pose},stance)
+    : index<3 ? guide : exit;
+  const cue=[sheet.feet,sheet.hips,sheet.upper,sheet.hand][row];
+  return {index,focus,cue,row,sheet,name:phaseNames[index]};
 }

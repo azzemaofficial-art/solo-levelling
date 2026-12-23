@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import MmaCorrectionGuide from './MmaCorrectionGuide';
+import MmaSkeletonLayer from './MmaSkeletonLayer';
 import { footProjection } from '../../lib/mmaFeetReplay.js';
 import { ARM_STATUS } from '../../lib/armVisibility.js';
 import { CLIP_JOINTS } from '../../lib/mmaClips.js';
@@ -33,7 +35,7 @@ function FootLines({ frame, rep, reference=false }) {
   });
 }
 
-export function FrameView({ frame, side, rep, point, editing, onPick, highlight, torso = false, feet = false, referenceFrame, movie, videoRef, onVideoEnd, onVideoError, gap=false }) {
+export function FrameView({ frame, side, rep, point, editing, onPick, highlight, torso = false, feet = false, referenceFrame, movie, videoRef, onVideoEnd, onVideoError, gap=false, clean=false }) {
   const [photo, setPhoto] = useState(null);
   useEffect(() => {
     const blob=!movie && replayPhotoBlob(frame?.photo);
@@ -58,11 +60,9 @@ export function FrameView({ frame, side, rep, point, editing, onPick, highlight,
         if(x>=0 && x<=1000 && y>=0 && y<=1000)onPick([x,y]);
       }}>
       {url && <image href={url} width="1000" height={1000/rep.aspect} transform={rep.mirrored ? 'translate(1000 0) scale(-1 1)' : undefined} />}
-      {!url && [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,29],[27,31],[29,31],[28,30],[28,32],[30,32]].map(([a,b])=>{
-        const [p,q]=[a,b].map(id=>frame.points[CLIP_JOINTS.indexOf(id)]);
-        if(![p,q].every(v=>v && v[2]>=40 && v[0]>0 && v[0]<1000 && v[1]>0 && v[1]<1000))return null;
-        return <line key={a+'-'+b} x1={rep.mirrored?1000-p[0]:p[0]} y1={p[1]/rep.aspect} x2={rep.mirrored?1000-q[0]:q[0]} y2={q[1]/rep.aspect} stroke={movie?'#77ffe3':'#566b80'} strokeWidth={movie?3:5}/>;
-      })}
+      {!clean && <>
+      {!editing && <MmaSkeletonLayer packed={frame.points} width={1000} height={1000/rep.aspect}
+        mirrored={rep.mirrored} opacity={url || movie ? .66 : 1}/>}
       {feet && referenceFrame && <FootLines frame={referenceFrame} rep={rep} reference/>}
       {feet && <FootLines frame={frame} rep={rep}/>}
       {!torso && !feet && <>{[0,1].map(i => coords[i] && coords[i+1] && <line key={i} x1={coords[i][0]} y1={coords[i][1]} x2={coords[i+1][0]} y2={coords[i+1][1]} stroke="#eafbff" strokeWidth="5" />)}
@@ -71,6 +71,7 @@ export function FrameView({ frame, side, rep, point, editing, onPick, highlight,
       {point && <circle cx={rep.mirrored?1000-point[0]:point[0]} cy={point[1]/rep.aspect} r="19" fill="none" stroke="white" strokeDasharray="9 5" strokeWidth="6"/>}
       </>}{torso && referenceFrame && <TorsoLines frame={referenceFrame} rep={rep} reference/>}
       {torso && <TorsoLines frame={frame} rep={rep}/>}
+      </>}
     </svg></div>
     {gap && <p>Tratto del video senza una lettura affidabile dello scheletro.</p>}
     {(torso || feet) && !frame.photo && !movie && <p>Di questo fotogramma è disponibile lo scheletro.</p>}
@@ -83,8 +84,13 @@ export function FrameView({ frame, side, rep, point, editing, onPick, highlight,
   </>;
 }
 
-export default function MmaFrameReview({ rep, onClose, initialRotation = false, initialFeedback }) {
+export default function MmaFrameReview({ rep, stance, onClose, initialRotation = false, initialFeedback }) {
   const feet = rep.exerciseId === FRIDAY_ID;
+  const [guideStance]=useState(()=>{
+    if (stance) return stance;
+    try { return localStorage.getItem('shadow_monarch_mma_stance') || 'orthodox'; }
+    catch { return 'orthodox'; }
+  });
   const videoRef=useRef(null);
   const [movie,setMovie]=useState(null), [gap,setGap]=useState(false);
   const [frames,setFrames] = useState(null), [i,setI] = useState(rep.feedback?.frame ?? 0);
@@ -98,10 +104,11 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
   const [reference,setReference]=useState(null);
   const [positioned,setPositioned] = useState(false);
   const [overlay,setOverlay] = useState(false);
+  const [clean,setClean]=useState(false);
   const [rotationDraft,setRotationDraft] = useState(null), [session,setSession] = useState(null);
   function focusOn(target) {
     if (!target) return;
-    setFocus(target); setI(target.index); play(false);
+    setClean(false); setFocus(target); setI(target.index); play(false);
     if (target.side) setSide(target.side);
     if (target.joint) setJoint(target.joint);
   }
@@ -216,11 +223,13 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
     {frame ? <>
       {focus && i === focus.index && (!focus.side || side === focus.side) && <p className="mma-review-focus"><b>{focus.label}</b> · {focus.issue.text}</p>}
       <div className="mma-reference-options" role="group" aria-label="Vista del replay">
-        <button aria-pressed={!torso && !legs} onClick={()=>{showLegs(false); showTorso(false);}}>{feet ? 'Appoggi' : 'Braccio'}</button>
-        {!feet && <button aria-pressed={legs} onClick={()=>{showLegs(true);showTorso(false);setEditing(false);play(false);}}>Gambe e piedi</button>}
-        <button aria-pressed={torso} onClick={()=>{showLegs(false);showTorso(true);setEditing(false);play(false);if (!torso && !positioned) setI(rotationReferenceFrame(row,frames));}}>Rotazione del busto</button>
+        <button aria-pressed={!torso && !legs} onClick={()=>{setClean(false);showLegs(false); showTorso(false);}}>{feet ? 'Appoggi' : 'Braccio'}</button>
+        {!feet && <button aria-pressed={legs} onClick={()=>{setClean(false);showLegs(true);showTorso(false);setEditing(false);play(false);}}>Gambe e piedi</button>}
+        <button aria-pressed={torso} onClick={()=>{setClean(false);showLegs(false);showTorso(true);setEditing(false);play(false);if (!torso && !positioned) setI(rotationReferenceFrame(row,frames));}}>Rotazione del busto</button>
       </div>
-      <FrameView movie={movie} videoRef={videoRef} gap={gap} onVideoEnd={()=>play(false)} onVideoError={()=>{play(false);setMovie(null);setGap(false);msg('Video non leggibile in questo browser. Resta disponibile lo scheletro.');}} feet={(feet || legs) && !torso} torso={torso} referenceFrame={overlay && reading?.state==='clear' ? frames[reading.start] : !torso && reference!==null && reference!==i ? frames[reference] : null} highlight={focus?.index===i && side===focus?.side ? focus.joint : null} frame={frame} side={side} rep={rep} point={point} editing={editing && !torso && !legs} onPick={p=>{setPicked({i,side,joint,point:p});setEditing(false);msg('Posizione indicata. Salva la correzione.');}}/>
+      {(movie || frame.photo) && !editing && <button className="mma-pose-replay" type="button" aria-pressed={!clean}
+        onClick={()=>setClean(v=>!v)}>{clean?'Mostra lo scheletro':'Nascondi lo scheletro'}</button>}
+      <FrameView clean={clean && !editing && Boolean(movie || frame.photo)} movie={movie} videoRef={videoRef} gap={gap} onVideoEnd={()=>play(false)} onVideoError={()=>{play(false);setMovie(null);setGap(false);msg('Video non leggibile in questo browser. Resta disponibile lo scheletro.');}} feet={(feet || legs) && !torso} torso={torso} referenceFrame={overlay && reading?.state==='clear' ? frames[reading.start] : !torso && reference!==null && reference!==i ? frames[reference] : null} highlight={focus?.index===i && side===focus?.side ? focus.joint : null} frame={frame} side={side} rep={rep} point={point} editing={editing && !torso && !legs} onPick={p=>{setPicked({i,side,joint,point:p});setEditing(false);msg('Posizione indicata. Salva la correzione.');}}/>
       <label>Fotogramma {i+1} di {frames.length} · {frame.t} ms
         <input aria-label="Fotogramma" type="range" min="0" max={frames.length-1} value={i} onChange={e=>jump(Number(e.target.value))}/>
       </label>
@@ -228,7 +237,7 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
         <button onClick={()=>{setPositioned(true);if(!playing && i===frames.length-1){setI(0);if(videoRef.current)videoRef.current.currentTime=0;}play(!playing);}}>{playing?'Ferma':'Riproduci ½×'}</button>
         <button disabled={i===frames.length-1} onClick={()=>jump(i+1)}>Avanti →</button></div>
       {!torso && (feet || legs) && <>
-        <div className="mma-reference-options"><button aria-pressed={reference!=null} onClick={()=>{play(false);setReference(reference==null?i:null);}}>
+        <div className="mma-reference-options"><button aria-pressed={reference!=null} onClick={()=>{setClean(false);play(false);setReference(reference==null?i:null);}}>
           {reference==null?'Fissa questo fotogramma':'Rimuovi confronto · '+(reference+1)}
         </button></div>
         <p>{reference==null?'Fissa una posizione e scorri per confrontarla.':'Le linee tratteggiate mostrano il fotogramma '+(reference+1)+'. '} Gli angoli 2D dipendono dall’inquadratura. Il cerchio più grande indica la punta.</p>
@@ -239,7 +248,7 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
         <h4>Cosa vede il coach sul busto</h4>
         <p>La linea continua unisce le spalle. La linea tratteggiata unisce le anche.</p>
         {reading.state === 'clear' ? <><p>Dal fotogramma {reading.start+1} al {i+1} ({reading.fromMs}–{reading.toMs} ms), la larghezza sullo schermo cambia di <b>{reading.shoulders>0?'+':''}{reading.shoulders}% del busto</b> alle spalle e <b>{reading.hips>0?'+':''}{reading.hips}%</b> alle anche. La camera osserva la proiezione da questa posizione.</p>
-          <button aria-pressed={overlay} onClick={()=>setOverlay(!overlay)}>Sovrapponi l’inizio del tratto</button>{overlay && <p>Le linee più tenui mostrano il fotogramma {reading.start+1}.</p>}</>
+          <button aria-pressed={overlay} onClick={()=>{setClean(false);setOverlay(!overlay);}}>Sovrapponi l’inizio del tratto</button>{overlay && <p>Le linee più tenui mostrano il fotogramma {reading.start+1}.</p>}</>
           : <p><b>Confronto sospeso.</b> {reading.text}</p>}
         {!feet && <label>Movimento al fotogramma <select value={movement} onChange={e=>editRotation({movement:e.target.value})}>{Object.entries(ROTATION_MOVEMENTS).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>}
         <details><summary>Aggiungi un dettaglio al feedback</summary>
@@ -255,7 +264,13 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
       {rep.marks.map((m,n)=><div key={n}><b>{m.label}</b>{m.peak!=null && m.peak>=0 && m.peak<=frames.at(-1).t && <button onClick={()=>{jump(nearestFrame(frames,m.peak)); if(m.side)setSide(m.side);}}>Vai al picco</button>}
         {m.start!=null && m.end!=null && <p>Finestra del gesto · {Math.max(0,m.start)}–{Math.min(frames.at(-1).t,m.end)} ms</p>}
         {(m.elbow!=null || m.shoulders!=null || m.guard!=null) && <p>{[m.elbow!=null && 'Gomito al picco '+m.elbow+'°',m.shoulders!=null && 'Variazione spalle ≈ '+m.shoulders+'°',m.guard!=null && 'Mano libera alta nel '+Math.round(m.guard*100)+'% dei campioni leggibili'].filter(Boolean).join(' · ')}</p>}
-        {m.issues.length ? m.issues.map((issue,k)=><p key={k}>{issue.text} {issue.measure} {evidenceFor(m,issue,frames) && <button onClick={()=>{setPositioned(true);focusOn(evidenceFor(m,issue,frames));}}>Mostra il momento</button>}</p>) : <p>Nessuna correzione registrata per questo gesto.</p>}</div>)}
+        {m.issues.length ? m.issues.map((issue,k)=>{
+          const evidence=evidenceFor(m,issue,frames);
+          return <React.Fragment key={k}>
+            <p>{issue.text} {issue.measure} {evidence && <button onClick={()=>{setPositioned(true);focusOn(evidence);}}>Mostra il momento</button>}</p>
+            <MmaCorrectionGuide stance={guideStance} issue={{key:issue.key}} label={m.label} onInspect={()=>play(false)}/>
+          </React.Fragment>;
+        }) : <p>Nessuna correzione registrata per questo gesto.</p>}</div>)}
       </>}<h4>Correggi la lettura di questo fotogramma</h4>
       {row.notes?.filter(f=>!f.rotation).map(f=><button key={[f.frame,f.side,f.joint].join('-')} onClick={()=>{showTorso(false);setPositioned(true);restore(f);}}>Nota al fotogramma {f.frame+1} · {f.joint} · {f.note || 'Posizione corretta'}</button>)}
       <fieldset className="mma-verdict"><legend>La lettura di questa ripetizione ti torna?</legend>
@@ -263,7 +278,7 @@ export default function MmaFrameReview({ rep, onClose, initialRotation = false, 
         <button aria-pressed={verdict==='disputed'} onClick={()=>setVerdict('disputed')}>Contesto la lettura</button>
       </fieldset>
       {!feet && <label>Punto da verificare <select value={joint} onChange={e=>setJoint(e.target.value)}>{['Spalla','Gomito','Polso','Movimento non riconosciuto','Altra lettura'].map(x=><option key={x}>{x}</option>)}</select></label>}
-      {!feet && ['Spalla','Gomito','Polso'].includes(joint) && <button aria-pressed={editing} onClick={()=>{play(false);setEditing(!editing);}}>{editing?'Tocca la posizione corretta sul fotogramma':'Indica la posizione corretta'}</button>}
+      {!feet && ['Spalla','Gomito','Polso'].includes(joint) && <button aria-pressed={editing} onClick={()=>{play(false);setClean(false);setEditing(!editing);}}>{editing?'Tocca la posizione corretta sul fotogramma':'Indica la posizione corretta'}</button>}
       <label>Che cosa è successo? <textarea maxLength={500} value={note} onChange={e=>setNote(e.target.value)} /></label>
       <div className="mma-reference-options"><button disabled={busy || (!note.trim() && !point && !verdict)} onClick={()=>annotate(false)}>Salva nota</button>
         <button disabled={busy || (!note.trim() && !point && !verdict)} onClick={()=>annotate(true)}>Invia feedback al coach</button></div>

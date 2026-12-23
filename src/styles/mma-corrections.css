@@ -1,0 +1,32 @@
+.mma-correction-guide,.mma-combo-replays{
+  border:1px solid #335164;border-radius:14px;background:#0e1e2b;color:#daeff6;
+  padding:0 12px;text-align:left;overflow-wrap:anywhere;line-height:1.45
+}
+.mma-correction-guide summary,.mma-combo-replays summary{
+  padding:12px 0;color:#ffdc9b;cursor:pointer;font-size:14px;font-weight:650
+}
+.mma-correction-guide summary span,.mma-combo-replays summary{color:#8bf3df}
+.mma-correction-guide>div,.mma-combo-replays>div{display:grid;gap:9px;padding:0 0 12px}
+.mma-correction-guide>div>p,.mma-combo-replays>div>p{margin:0;font:inherit;font-size:14px;line-height:1.5;color:#dcebf5}
+.mma-correction-guide strong{display:block;color:#89edda}
+.mma-correction-guide>div>small{font-size:13px;font-weight:500;line-height:1.45;color:#bfd0de;text-transform:none;letter-spacing:normal}
+.mma-correction-guide>div>button,.mma-combo-replays>div>button{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  min-height:44px;background:#183345;padding:9px 12px;color:#c3f9f0;
+  font-size:14px;font-weight:650;border:1px solid #35586d;border-radius:10px;text-align:left
+}
+.mma-combo-replays>div>button span{color:#c3d6e5;font-size:13px;text-align:right}
+.mma-fix-example{
+  margin:auto;max-height:90dvh;width:min(94vw,480px);max-width:94vw;padding:0 12px 12px;
+  color:#e8f3fc;background:#0b1522;border:1px solid #45697b;border-radius:20px;
+  font:500 14px/1.5 system-ui;overflow:auto;overscroll-behavior:contain
+}
+.mma-fix-example::backdrop{background:#010710d9}
+.mma-fix-example>header{position:sticky;top:0;z-index:5;display:flex;align-items:center;
+  gap:8px;justify-content:space-between;background:#0b1522;padding:8px 0}
+.mma-fix-example b{color:#ffdc9b}
+.mma-fix-example b::first-letter{text-transform:uppercase}
+.mma-fix-example>header button{min-height:44px;flex-shrink:0;border:1px solid #345a68;border-radius:10px;
+  background:#132f43;color:#b1faed;padding:0 10px;font:650 13px system-ui}
+.mma-fix-example>p{margin:0 0 12px}
+.mma-fix-example .mma-study-motion-title{flex-wrap:wrap}

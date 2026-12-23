@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analysisInterval, createPoseChannel } from '../lib/mmaPoseChannel.js';
-import { watchCameraPreview } from '../lib/cameraPreview.js';
+import { analysisInterval, createPoseChannel, waitingSince } from '../lib/mmaPoseChannel.js';
+import { createCameraRecovery, watchCameraPreview } from '../lib/cameraPreview.js';
 
 function setup() {
   const calls = [], workers = [];
@@ -75,4 +75,26 @@ test('anteprima congelata, un riaggancio automatico e poi azione manuale fino a 
   globalThis.document.hidden=true; now=10000;check(); assert.equal(plays,2);
   globalThis.document.hidden=false;globalThis.document.dispatchEvent(new Event('visibilitychange'));
   assert.equal(plays,3); preview.close(); now=15000; check();assert.equal(plays,3);
+});
+
+test('la pagina ferma non conta come ritardo del rilevatore, un rilevatore bloccato sì',()=>{
+  assert.equal(waitingSince(1000,1040,4100),4100); // pagina ferma 3 s: l'attesa riparte
+  assert.equal(waitingSince(1000,3480,3500),1000); // pagina attiva: i 2,5 s sono del rilevatore
+});
+
+test('camera congelata, una sola riapertura e nessuna traccia orfana',async()=>{
+  let now=0, opened=0, live=true, finish;
+  const made=[], replaced=[];
+  const recover=createCameraRecovery({
+    now:()=>now, isCurrent:()=>live, replace:s=>replaced.push(s),
+    open:()=>{ opened++; return new Promise((resolve,reject)=>{finish={resolve,reject};}); },
+  });
+  const stream=()=>{ const track={stop(){this.stopped=true;}}, s={getTracks:()=>[track],track}; made.push(s); return s; };
+  const first=recover();
+  assert.equal(await recover(),true); assert.equal(opened,1);
+  finish.resolve(stream()); assert.equal(await first,true); assert.deepEqual(replaced,[made[0]]);
+  now=5000; assert.equal(await recover(),false); assert.equal(opened,1);
+  now=21000; const denied=recover(); finish.reject(new Error('occupata')); assert.equal(await denied,false);
+  now=42000; const late=recover(); live=false; finish.resolve(stream()); await late;
+  assert.equal(replaced.length,1); assert.ok(made[1].track.stopped);
 });

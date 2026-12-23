@@ -4,14 +4,21 @@ import MmaFigure, { useSkeletonPlayer } from './MmaFigure';
 import MmaRigView from './MmaLazyRig';
 import { MOVES } from '../data/mmaMoves';
 import { phaseNames, studyPhase } from '../mma/focus';
+import { moveChain } from '../mma/poseGuide';
+import { correctionsFor } from '../mma/corrections';
 import { sampleKeys } from '../mma/skeleton';
 
 const joints={hand:'pugno',foot:'piede',knee:'ginocchio',elbow:'gomito',head:'testa',pelvis:'bacino'};
-export default function MmaFocus({id,index,study,stance,ready,rigError,onReady,onFallback,playing,onPlay,onPause,onSpeak}) {
+export default function MmaFocus({id,index,study,initialCorrection,stance,ready,rigError,onReady,onFallback,playing,onPlay,onPause,onSpeak}) {
   const [speed,setSpeed]=useState(.25);
   const [trail,setTrail]=useState(true);
-  const [angle,setAngle]=useState(-26);
-  const [seek,setSeek]=useState(null);
+  const [angle,setAngle]=useState(()=>initialCorrection ? 53 : -26);
+  const [seek,setSeek]=useState(()=>initialCorrection ?
+    {index,startAt:study.marks[initialCorrection.phase],runId:1} : null);
+  // riga accesa scelta da una correzione, finché non si riparte
+  const [pin,setPin]=useState(initialCorrection?.row??null);
+  useEffect(()=>{ setPin(initialCorrection?.row??null); },[index,initialCorrection?.row]);
+  useEffect(()=>{ if (playing) setPin(null); },[playing,index]);
   const running=playing && (ready||rigError);
   const animated=useSkeletonPlayer({keys:study.keys,speed,playing:running,bob:false,startAt:seek?.index===index?seek.startAt:0,runId:index+'-'+(seek?.runId||0)});
   const frame=animated.poseKey?animated:sampleKeys(study.keys,0);
@@ -19,7 +26,8 @@ export default function MmaFocus({id,index,study,stance,ready,rigError,onReady,o
   const phase=studyPhase(study,time,stance);
   const move=MOVES[id];
   const label=move.name+' · '+phase.name;
-  const scrub=(ms,play=false)=>{
+  const scrub=(ms,play=false,row=null)=>{
+    setPin(row);
     if (play) onPlay(); else onPause();
     setSeek(s=>({index,startAt:ms,runId:(s?.runId||0)+1}));
   };
@@ -34,7 +42,7 @@ export default function MmaFocus({id,index,study,stance,ready,rigError,onReady,o
     </div>
     {rigError?drawing:<Suspense fallback={drawing}>
       <MmaRigView compact {...{frame,stance,label,onReady,onFallback,study}} moveId={id}
-        studyFocus={phase.focus} studyAngle={angle} showPath={trail} paused={!running}/>
+        studyFocus={pin===3 && move.limb?.endsWith('Arm') ? 6 : pin===2 ? 5 : phase.focus} studyAngle={angle} showPath={trail} paused={!running}/>
     </Suspense>}
     {!rigError && <div className="mma-study-motion-view">
       <button type="button" aria-pressed={trail} onClick={()=>setTrail(v=>!v)}>Traccia · {joints[study.joint]}</button>
@@ -51,7 +59,23 @@ export default function MmaFocus({id,index,study,stance,ready,rigError,onReady,o
       {phaseNames.map((name,i)=><button type="button" key={name}
         aria-pressed={phase.index===i} onClick={()=>{scrub(study.marks[i]);onSpeak(studyPhase(study,study.marks[i],stance).cue);}}>{name}</button>)}
     </div>
-    <p className="mma-study-motion-cue">{phase.cue}</p>
+    <dl className="mma-study-sheet" aria-label={'Tutto il corpo · '+phase.name}>
+      {[['Piedi',phase.sheet.feet],['Anche',phase.sheet.hips],['Busto',phase.sheet.upper],['Colpo',phase.sheet.hand]].map(([part,text],i)=>
+        <div key={part} className={i===(pin??phase.row)?'on':undefined}><dt>{part}</dt><dd>{text}</dd></div>)}
+    </dl>
+    {moveChain(id,stance).length>0 && <section className="mma-study-chain">
+      <b>Ordine di partenza</b>
+      <ol>{moveChain(id,stance).map(step=><li key={step}>{step}</li>)}</ol>
+    </section>}
+    {!initialCorrection && correctionsFor(id).length>0 && <details className="mma-study-fixes">
+      <summary>Cosa vuol dire quando il coach ti corregge</summary>
+      {correctionsFor(id).map(fix=><div key={fix.key}>
+        <b>«{fix.says}»</b>
+        <p>{fix.what}</p>
+        <p><strong>Riprova così</strong> {fix.how}</p>
+        <button type="button" onClick={e=>{scrub(study.marks[fix.phase],false,fix.row);onSpeak(fix.how);e.currentTarget.closest('.mma-study-motion')?.scrollIntoView({block:'start'});}}>{rigError?'Mostra nello schema':'Mostra nel 3D'} · {phaseNames[fix.phase]}</button>
+      </div>)}
+    </details>}
     <small>{rigError?'Schema 2D · ':''}Tocca una fase per fermarla.{!rigError && ' Trascina la figura per ruotarla.'}</small>
   </section>;
 }

@@ -13,7 +13,8 @@ phase('leadBack','Richiamo',null,L,'Mantieni gli appoggi.','Torna al centro senz
 phase('rearSet rearOpen rearUpperLoad','Carica',R,R,'Tallone {R} libero, piede {L} stabile.','Piega le gambe, carica il lato {R}.','Mento coperto, gomiti vicini.');
 phase('cross bodyCross','Diretto',R,R,'Perno sul {R}, tallone verso l’esterno.','Porta l’anca {r} verso il bersaglio.','Spalla {r} avanti, pugno in linea.');
 phase('crossBack rearFold','Richiamo',R,R,'Il tallone {R} torna verso la base.','Riporta indietro l’anca {r}.','Richiama il pugno {R} alla guancia.');
-phase('hookLoad upperLoad','Prepara',L,L,'Carica il {L} tenendo la base larga.','Fletti le gambe e raccogli l’anca {l}.','Gomito vicino al fianco, evita di aprire la mano.');
+phase('hookLoad','Prepara',L,L,'Carica il {L} tenendo la base larga.','Fletti le gambe e raccogli l’anca {l}.','Pugno raccolto vicino al viso fino alla rotazione.');
+phase('upperLoad','Prepara',L,L,'Carica il {L} tenendo la base larga.','Fletti le gambe e raccogli l’anca {l}.','Spalla {l} giù, gomito vicino al fianco: il pugno scende poco.');
 phase('hook bodyHook','Gancio',L,L,'Gira sul {L}, tallone verso l’esterno.','L’anca {l} gira con il ginocchio.','Spalla {l} avanti, avambraccio compatto.');
 phase('leadFold','Richiamo',L,L,'Riporta il tallone {L} verso la base.','Rientra con l’anca {l}.','Gomito vicino, mano {l} al viso.');
 phase('rearHook','Gancio',R,R,'Ruota sull’avampiede {R}.','Lascia avanzare l’anca {r}.','Spalla {r} avanti e gomito piegato.');
@@ -53,10 +54,80 @@ phase('rearBack','Arretra',R,null,'Indietro col {R}, poi richiama il {L}.','Spos
 phase('sideStep','Esci di lato',L,null,'Apri di lato col {L}.','Segui il passo col bacino.','Mantieni lo sguardo sul bersaglio.');
 phase('sideSet','Ricomponi',R,null,'Il {R} recupera la larghezza iniziale.','Ritrova il centro sulla nuova linea.','Resta in guardia.');
 
+// Cosa fa la parte che colpisce: pugno, polso, gomito o gamba. È la riga
+// che spiega le correzioni del coach su mano e polso.
+const strike={};
+function hand(keys,text) { for (const key of keys.split(' ')) strike[key]=text; }
+hand('base tight shield','Pugni chiusi morbidi alle guance, polsi dritti, gomiti davanti alle costole.');
+hand('leadSet feint','Il pugno {L} parte da dov’è: non tirarlo indietro prima del colpo.');
+hand('jab','Pugno {L} dritto che ruota: arriva col palmo in giù. Polso dritto, colpisci con le prime due nocche.');
+hand('leadBack','Il pugno {L} torna sulla stessa linea e si raddrizza verso la guancia.');
+hand('rearSet','Pugno {R} sulla guancia, gomito chiuso: nessuna carica all’indietro.');
+hand('cross','Pugno {R} dritto che ruota: palmo in giù all’arrivo. Polso dritto, gomito sotto il pugno, mai aperto di lato.');
+hand('crossBack rearFold','Il pugno {R} torna alla guancia per la via più corta.');
+hand('hookLoad','Mano {l} vicina alla guancia. Parti da qui senza allargare prima il pugno.');
+hand('hook','Gomito alto come il pugno, braccio piegato a circa 90°. Polso dritto e duro, palmo verso di te o in giù: scegline uno e tienilo.');
+hand('rearOpen','Pugno {R} fermo alla guancia: non allargarlo prima di girare.');
+hand('rearHook','Gomito {R} alto come il pugno, braccio a circa 90°. Polso dritto, colpisci con le prime due nocche.');
+hand('leadFold','Il pugno {L} torna alla tempia, il gomito si richiude sulle costole.');
+hand('upperLoad rearUpperLoad','Il pugno scende al massimo all’altezza del petto, mai alla cintura. Gomito vicino al fianco.');
+hand('uppercut','Palmo verso di te, gomito sotto il pugno. Il pugno {L} sale fino al mento, non oltre la fronte.');
+hand('rearUpper','Palmo verso di te, gomito sotto il pugno. Il pugno {R} sale fino al mento.');
+hand('lowLead lowRear crouch','Mani alte alle guance, gomiti a coprire le costole mentre scendi.');
+hand('bodyHook','Gomito vicino al fianco, palmo verso di te. Il pugno {L} arriva all’altezza del fegato.');
+hand('bodyCross','Pugno {R} dritto allo stomaco, palmo in giù. Il pugno {L} resta sulla guancia.');
+hand('leadElbow rearElbow','La mano resta vicino alla testa. Colpisci con l’avambraccio vicino al gomito, in orizzontale.');
+hand('reach clinch kneeLift rearKnee kneeBack','Mani una sopra l’altra dietro la testa, dita non intrecciate, gomiti stretti.');
+hand('teepChamber','Ginocchio {L} alto prima di distendere: il piede resta sotto il ginocchio.');
+hand('teep','Spingi con la pianta e il tallone del piede {L}, punta verso l’alto.');
+hand('teepBack switchBack','Riporta il piede sotto il ginocchio prima di appoggiarlo.');
+hand('lowKickChamber bodyKickChamber headKickChamber switchLift','Il ginocchio sale verso il bersaglio, la gamba resta morbida.');
+hand('lowKick bodyKick headKick switchKick','Colpisci con la tibia, non col piede. Ginocchio quasi disteso all’impatto.');
+hand('lowArc midArc highArc','La gamba torna per la stessa strada, il ginocchio si ripiega.');
+hand('check checkLift','Ginocchio {L} alto verso il gomito, tibia rivolta in fuori.');
+hand('parry','Palmo aperto della mano {r}, tocco breve verso l’interno.');
+hand('slip duckIn duckOut roll','Mani ferme alle guance: si muove la testa, non i pugni.');
+hand('levelChange','Mani davanti al petto, pronte ad afferrare dietro le ginocchia.');
+hand('doubleLeg','Le mani scendono ai lati, dietro le ginocchia. Solo con istruttore.');
+hand('floorBrace sprawl','Palmi a terra sotto le spalle, braccia salde.');
+
+// Ordine di partenza di ogni tecnica: cosa si muove per primo e cosa arriva
+// per ultimo. Nei diretti parte il pugno, nei ganci e nei calci la base.
+const chains={
+  jab:['Parte il pugno {L}: è la prima cosa che si muove.','Il piede {R} spinge e il {L} mantiene la posizione.','La spalla {l} sale a coprire il mento.','Il pugno torna sulla stessa linea.'],
+  cross:['Il pugno {R} parte dritto dalla guancia.','Insieme il piede {R} gira sulla punta, tallone in fuori.','Anca e spalla {r} ruotano verso il bersaglio.','Il pugno torna alla guancia, il tallone in base.'],
+  hook:['Il peso passa un poco sul piede {L}.','Il piede {L} gira sulla punta, tallone in fuori.','Anca e spalla {l} ruotano insieme: il braccio piegato è portato dal busto.','Il pugno torna alla tempia.'],
+  rearHook:['Il peso resta al centro, pugno {R} alla guancia.','Il piede {R} gira sulla punta, tallone in fuori.','Anca e spalla {r} ruotano: il braccio piegato è portato dal busto.','Il pugno torna alla guancia.'],
+  uppercut:['Scendi un poco piegando le ginocchia.','Spingi dal piede {L} e gira l’anca {l}.','Il pugno {L} sale per ultimo, palmo verso di te.','Torna in guardia alta.'],
+  rearUppercut:['Scendi un poco piegando le ginocchia.','Spingi dal piede {R} e gira l’anca {r}.','Il pugno {R} sale per ultimo, palmo verso di te.','Torna in guardia alta.'],
+  bodyHook:['Scendi con le gambe, non con la schiena.','Gira piede e anca {l}.','Il gancio parte col gomito vicino al fianco.','Risali in guardia.'],
+  bodyCross:['Scendi con le gambe, testa dietro la mano {l}.','Gira piede e anca {r}.','Il pugno {R} va dritto allo stomaco.','Risali subito in guardia.'],
+  leadElbow:['Serve distanza corta, mani alte.','Gira piede e anca {l}.','Il gomito {L} taglia orizzontale all’altezza del viso.','Torna in guardia.'],
+  rearElbow:['Serve distanza corta, mani alte.','Gira piede e anca {r} come nel diretto.','Il gomito {R} attraversa la linea del mento.','Torna in guardia.'],
+  clinch:['Avanza col piede {L}.','Le mani passano sopra le spalle dell’avversario.','Mani dietro la testa, gomiti stretti.','Controlla col peso del corpo, non con le braccia.'],
+  rearKnee:['Tieni la presa e porta il peso sul {L}.','L’anca {r} spinge in avanti.','Il ginocchio {R} sale, punta del piede in giù.','Riappoggia il {R} dietro.'],
+  teep:['Il peso va sul piede {R}.','Il ginocchio {L} sale verso il petto.','Distendi e spingi con la pianta, l’anca {l} va avanti.','Richiama il piede sotto il ginocchio, poi appoggia.'],
+  lowKick:['Piccolo passo del {L} in fuori, punta aperta.','Gira sulla punta del {L}: il tallone va verso il bersaglio.','L’anca {r} gira e porta la gamba: la tibia arriva per ultima.','La gamba torna per la stessa strada, mano {l} alta.'],
+  switchKick:['Cambio rapido: il {L} va indietro, il {R} avanti.','Gira sulla punta del {R}.','L’anca {l} gira e la tibia {l} colpisce.','Torna in guardia.'],
+  check:['Il peso va sul piede {R}.','Il ginocchio {L} sale verso il gomito {L}.','La tibia ruota in fuori e para.','Appoggia e torna in guardia.'],
+  slip:['Piega appena le ginocchia.','La testa esce di lato, fuori dalla linea del colpo.','Le mani restano ferme alle guance.','Torna al centro.'],
+  roll:['Scendi piegando le ginocchia.','La testa disegna una U sotto il colpo.','Risali dall’altra parte.','Mani sempre alte.'],
+  parry:['Resta in guardia.','La mano {r} devia il pugno con un tocco breve.','La mano torna subito alla guancia.'],
+  feint:['Accenna la spalla {l} come per un jab.','Il pugno si muove pochi centimetri.','Torna in guardia, pronto al colpo vero.'],
+  levelChange:['Piega le ginocchia, schiena dritta.','Il bacino scende sotto quello dell’avversario.','Petto aperto, sguardo avanti.'],
+  doubleLeg:['Cambio di livello.','Avanza col piede {L} e tieni la testa di lato.','Spalla contro il bacino, mani dietro le ginocchia.','Spingi col {R}. Solo con istruttore.'],
+  sprawl:['Le mani vanno a terra.','Le gambe scattano indietro.','Il bacino scende verso il tappeto.','Risali in guardia.'],
+};
+chains.bodyKick=chains.headKick=chains.lowKick.slice(1); // la figura non fa il passo: parte dal giro del piede
+
 const recover=new Set(['teepBack','midArc','highArc','lowArc','switchBack','bodyHook','bodyCross','sprawl','doubleLeg','kneeBack']);
+const sideNames=stance=>stance!=='southpaw'?{L:'sinistro',R:'destro',l:'sinistra',r:'destra'}:{L:'destro',R:'sinistro',l:'destra',r:'sinistra'};
+const named=(text,stance)=>text.replace(/\{([LRlr])\}/g,(_,s)=>sideNames(stance)[s]);
+export const moveChain=(id,stance='orthodox')=>(chains[id]||[]).map(step=>named(step,stance));
+
 export function poseGuide(frame,stance='orthodox') {
   const {poseKey='base',fromKey}=frame;
-  const g={...guide[poseKey]};
+  const g={...guide[poseKey],hand:strike[poseKey]||'Mani in guardia alle guance.'};
   if (poseKey==='base' && fromKey && fromKey!=='base') g.name='Ritorno in guardia';
   if (recover.has(fromKey) && !['base','clinch'].includes(poseKey)) {
     g.name='Rientro';
@@ -80,8 +151,6 @@ export function poseGuide(frame,stance='orthodox') {
   if (poseKey==='base' && fromKey==='leadFold') g.feet='Riporta il tallone {L} in guardia.';
   if (poseKey==='base' && ['crossBack','rearFold'].includes(fromKey)) g.feet='Richiama il tallone {R} senza appiattirlo.';
   if (poseKey==='bodyCross' || poseKey==='bodyHook') g.hips='Ruota l’anca '+(poseKey==='bodyCross'?'{r}':'{l}')+' restando basso.';
-  const left=stance!=='southpaw';
-  const names=left?{L:'sinistro',R:'destro',l:'sinistra',r:'destra'}:{L:'destro',R:'sinistro',l:'destra',r:'sinistra'};
-  for (const k of ['feet','hips','upper']) g[k]=g[k].replace(/\{([LRlr])\}/g,(_,s)=>names[s]);
+  for (const k of ['feet','hips','upper','hand']) g[k]=named(g[k],stance);
   return g;
 }

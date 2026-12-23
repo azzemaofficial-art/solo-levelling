@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as T from 'three';
+import { createAthlete } from '../mma/athlete';
 import { MOVES } from '../data/mmaMoves';
 import { poseGuide } from '../mma/poseGuide';
 import { sampleKeys } from '../mma/skeleton';
@@ -8,7 +9,8 @@ import { rigPose } from '../mma/rig';
 const V = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
 const up = V(0,1,0);
 const rad = n => n*Math.PI/180;
-const cyan = 0x43f5d8, coral = 0xff694e, indigo = 0x283558, navy = 0x101931, white = 0xdbf8ff;
+// Verde = lato avanti, corallo = lato dietro: gli stessi colori delle guide.
+const cyan = 0x2fd9c0, coral = 0xff5a43;
 
 // La scena vive solo nella vista 3D. Si aggiornano le trasformazioni delle
 // stesse mesh per ogni fotogramma, senza un secondo orologio o un altro video.
@@ -21,128 +23,70 @@ function createStage(canvas) {
   // Il rig usa +Z per il fianco avanzato. Guardando l'atleta di fronte,
   // il suo sinistro è a destra dello spettatore. La guardia si inverte su X.
   model.scale.z = -1;
-  scene.add(model, new T.HemisphereLight(0xcbeaff,0x645384,2.1));
-  const light=(color,p,intensity)=>{
-    const lamp=new T.DirectionalLight(color,intensity);
-    lamp.position.copy(p);
-    scene.add(lamp);
-  };
-  light(0xffe6c6,V(3,5,4),2);
-  light(0x5cf1ff,V(-2,3,-4),3.7);
-  const materials=new Map();
-  const mesh=(parent,geometry,color)=>{
-    if (!materials.has(color)) materials.set(color,new T.MeshStandardMaterial({color,roughness:.65,metalness:.1}));
-    const m=new T.Mesh(geometry,materials.get(color));
-    parent.add(m);
-    return m;
-  };
-  const orb=new T.SphereGeometry(1,20,14);
-  const ball=(parent,color,x,y,z,rx,ry=rx,rz=rx)=>{
-    const m=mesh(parent,orb,color);
-    m.position.set(x,y,z);
-    m.scale.set(rx,ry,rz);
-    return m;
-  };
-  const block=(parent,color,x,y,z,a,b,c)=>{
-    const m=mesh(parent,new T.BoxGeometry(a,b,c),color);
-    m.position.set(x,y,z);
-    return m;
-  };
-  const tube=(parent,color,start,end)=>mesh(parent,new T.CylinderGeometry(end,start,1,16),color);
+  scene.add(model);
+  const orb=new T.SphereGeometry(1,12,8);
   const connect=(m,a,b,from=0,to=1)=>{
     const dir=b.clone().sub(a);
     m.position.copy(a).lerp(b,(from+to)/2);
     m.scale.y=dir.length()*(to-from);
     m.quaternion.setFromUnitVectors(up,dir.normalize());
   };
-  const section=(rows,color)=>{
-    const shape=rows.map(([y,w])=>new T.Vector2(w,y));
-    const m=mesh(model,new T.LatheGeometry(shape,28),color);
-    m.scale.x=.64;
-    return m;
-  };
-  const ring=(radius,width,opacity)=>{
-    const m=new T.Mesh(new T.RingGeometry(radius-width,radius,96),new T.MeshBasicMaterial({color:0x91cfef,opacity,transparent:true,side:T.DoubleSide}));
+  const ring=(radius,width,opacity,segments=96)=>{
+    const m=new T.Mesh(new T.RingGeometry(radius-width,radius,segments),new T.MeshBasicMaterial({color:0x91cfef,opacity,transparent:true,side:T.DoubleSide}));
     m.rotation.x=-Math.PI/2;
+    if (segments===8) m.rotation.z=Math.PI/8;
     scene.add(m);
   };
-  ring(90,.7,.46);
-  ring(86,.28,.45);
-  ring(48,.45,.26);
+  // Pavimento: alone morbido sotto l'atleta e ottagono come una gabbia MMA.
+  const paint=document.createElement('canvas');
+  paint.width=paint.height=128;
+  const brush=paint.getContext('2d');
+  const halo=brush.createRadialGradient(64,64,0,64,64,64);
+  halo.addColorStop(0,'rgba(110,220,255,.30)');
+  halo.addColorStop(.55,'rgba(70,120,210,.12)');
+  halo.addColorStop(1,'rgba(20,30,60,0)');
+  brush.fillStyle=halo;
+  brush.fillRect(0,0,128,128);
+  const copy=document.createElement('canvas');
+  copy.width=copy.height=128;
+  copy.getContext('2d').drawImage(paint,0,0);
+  const glow=new T.CanvasTexture(copy);
+  glow.colorSpace=T.SRGBColorSpace;
+  const floor=new T.Mesh(new T.CircleGeometry(118,64),new T.MeshBasicMaterial({map:glow,transparent:true,depthWrite:false}));
+  floor.rotation.x=-Math.PI/2;
+  floor.position.y=-.2;
+  scene.add(floor);
+  ring(92,.9,.5,8);
+  ring(88,.35,.32,8);
+  ring(48,.45,.22);
   const grid=new T.GridHelper(230,12,0x96fff0,0x93d8ff);
-  grid.material.transparent=true; grid.material.opacity=.13;
+  grid.material.transparent=true; grid.material.opacity=.06;
   scene.add(grid);
-  const shade=new T.Mesh(new T.CircleGeometry(1,48),new T.MeshBasicMaterial({color:0x030916,transparent:true,opacity:.6}));
-  shade.rotation.x=-Math.PI/2;
-  shade.scale.set(54,24,1);
-  model.add(shade);
-  const hips=ball(model,indigo,0,0,0,12,11,19);
-  const torso=section([[-7,.1],[-5,12],[0,15],[11,14],[26,18],[36,22],[44,23],[49,18],[54,8],[54,0]],indigo);
-  const stripe=section([[3,15.4],[8,15.1]],coral);
-  const panel=section([[13,15.2],[17,16.3],[23,18]],navy);
-  const band=section([[41,23.5],[44,23.5],[45,22.7]],cyan);
-  const neck=tube(model,navy,7,8);
-  const head=new T.Group();
-  model.add(head);
-  ball(head,navy,0,0,0,13,16,13);
-  ball(head,0x54668a,3,2,0,12,12,12.7);
-  ball(head,navy,5,2,0,11,7,13);
-  ball(head,cyan,8,2,0,8.5,2,12.7);
-  ball(head,0x22304a,8,-6,0,7,7,9.5);
-  ball(head,coral,-1,8,0,14.7,3.8,14.3);
-  ball(head,navy,-2,11,0,14,7,14);
-  for(let i=0;i<7;i++){
-    const lock=mesh(head,new T.ConeGeometry(6.6,15,5),i%2?navy:indigo);
-    lock.position.set(6-(i%3)*6,15-Math.abs(3-i),3.2*(i-3));
-    lock.rotation.z=.45+(i%3)*.28;
-    lock.rotation.x=(i-3)*.15;
-  }
-  for(const s of [-1,1]) {
-    const tail=block(head,coral,-21,6,3*s,21,3,2);
-    tail.rotation.z=.24*s;
-  }
-
-  const limbs=[cyan,coral].map(color=>{
-    const shoulder=ball(model,indigo,0,0,0,9);
-    const elbow=ball(model,navy,0,0,0,6.2);
-    const upper=tube(model,0x576a89,7.8,5.7);
-    const forearm=tube(model,indigo,6.6,5.1);
-    const wrap=tube(model,white,6.4,6);
-    const wrist=tube(model,color,6.5,6.7);
-    const fist=ball(model,color,0,0,0,10,11,9.7);
-    const cap=ball(model,indigo,0,0,0,12.6,9,12.6);
-    const thigh=tube(model,navy,10,7);
-    const shorts=tube(model,indigo,13,12);
-    const hem=tube(model,color,12.5,12.1);
-    const knee=ball(model,0x526886,0,0,0,7.4);
-    const shin=tube(model,0x344867,7.2,4.4);
-    const sock=tube(model,navy,6.3,5.7);
-    const shoe=new T.Group();
-    model.add(shoe);
-    ball(shoe,indigo,4,-.7,0,12,4.9,6.5);
-    ball(shoe,white,5,-4,0,13,2,6.6);
-    ball(shoe,color,10,.4,0,7,3.4,6.1);
-    block(shoe,color,-5,0,0,3,5,10);
-    return s=>{
-      shoulder.position.copy(s.shoulder);
-      elbow.position.copy(s.elbow);
-      connect(upper,s.shoulder,s.elbow);
-      connect(forearm,s.elbow,s.hand);
-      connect(wrap,s.elbow,s.hand,.46,.74);
-      connect(wrist,s.elbow,s.hand,.68,.86);
-      fist.position.copy(s.hand);
-      fist.quaternion.copy(forearm.quaternion);
-      cap.position.copy(s.hip);
-      connect(thigh,s.hip,s.knee);
-      connect(shorts,s.hip,s.knee,-.1,.57);
-      connect(hem,s.hip,s.knee,.51,.59);
-      knee.position.copy(s.knee);
-      connect(shin,s.knee,s.foot);
-      connect(sock,s.knee,s.foot,.68,.98);
-      shoe.position.copy(s.foot);
-      shoe.rotation.set(0,-rad(s.footAngle),s.pitch,'YXZ');
-    };
-  });
+  brush.clearRect(0,0,128,128);
+  const falloff=brush.createRadialGradient(64,64,0,64,64,64);
+  falloff.addColorStop(0,'rgba(0,2,12,1)');
+  falloff.addColorStop(.55,'rgba(0,2,12,.46)');
+  falloff.addColorStop(1,'rgba(0,2,12,0)');
+  brush.fillStyle=falloff;
+  brush.fillRect(0,0,128,128);
+  const shadow=new T.CanvasTexture(paint);
+  const tile=new T.PlaneGeometry(1,1);
+  const makeShadow=(width,depth,opacity)=>{
+    const m=new T.Mesh(tile,new T.MeshBasicMaterial({map:shadow,transparent:true,opacity,depthWrite:false}));
+    m.rotation.x=-Math.PI/2;
+    m.scale.set(width,depth,1);
+    model.add(m);
+    return m;
+  };
+  const shade=makeShadow(137,82,.48);
+  const contacts=[makeShadow(39,18,.94),makeShadow(39,18,.94)];
+  const drawAthlete=createAthlete(model);
+  // Lampo nel punto d'impatto, rivolto sempre verso chi guarda.
+  const flash=new T.MeshBasicMaterial({color:0xfff1c4,transparent:true,opacity:0,depthTest:false,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide});
+  const burst=new T.Mesh(new T.RingGeometry(.86,1,48),flash);
+  burst.renderOrder=13;
+  burst.visible=false;
+  scene.add(burst);
 
   // Direzione della scarpa dell'avatar sul piano. Il settore sottile
   // parte dalla guardia disegnata, si nasconde quando il piede si alza.
@@ -188,8 +132,11 @@ function createStage(canvas) {
 
   // Le due linee restano leggibili anche dal lato lontano dal punto di vista.
   const axes=[0xffd57a,0xd398ff].map((color,i)=>{
-    const axis=tube(model,color,1.1,1.1);
-    const dots=[ball(model,color,0,0,0,2.5),ball(model,color,0,0,0,2.5)];
+    const ink=new T.MeshBasicMaterial({color});
+    const axis=new T.Mesh(new T.CylinderGeometry(1.1,1.1,1,12),ink);
+    const dots=[new T.Mesh(orb,ink),new T.Mesh(orb,ink)];
+    dots.forEach(dot=>dot.scale.setScalar(2.5));
+    model.add(axis,...dots);
     for(const obj of [axis,...dots]){
       obj.material.depthTest=false;
       obj.material.depthWrite=false;
@@ -206,7 +153,7 @@ function createStage(canvas) {
   // ancorata alla mano, al piede o al centro seguito quando cambia guardia.
   let trajectory,trail,tip;
   return {
-    render(pose,stance,angle,lines,high,focus,overlay,points,studying) {
+    render(pose,stance,angle,lines,high,focus,overlay,points,studying,impact) {
       if (points && points!==trajectory) {
         trajectory=points;
         const path=new T.TubeGeometry(new T.CatmullRomCurve3(points),40,1.15,7,false);
@@ -225,20 +172,17 @@ function createStage(canvas) {
       }
       if (trail) trail.visible=tip.visible=Boolean(points);
       model.scale.x=stance==='southpaw'?-1:1;
-      const tilt=new T.Quaternion().setFromUnitVectors(up,pose.neck.clone().sub(pose.pelvis).normalize());
-      for(const m of [torso,panel,band,stripe]){
-        m.position.copy(pose.pelvis);
-        m.quaternion.copy(tilt);
-        m.rotateY(rad(m===stripe ? pose.waist : m===panel ? (pose.waist+pose.chest)/2 : pose.chest));
-      }
-      hips.position.copy(pose.pelvis);
-      hips.rotation.y=rad(pose.waist);
-      connect(neck,pose.neck,pose.head,-.33,1);
-      head.position.copy(pose.head);
-      head.rotation.z=-Math.min(1,Math.max(0,(pose.head.x-pose.neck.x)/16));
-      head.rotation.y=rad(pose.chest*.16);
-      shade.position.set(pose.pelvis.x,.2,pose.pelvis.z);
-      limbs.forEach((draw,i)=>draw(pose.sides[i]));
+      drawAthlete(pose);
+      shade.position.set(pose.pelvis.x,.02,pose.pelvis.z);
+      pose.sides.forEach((s,i)=>{
+        const shadow=contacts[i];
+        const rise=Math.min(1,Math.max(0,-s.pitch));
+        shadow.position.copy(s.foot).lerp(s.ball,.38+.55*rise);
+        shadow.position.y=.05;
+        shadow.rotation.z=-rad(s.footAngle);
+        shadow.scale.x=39-20*rise;
+        shadow.material.opacity=.94*Math.max(0,1-s.lift*4-s.stepLift*.16);
+      });
       axes.forEach((draw,i)=>draw(pose.sides,lines || focus===5 || focus===4 || (i===1 && [1,3].includes(focus))));
       footGuides.forEach((draw,i)=>draw(pose.sides[i],lines || [1,2].includes(focus)));
       const radius=high ? 123 : 460;
@@ -250,6 +194,16 @@ function createStage(canvas) {
       camera.left=-camera.right;
       camera.updateProjectionMatrix();
       camera.lookAt(0,84,0);
+      burst.visible=Boolean(impact);
+      if (impact) {
+        model.updateMatrixWorld();
+        const at=model.localToWorld(impact.point.clone());
+        burst.position.copy(at);
+        burst.quaternion.copy(camera.quaternion);
+        // L'anello parte fuori dal guantone e si allarga: il pugno resta visibile.
+        burst.scale.setScalar(12+14*impact.k);
+        flash.opacity=.6*(1-impact.k);
+      }
       renderer.render(scene,camera);
       // Proiezione sulla stessa camera ortografica. Segue rotazione, vista
       // dall’alto, cambio di guardia e pausa senza un secondo ciclo di render.
@@ -268,7 +222,11 @@ function createStage(canvas) {
       const allocated = new Set();
       scene.traverse(m=>{ if(m.geometry) allocated.add(m.geometry); if(m.material) allocated.add(m.material); });
       allocated.forEach(item=>item.dispose());
+      glow.dispose(); shadow.dispose();
       renderer.dispose();
+      // Safari tiene pochi contesti WebGL: va liberato subito, non quando
+      // passa il raccoglitore. Il listener di fallback è già stato rimosso.
+      renderer.forceContextLoss();
     }
   };
 }
@@ -367,9 +325,17 @@ export default function MmaRigView({frame,stance,caption,label,onFallback,onRead
   },[study,showPath]);
   const guide=poseGuide(frame,stance);
   const limb=MOVES[moveId]?.limb;
+  const calm=typeof window!=='undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const arm=frame.poseKey==='base'?null:limb==='leadArm'?0:limb==='rearArm'?1:null;
   const title=caption?.toLowerCase().endsWith(guide.name.toLowerCase()) ? caption : [caption,guide.name].filter(Boolean).join(' · ');
   const pose=useMemo(()=>rigPose(frame),[frame]);
+  // Lampo solo sui colpi veri, mai su parate, prese o con il movimento ridotto.
+  const impact=useMemo(()=>{
+    if (!frame.holding || !limb || calm || ['check','parry','clinch','feint'].includes(moveId)) return null;
+    const side=limb.startsWith('rear')?1:0;
+    const joint=moveId?.endsWith('Elbow')?'elbow':moveId==='rearKnee'?'knee':limb.endsWith('Leg')?'foot':'hand';
+    return {point:pose.sides[side][joint],k:Math.min(1,frame.hold??0)};
+  },[frame,limb,moveId,pose]);
   const cue=focus===2 ? guide.feet : [3,4].includes(focus) ? guide.hips :
     focus>=5 ? guide.upper : null;
   const canvas=useRef(null), stage=useRef(null), drag=useRef(null);
@@ -399,7 +365,7 @@ export default function MmaRigView({frame,stance,caption,label,onFallback,onRead
       stage.current?.dispose(); stage.current=null;
     };
   },[onFallback]);
-  useLayoutEffect(()=>{stage.current?.render(pose,stance,angle,lines,high,focus,overlay.current,points,study);},[pose,stance,angle,lines,high,focus,points,study]);
+  useLayoutEffect(()=>{stage.current?.render(pose,stance,angle,lines,high,focus,overlay.current,points,study,impact);},[pose,stance,angle,lines,high,focus,points,study,impact]);
   useLayoutEffect(()=>{if(stage.current) onReady?.();},[onReady]);
   return <div className="mma-orbit">
     <div className="mma-orbit-stage">
@@ -417,7 +383,7 @@ export default function MmaRigView({frame,stance,caption,label,onFallback,onRead
     {focus===2 && <FootDetail pose={pose} stance={stance}/>}
     {[3,4,5].includes(focus) && <BodyMap pose={pose} stance={stance} focus={focus}/>}
     {focus===1 && <div className="mma-chain-guide">
-      <b>Piedi</b><span>{guide.feet}</span><b>Anche</b><span>{guide.hips}</span><b>Busto</b><span>{guide.upper}</span>
+      <b>Piedi</b><span>{guide.feet}</span><b>Anche</b><span>{guide.hips}</span><b>Busto</b><span>{guide.upper}</span><b>Colpo</b><span>{guide.hand}</span>
     </div>}
     {cue && <div className="mma-orbit-tip">{cue}</div>}
     <label className="mma-orbit-control">

@@ -44,6 +44,7 @@ import '../styles/mma-pro.css';
 const timeText = ms => `${Math.floor(Math.ceil(ms / 1000) / 60)}:${String(Math.ceil(ms / 1000) % 60).padStart(2, '0')}`;
 const emptySignal = { pose: { visible: false }, calibration: 0, calibrated: false, cue: 'framing', stats: {}, hint: '' };
 const LOST_PAUSE = 'Non ti vedo più. Rientra nell’inquadratura: riparto da solo.';
+const VIDEO_PAUSE = 'Il video si è fermato un attimo. Resta in quadro: riparto da solo.';
 const warmupCues = ['Cammina sul posto a ritmo facile, respira e sciogli le spalle.', 'Mobilizza dolcemente spalle e anche, senza cercare l’ampiezza massima.', 'Trova la guardia e fai passi corti in ogni direzione.'];
 
 function readSides(points, judge) {
@@ -253,7 +254,7 @@ export default function MmaProCoach({ lesson, onClose }) {
     if (performance.now() - lastUI.current > 150) { lastUI.current = performance.now(); setSignal(next); }
     // inquadratura persa → pausa; quando ti rivede per 1 s riparte da solo
     if (working && next.lostFor > 2500) { lostRef.current = { paused: true, back: null }; setPaused(LOST_PAUSE); speak('Non ti vedo più. Rientra e riparto da solo.', true); }
-    if (state.view === 'session' && state.paused === LOST_PAUSE && lostRef.current.paused) {
+    if (state.view === 'session' && [LOST_PAUSE, VIDEO_PAUSE].includes(state.paused) && lostRef.current.paused) {
       if (read.visible) {
         lostRef.current.back ??= at;
         if (at - lostRef.current.back > 1000) { workSince.current = performance.now(); lostRef.current = { paused: false, back: null }; judge?.abort(); setPaused(''); speak('Ti rivedo. Riprendiamo.', true); }
@@ -266,7 +267,7 @@ export default function MmaProCoach({ lesson, onClose }) {
   const camera = useMmaCamera(receiveFrame, { recordFrame: () => live.current.view === 'session' && clockRef.current.phase === 'work' && !live.current.paused, minInterval: 33, canSwap: () => live.current.view !== 'session' || clockRef.current.phase !== 'work' || Boolean(live.current.paused) });
   const captureRound=useRoundCapture(archive,camera,{
     round:view==='session' && mode==='camera' && !paused && clock.phase==='work' ? clock.round : null,
-    elapsed:config.workMs-clock.remaining,planned:config.workMs,mirrored:facing==='user',
+    elapsed:config.workMs-clockRef.current.remaining,planned:config.workMs,mirrored:facing==='user',
   });
   reviewCam.current = camera;
   const close = useCallback(() => { saveSpeed(meterRef.current?.session()); camera.stop(); window.speechSynthesis?.cancel(); onCloseRef.current(); }, [camera.stop]);
@@ -328,12 +329,13 @@ export default function MmaProCoach({ lesson, onClose }) {
   useEffect(() => {
     if (view !== 'session' || paused) return;
     let last = performance.now();
+    const pauseVideo = () => { lostRef.current = { paused: true, back: null }; setPaused(VIDEO_PAUSE); };
     const tick = setInterval(() => {
       const now = performance.now(), delta = now - last; last = now;
       if (document.hidden) return;
-      if (delta > 1500) { setPaused('Il dispositivo si è fermato per un istante. Riprendi quando sei pronto.'); return; }
+      if (delta > 1500) { if (mode === 'camera') pauseVideo(); else setPaused('Il dispositivo si è fermato per un istante. Riprendi quando sei pronto.'); return; }
       const current = clockRef.current;
-      if (mode === 'camera' && current.phase === 'work' && now - lastFrame.current > 2000) { setPaused('Il video non si aggiorna. Controlla la fotocamera.'); return; }
+      if (mode === 'camera' && current.phase === 'work' && now - lastFrame.current > 2000) { pauseVideo(); return; }
       const next = advanceMmaClock(current, delta, config);
       if (current.phase === 'work' && next.phase !== 'work') { captureRound.finish(); completeRound(current.round); observerRef.current.resetGesture(); }
       if (current.phase !== 'work' && next.phase === 'work') {
@@ -349,7 +351,9 @@ export default function MmaProCoach({ lesson, onClose }) {
         setHit(null);
         roundStart.current = observerRef.current.snapshot();
       }
-      clockRef.current = next; setClock(next);
+      clockRef.current = next;
+      // lo schermo mostra i secondi: ridisegnare tutto il coach dieci volte al secondo non serve
+      if (next.phase !== current.phase || next.round !== current.round || timeText(next.remaining) !== timeText(current.remaining)) setClock(next);
       if (next.phase === 'done') finish();
     }, 100);
     return () => clearInterval(tick);

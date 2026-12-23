@@ -4,6 +4,9 @@ import MmaDiaryStatus from './MmaDiaryStatus';
 import MmaAura, { AuraPulse, LessonRecovery, ExampleStatus } from './MmaAura';
 import { auraRep, changeVote, jabNote, saveAura } from '../../lib/mmaAura';
 import { progressRestoredEvent } from '../utils/progressRecovery';
+import MmaCorrectionGuide from './MmaCorrectionGuide';
+import MmaComboReplays from './MmaComboReplays';
+import { nearestFrame } from '../../lib/mmaReviewFocus.js';
 import MmaMotionReplay from './MmaMotionReplay';
 import MmaTurnReport from './MmaTurnReport';
 import { SYNC } from '../../lib/poseView';
@@ -224,11 +227,18 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
       const g=mv.gesture;
       if (!g || g.unsure || g.reason==='gap') return [];
       const observedLimb={...mv.expected,side:g.side ?? mv.expected.side};
-      const issues=mv.issues.map(issue=>({
-        t:issue.at ?? (issue.key==='return'?g.end:g.peakT) ?? g.start,
-        joint:issueJoint(issue,observedLimb,stance),
-        text:MOVES[mv.id].name+' · '+issue.text,
-      }));
+      const issues=mv.issues.map(issue=>{
+        const other=g.S==='L'?'R':g.S==='R'?'L':null;
+        const low=issue.key==='guard' && other && frames.find(f=>f.t>=g.start && f.t<=g.end &&
+          f.guardKnown?.[other] && f.guard?.[other]===false);
+        // Il rapporto della guardia riguarda una finestra intera. Il picco
+        // del colpo può essere diverso dal fotogramma con la mano bassa.
+        const t=issue.at ?? (issue.key==='guard' ? low?.t ?? g.start :
+          issue.key==='return' ? g.end : g.peakT) ?? g.start;
+        return {t,key:issue.key,measure:issue.measure,moveId:mv.id,
+          joint:issueJoint(issue,observedLimb,stance),
+          text:MOVES[mv.id].name+' · '+issue.text};
+      });
       if (chain[i]?.hand==='check' && !mv.issues.some(issue=>issue.key==='return')) issues.push({
         t:g.end, joint:issueJoint({key:'return'},mv.expected,stance),
         text:MOVES[mv.id].name+' · Controlla se la mano è tornata in guardia.',
@@ -333,7 +343,6 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
         if (recovering) {
           phaseRef.current='countdown';
           setRecovering(false); setPhase('countdown'); setCount(3);
-          say('Tre. Due. Uno. Via!', voice);
         } else {
           meterRef.current = createStrikeMeter({ torsoCm: scale.cm, records: readSpeed() });
           phaseRef.current='demo';
@@ -397,7 +406,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
 
   // countdown → via
   useEffect(() => {
-    if (phase !== 'countdown') return undefined;
+    if (phase !== 'countdown' || phaseRef.current!=='countdown') return undefined;
     if (count === 0) {
       // La dimostrazione può durare diversi secondi dopo la calibrazione.
       // Non avviare la prova se nel frattempo è cambiata l'inquadratura.
@@ -417,12 +426,17 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
       setLabel(null); setHit(null);
       setLive(moves.map(() => 'missing'));
       bag.startRep();
+      // Prima prepara lettura e registrazione. Il segnale vocale parte
+      // dallo stesso passaggio del VIA a schermo anche dopo una ripresa.
+      phaseRef.current='go';
       setPhase('go');
+      say('Via!',voice);
       return undefined;
     }
+    say(['','Uno','Due','Tre'][count],voice);
     const id = setTimeout(() => setCount((c) => c - 1), 700);
     return () => clearTimeout(id);
-  }, [phase, count, moves, bag, recover]);
+  }, [phase, count, moves, bag, recover, voice]);
 
   // registro: uscendo dal risultato (ripetizione dopo, riassunto) la clip in sospeso parte
   useEffect(() => { if (phase !== 'result') pendingRef.current.flush(); }, [phase]);
@@ -444,7 +458,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
         if (avg >= 80) onLearnedRef.current?.();
         const adv = restAdvice(results, focusRef.current); setRest(adv);
         say(`Fine serie. Media ${avg} su cento. ${avg >= 85 ? 'Combo imparata!' : avg >= 65 ? 'Buon lavoro, ancora qualche ripetizione e ci sei.' : 'Rifalla più lenta, un colpo alla volta.'} ${restSpeech(adv)}`, voice);
-      } else { setPhase('countdown'); setCount(3); say('Tre. Due. Uno. Via!', voice); } // niente «Ancora.»: il Via detto arrivava ~1 s dopo il via vero (clip 8-12/11)
+      } else { setPhase('countdown'); setCount(3); }
     }, current?.speech ? Math.max(5200, speakMs(current.speech)) : 5200);
     return () => clearTimeout(id);
   }, [phase, paused, replay, results, reps, combo.name, voice, current, torso]);
@@ -467,7 +481,14 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
     setPhase('calibrate');
     say(bagOn && bag.ready() ? 'Mettiti in guardia accanto al sacco, corpo intero in inquadratura.' : 'Mettiti in guardia. Inquadra tutto il corpo, dalla testa ai piedi.', voice);
   };
-  const close = () => { stopVideo(); saveSpeed(meterRef.current?.session()); pendingRef.current.flush(); bag.close(); camera.stop(); window.speechSynthesis?.cancel(); onClose(); };
+  const close = () => {
+    stopVideo(); saveSpeed(meterRef.current?.session()); pendingRef.current.flush();
+    bag.close(); camera.stop(); window.speechSynthesis?.cancel();
+    // La copia dei video aspetta la chiusura della camera. Segnala anche
+    // l'ultima scrittura asincrona senza trattenere aperta l'anteprima.
+    if (archive.session.current) void archive.settle().then(()=>window.dispatchEvent(new Event('solo-replay-changed')));
+    onClose();
+  };
   // «Ha capito?»: 👍 / 👎. Il 👎 fa anche quello che faceva «Il coach ha sbagliato»: pausa, tolgo gli
   // esempi presi da questa ripetizione, mando lo scheletro della ripetizione (una volta sola).
   const voteAura = (result,ok) => {
@@ -566,12 +587,12 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
         {camera.status === 'error' && <div className="mma-train-overlay error">{camera.error}<button onClick={()=>{recover();camera.start(facing);}}>Riprova</button></div>}
 
         {phase === 'bag' && camera.status === 'ready' && <MmaBagStep bag={bag} onDone={calibrate} onSkip={() => { setBagOn(false); bag.reset(); calibrate(); }} />}
-        {phase === 'demo' && <div className="mma-train-demo"><GhostDemo stance={stance} combo={combo} speed={0.7} onEnd={() => { setPhase('countdown'); setCount(3); say('Tre. Due. Uno. Via!', voice); }} /><span>Guarda la combo…</span></div>}
+        {phase === 'demo' && <div className="mma-train-demo"><GhostDemo stance={stance} combo={combo} speed={0.7} onEnd={() => { setPhase('countdown'); setCount(3); }} /><span>Guarda la combo…</span></div>}
         {phase === 'countdown' && <BreathScene className="over" phase="in" sec={2.1} label="Inspira…" />}
         {phase === 'go' && <AnimeScene scene="colpo" />}
-        {phase === 'countdown' && <div className="mma-train-count" key={count}>{count || 'VIA!'}</div>}
+        {phase === 'countdown' && count>0 && <div className="mma-train-count" key={count}>{count}</div>}
 
-        {phase === 'go' && <div className="mma-train-go">VAI!</div>}
+        {phase === 'go' && <div className="mma-train-go">VIA!</div>}
         {phase === 'go' && label && <div key={label.n} className={`mma-live-label ${label.unclear ? 'unclear' : ''}`}>{label.unclear ? '?' : label.text}</div>}
         {phase === 'result' && current && <div className={`mma-train-score grade-${current.grade}`}><b>{current.total===0 && !current.aura.read ? '—' : current.total}</b><small>{current.total===0 && !current.aura.read ? 'NON LETTA' : current.grade === 'perfect' ? 'PERFETTA' : current.grade === 'good' ? 'BUONA' : 'RIPROVA'}</small></div>}
       </div>
@@ -606,6 +627,15 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
         {auraError && <p className="mma-coverage limited" role="alert">Statistiche non salvate. Verifica lo spazio sul telefono.</p>}
         {current.jabNote && <p className="mma-coverage limited">{current.jabNote}</p>}
         <p>{current.feedback}</p>
+        {current.moves[0]?.id==='jab' && current.moves[0].status==='missing' &&
+          <p className="mma-coverage limited">Non ho visto l’inizio del jab. Aspetta il «Via» in guardia, poi parti.</p>}
+        {current.marks.filter(m=>m.key).map((mark,i)=>
+          <MmaCorrectionGuide stance={stance} key={i} issue={mark} moveId={mark.moveId} onInspect={()=>setPaused(true)}
+            onSeek={current.frames.length && Number.isFinite(mark.t) ? ()=>{
+              setPaused(true);
+              setReplay({...current,startMark:mark,startIndex:nearestFrame(current.frames,mark.t)});
+            } : undefined}/>)}
+
         {current.limited && <p className="mma-coverage limited">Lettura parziale. {current.guidance && !current.feedback.includes(current.guidance) ? current.guidance : 'Le stime 3D restano fuori dal voto.'}</p>}
         <MovementReview chain={current.chain} motion={current.motion} onInspect={() => setPaused(true)}/>
         {torso && current.moves.some((mv) => mv.gesture?.speed) && <ul className="mma-train-numbers">{current.moves.map((mv, i) => (mv.gesture?.speed ? <li key={i}><b>{MOVES[mv.id]?.name}</b> circa {Math.round(toKmh(mv.gesture.speed, torso.cm))} km/h (stima 2D){mv.gesture.impactMs != null ? ` · ${mv.gesture.impactMs} ms` : ''}{mv.gesture.profileVerified && mv.gesture.rotation != null ? ` · spalle (stima 2D) ${Math.round(mv.gesture.rotation)}°` : ''}</li> : null))}</ul>}
@@ -629,6 +659,7 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
       {phase === 'summary' && <section className="mma-train-summary">
         <small>FINE SERIE</small>
         <MmaAura series={results.map(r=>r.aura)} failed={auraError}/>
+        <MmaComboReplays rows={results} onOpen={r=>setReplay({frameReview:r,moves:[]})}/>
         <MmaSessionReview sessionId={archive.session.current?.id} latest={archive.latest} revision={replay?.frameReview?.id} onOpen={r=>setReplay({frameReview:r,moves:[]})}/>
         <h3>Media {avg}/100</h3>
         <div className="mma-train-bars">{results.map((r, i) => <i key={i} style={{ height: `${Math.max(8, r.total)}%` }} className={`grade-${r.grade}`} title={`${i + 1}: ${r.total}`} />)}</div>
@@ -671,9 +702,9 @@ export default function MmaComboTrainer({ phone, combo, onClose, onLearned }) {
     {teachOpen && <Suspense fallback={null}><MmaTeach initialStance={stance} onClose={() => { setTeachOpen(false); const t = loadTemplates(stance); setTemplates(t); judgeRef.current.setTemplates(t); }} onDone={() => { const t = loadTemplates(stance); setTemplates(t); judgeRef.current.setTemplates(t); }} /></Suspense>}
     {replay && <div className="mma-train-replay" role="dialog" aria-label="Replay al rallentatore">
       <header><strong>Replay · rallentatore</strong><button className="mma-combo-icon" onClick={() => setReplay(null)} aria-label="Chiudi replay"><X size={18} /></button></header>
-      {!replay.frameReview && <MmaMotionReplay replay={replay} combo={combo} stance={stance} mirrored={mirrored}/>}
+      {!replay.frameReview && <MmaMotionReplay replay={replay} startIndex={replay.startIndex} combo={combo} stance={stance} mirrored={mirrored}/>}
       {archive.error && <p role="alert">{archive.error}</p>}
-      {replay.frameReview && <MmaFrameReview key={replay.frameReview.id} rep={replay.frameReview} onClose={()=>setReplay(null)} />}
+      {replay.frameReview && <MmaFrameReview key={replay.frameReview.id} rep={replay.frameReview} stance={stance} onClose={()=>setReplay(null)} />}
       <ul>{replay.moves.map((mv, i) => <li key={i} className={`st-${mv.status}`}><b>{MOVES[mv.id].name}</b>{mv.status === 'missing' ? ' — non visto' : mv.status === 'guided' ? ' — guidato' : ` — ${mv.score}/100`}{mv.issues.slice(0, 2).map((it) => <span key={it.key}>{it.text}</span>)}</li>)}</ul>
     </div>}
   </div>, document.body);
@@ -685,7 +716,7 @@ function ComboReceipt({rows,delivery}) {
   const pending=states.includes('queued');
   const warning=states.includes('volatile') || rows.some(row=>!row.train) || !readChatId();
   return <div className="mma-combo-receipt" role={warning?'alert':'status'}>
-    <span>Registro combo · {confirmed}/{rows.length} confermate nel cloud</span>
+    <span>Registro dei movimenti · {confirmed}/{rows.length} confermati nel cloud</span>
     {warning ? <span>Salvataggio incompleto. Verifica spazio, profilo e connessione prima di chiudere.</span>
       : pending ? <span>In attesa di invio sul dispositivo. Riprovo appena possibile.</span>
       : states.includes('saving') ? <span>Salvataggio in corso…</span>

@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { BASE, POSES } from './skeleton.js';
 
 // Rotazioni di scena disegnate per le pose didattiche, mai ricavate dal
@@ -49,6 +49,16 @@ function chain(root,goal,pole,a,b) {
   return [joint,root.clone().addScaledVector(dir,d)];
 }
 
+// Una caviglia tesa arriva a circa 140 gradi tra tibia e piede. Oltre, il
+// piede sembrerebbe spezzato. Il limite sta sempre dal lato della punta.
+function pointed(shin,bearing,pitch) {
+  const flat=shin.x*Math.cos(bearing)+shin.z*Math.sin(bearing);
+  let center=Math.atan2(shin.y,flat);
+  if (center<-Math.PI/2) center+=2*Math.PI;
+  const room=Math.acos(Math.max(-1,Math.cos(rad(140))/Math.max(1e-6,Math.hypot(flat,shin.y))));
+  return Math.max(pitch,center-room);
+}
+
 // Posizione del perno rispetto alla guardia, lungo il bersaglio e di lato.
 // Le due gambe si muovono su corsie separate anche durante lo switch.
 function stepOffset(key,lead) {
@@ -57,7 +67,7 @@ function stepOffset(key,lead) {
   if (lead && ['kickStep','lowKickChamber','lowKick','lowArc'].includes(key)) return [5,7];
   if (key.startsWith('switch')) return [lead?-48:54,0];
   if (lead && key==='doubleLeg') return [17,-3];
-  if (key==='sprawl') return [lead?-121:-49,lead?3:-3];
+  if (key==='sprawl') return [lead?-139.4:-67.4,lead?3:-3];
   if (key==='floorBrace' && lead) return [-44,0];
   return [0,0];
 }
@@ -71,11 +81,12 @@ function solve({pose:p=BASE,poseKey='base',fromKey='base',blend=1}) {
   const [chest,waist,frontFoot,backFoot,lateral] =
     (turns[poseKey]||turns.base).map((value,i)=>{
       const start=(turns[fromKey]||turns.base)[i];
-      const k=driving ? blend+[0,.45,.8,.8,0][i]*blend*(1-blend) : blend;
+      const k=driving ? blend+[.35,.6,.8,.8,0][i]*blend*(1-blend) : blend;
       return start+(value-start)*k;
     });
   const ground = weight('floorBrace','sprawl');
   const footX = x => (x-164)*.73;
+  const deep = clamp(((p.hl[1]+p.hr[1])/2-123)/15);
   const kickL = weight('teepChamber','teep','teepBack','check','checkLift','switchLift','switchKick','switchBack');
   const kickR = weight('lowKickChamber','lowKick','lowArc','bodyKickChamber','bodyKick','midArc','headKickChamber','headKick','highArc','kneeLift','rearKnee','kneeBack');
   const frontTurn=weight('hook','bodyHook','leadElbow')+.65*weight('uppercut')+.5*weight('leadFold');
@@ -83,8 +94,10 @@ function solve({pose:p=BASE,poseKey='base',fromKey='base',blend=1}) {
   const wide=weight('kickStep','lowKickChamber','lowKick','lowArc');
   const change=weight('switchStep','switchLift','switchKick','switchBack');
   const lean=weight('slip','duckIn')-weight('duckOut');
+  // Nello sprawl partono prima le gambe, poi cadono le anche: le ginocchia non toccano.
+  const flat=weight('sprawl');
   const pelvis = v((p.hl[0]+p.hr[0])/2-164 + p.dx*.55 - 4*frontTurn + 3*weight('hookLoad') + 5*weight('doubleLeg'),
-    203-(p.hl[1]+p.hr[1])/2 - 23*weight('sprawl') - 16*weight('floorBrace'),0);
+    203-(p.hl[1]+p.hr[1])/2 - 23*flat + 60*flat*(1-flat) - 16*weight('floorBrace'),0);
   // Sposta il bacino verso la gamba di appoggio prima della spinta.
   const supportX=footX(BASE.ftr[0])+54*change;
   pelvis.x = pelvis.x*(1-kickL-kickR)+.78*(supportX*kickL+(footX(BASE.ftl[0])+5*wide)*kickR)
@@ -99,28 +112,34 @@ function solve({pose:p=BASE,poseKey='base',fromKey='base',blend=1}) {
     const exchanging=walking && [poseKey,fromKey].includes('switchStep');
     const t=exchanging ? clamp(2*blend-Number(lead===(poseKey==='switchStep'))) : blend;
     const stepLift=walking ? Math.sin(Math.PI*t)*(ground===1?1.8:3.6) : 0;
-    const arch=lead ? 3*frontTurn+1.85*kickR : (1.35+3*rearTurn+.48*kickL)*(1-ground);
+    // nello sprawl si sta sulle punte, talloni in su
+    // Più si scende, più il tallone dietro si alza: una caviglia vera non si piega oltre.
+    const arch=(lead ? 3*frontTurn+1.85*kickR : (1.35+3*rearTurn+.48*kickL+7*deep)*(1-ground))+13*weight('sprawl')+(lead?8:13)*weight('floorBrace');
     // Fissa la pianta, poi ricava la caviglia dal nuovo orientamento.
-    const ankle=v(footX((lead?BASE.ftl:BASE.ftr)[0])+x0+(x1-x0)*t+12*(Math.cos(rest)-Math.cos(a)),
-      6+arch+stepLift, side*16+z0+(z1-z0)*t+12*(Math.sin(rest)-Math.sin(a)));
+    // Quando il tallone sale, la proiezione della distanza tra
+    // caviglia e avampiede si accorcia. Il punto di rotazione resta fermo.
+    const planted=12*Math.cos(arch/12);
+    const ankle=v(footX((lead?BASE.ftl:BASE.ftr)[0])+x0+(x1-x0)*t+12*Math.cos(rest)-planted*Math.cos(a),
+      6+12*Math.sin(arch/12)+stepLift, side*16+z0+(z1-z0)*t+12*Math.sin(rest)-planted*Math.sin(a));
     const arc = lead ? weight('switchLift','switchBack','check') : weight('lowKickChamber','bodyKickChamber','headKickChamber','lowArc','midArc','highArc');
     ankle.x+=lift*(pelvis.x+(foot[0]-164)*.91-ankle.x);
     ankle.y+=lift>0 ? Math.max(12*lift,193-foot[1]) : 0;
     ankle.z+=side*(arc*21-lift*9);
     const span = Math.hypot(ankle.x-pelvis.x-hipOffset.x,ankle.z-pelvis.z-hipOffset.z);
     if (lift<.1) pelvis.y=Math.min(pelvis.y,ankle.y+Math.sqrt(Math.max(1,85.9**2-span**2)));
-    const pitch=-(arch/12)*(1-lift)-.92*lift + (lead ? 1.94*weight('teep')+.72*weight('switchKick') : .72*weight('bodyKick','headKick','lowKick'));
+    const pitch=-(arch/12)*(1-lift)-.92*lift + (lead ? 2.4*weight('teep')+.8*weight('teepChamber')+1.7*weight('teepBack')+.72*weight('switchKick') : .72*weight('bodyKick','headKick','lowKick'));
     return {ankle,side,hipOffset,lift,stepLift,pitch};
   });
   const neck=v(p.neck[0]-(p.hl[0]+p.hr[0])/2, (p.hl[1]+p.hr[1])/2-p.neck[1],lateral)
     .normalize().multiplyScalar(54).add(pelvis);
   const levelPose=weight('doubleLeg','levelChange');
+  const shot=weight('doubleLeg');
   neck.y+=6*levelPose;
   neck.z+=7*levelPose;
   const head=neck.clone().add(v(p.head[0]-p.neck[0],p.neck[1]-p.head[1],lateral*.25).normalize().multiplyScalar(19));
   head.z+=4*levelPose;
   const shoulders=neck.clone().lerp(pelvis,.16);
-  const sides=legs.map(({side,hipOffset,ankle,lift,stepLift,pitch})=>{
+  const sides=legs.map(({side,hipOffset,ankle,lift,stepLift,pitch:rawPitch})=>{
     const lead=side===1;
     const hip=hipOffset.add(pelvis);
     const bearing=rad(lead?frontFoot:backFoot);
@@ -135,6 +154,7 @@ function solve({pose:p=BASE,poseKey='base',fromKey='base',blend=1}) {
       ankle.lerp(hip,clamp((lift-.75)*4)*(1-bent/reach));
     }
     const [knee,foot]=chain(hip,ankle,kneePole,43,43);
+    const pitch=pointed(knee.clone().sub(foot).normalize(),bearing,rawPitch);
     const shoulder=shoulders.clone().addScaledVector(axis(chest),side*18);
     const extend=lead ? weight('jab','hook') : weight('cross','rearHook');
     shoulder.y+=5*extend;
@@ -143,15 +163,25 @@ function solve({pose:p=BASE,poseKey='base',fromKey='base',blend=1}) {
     const elbowPose=lead?weight('leadElbow'):weight('rearElbow');
     const out=clamp((glove[0]-190)/50);
     const target=v((glove[0]-p.neck[0])*.91, (p.neck[1]-glove[1])*.93,
-      side*(13-out*10-18*hook-5*elbowPose)).add(neck);
+      side*(13-out*10-18*hook-5*elbowPose)+(head.z-neck.z)*(1-kickL-kickR)).add(neck);
     target.x+=4*(1-out)-hook*9;
     // In guardia il pugno lontano è al lato del viso, mai dietro la nuca.
-    if (!lead) target.x+=clamp((glove[0]-115)/20)*clamp((186-glove[0])/23)*24*(1-ground);
+    if (!lead) {
+      target.x+=clamp((glove[0]-115)/20)*clamp((186-glove[0])/23)*24*(1-ground);
+      // La mano passa all'esterno della spalla prima di bilanciare
+      // il calcio. La proiezione laterale la portava dentro il busto.
+      const chamber=weight('lowKickChamber','bodyKickChamber','headKickChamber');
+      if (chamber) target.lerp(neck.clone().add(v(10,4,-29)),chamber);
+      target.z-=20*weight('lowKick','bodyKick','headKick','lowArc','midArc','highArc');
+      target.z-=2*weight('duckOut');
+    }
     // Il gomito resta vicino al fianco durante la preparazione.
     const loading=lead ? weight('hookLoad') : weight('rearOpen');
     target.lerp(neck.clone().add(v(19,7,side*16)),loading);
     target.y+=weight(lead?'jab':'cross')*18;
     if (ground) target.lerp(v(46,10,side*18),ground);
+    // Double leg: le mani scendono larghe, dietro le ginocchia dell'avversario.
+    if (shot) target.lerp(v(112,50,side*21),shot);
     // Le due viste condividono la posa, ma una mano scorciata nel
     // disegno laterale non va accorciata di nuovo nello spazio 3D.
     const straight=lead ? weight('jab') : weight('cross','bodyCross');
@@ -163,13 +193,23 @@ function solve({pose:p=BASE,poseKey='base',fromKey='base',blend=1}) {
     }
     // Nella gomitata la mano si ripiega vicino alla tempia.
     if (elbowPose) target.lerp(shoulder.clone().add(v(0,14,side*9)),elbowPose);
-    const pole=v(.34+1.66*elbowPose,-1+1.1*curved+2.55*elbowPose,side*(.16+1.9*curved-.9*elbowPose));
+    const pole=v(.34+1.66*elbowPose,-1+1.1*curved+2.55*elbowPose,side*(.16+1.9*curved-.9*elbowPose-.6*weight('clinch','kneeLift','rearKnee','kneeBack'))); // presa e ginocchiata: gomiti stretti davanti al petto
     if (ground) pole.lerp(v(-.28,0,side),ground);
     const [elbow,hand]=chain(shoulder,target,pole,32,36);
     const direction=v(Math.cos(bearing),0,Math.sin(bearing));
-    const ball=foot.clone().addScaledVector(direction,12);
-    const heel=foot.clone().addScaledVector(direction,-7);
-    return {shoulder,elbow,hand,hip,knee,foot,ball,heel,side,footAngle:lead?frontFoot:backFoot,lift,stepLift,pitch};
+    const ball=foot.clone().addScaledVector(direction,12*Math.cos(pitch));
+    ball.y+=12*Math.sin(pitch);
+    const heel=foot.clone().addScaledVector(direction,-7*Math.cos(pitch));
+    heel.y-=7*Math.sin(pitch);
+    // Verso del palmo: in guardia verso l'interno, nei diretti ruota in giù,
+    // nei ganci e nei montanti guarda chi colpisce. Si mescola come la posa.
+    const down=clamp((lead?weight('jab','leadElbow','clinch','reach'):weight('cross','bodyCross','rearElbow','clinch','reach'))+ground);
+    const toward=clamp(lead?weight('hook','bodyHook','uppercut','leadFold'):weight('rearHook','rearUpper','rearFold'));
+    const palm=v(-.45,0,-side).normalize().multiplyScalar(Math.max(0,1-down-toward))
+      .add(v(0,-1,0).multiplyScalar(down)).add(v(-1,0,0).multiplyScalar(toward));
+    if (palm.lengthSq()<1e-6) palm.set(0,-1,0);
+    palm.normalize();
+    return {shoulder,elbow,hand,palm,hip,knee,foot,ball,heel,side,footAngle:lead?frontFoot:backFoot,lift,stepLift,pitch};
   });
   return {pelvis,neck,head,sides,chest,waist};
 }
@@ -177,11 +217,19 @@ function solve({pose:p=BASE,poseKey='base',fromKey='base',blend=1}) {
 // Interpola le direzioni nello spazio. Ricalcolare il piano del gomito a
 // ogni istante causerebbe scatti quando la mano passa accanto alla spalla.
 const directions = new Map();
+// Per il guanto interpola l'orientamento completo. Mescolare solo i
+// palmi può far passare il palmo parallelo all'avambraccio durante il jab.
+function fist(elbow,hand,palm) {
+  const along=hand.clone().sub(elbow).normalize();
+  const side=palm.clone().addScaledVector(along,-palm.dot(along)).normalize();
+  const basis=new Matrix4().makeBasis(along.clone().cross(side),along,side);
+  return new Quaternion().setFromRotationMatrix(basis);
+}
 function armAxes(key) {
   if (!directions.has(key)) {
     const {sides} = solve({pose:POSES[key],poseKey:key});
-    directions.set(key,sides.map(({shoulder,elbow,hand})=>[
-      elbow.clone().sub(shoulder).normalize(),hand.clone().sub(elbow).normalize(),
+    directions.set(key,sides.map(({shoulder,elbow,hand,palm})=>[
+      elbow.clone().sub(shoulder).normalize(),hand.clone().sub(elbow).normalize(),fist(elbow,hand,palm),
     ]));
   }
   return directions.get(key);
@@ -198,16 +246,16 @@ export function rigPose(frame) {
   rig.sides.forEach((s,i)=>{
     s.elbow.copy(s.shoulder).addScaledVector(arc(from[i][0],to[i][0],frame.blend),32);
     s.hand.copy(s.elbow).addScaledVector(arc(from[i][1],to[i][1],frame.blend),36);
-    // Per i diretti interpola il bersaglio del polso, poi risolvi il
-    // gomito sul piano del braccio. Due archi indipendenti alzavano il
-    // pugno sopra la linea tra partenza e arrivo.
-    const straight=i===0?['jab','leadBack']:['cross','crossBack','bodyCross'];
-    if (straight.includes(frame.poseKey) || straight.includes(frame.fromKey)) {
+    // Guida il polso nei diretti e nell'appoggio a terra. Due archi
+    // separati alzavano il pugno e incrociavano i guanti nello sprawl.
+    const guided=i===0?['jab','leadBack','floorBrace']:['cross','crossBack','bodyCross','floorBrace'];
+    if (guided.includes(frame.poseKey) || guided.includes(frame.fromKey)) {
       const offset=axes=>axes[i][0].clone().multiplyScalar(32).addScaledVector(axes[i][1],36);
       const goal=offset(from).lerp(offset(to),frame.blend).add(s.shoulder);
       const pole=s.elbow.clone().sub(s.shoulder);
       [s.elbow,s.hand]=chain(s.shoulder,goal,pole,32,36);
     }
+    s.palm.set(0,0,1).applyQuaternion(from[i][2].clone().slerp(to[i][2],frame.blend));
   });
   return rig;
 }

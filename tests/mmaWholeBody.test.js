@@ -4,7 +4,7 @@ import { COMBOS } from '../src/data/mmaCombos.js';
 import { MOVES, comboKeys } from '../src/data/mmaMoves.js';
 import { mmaCoaching } from '../src/data/mmaCoaching.js';
 import { POSES, sampleKeys, timelineDuration } from '../src/mma/skeleton.js';
-import { poseGuide } from '../src/mma/poseGuide.js';
+import { moveChain, poseGuide } from '../src/mma/poseGuide.js';
 import { rigPose } from '../src/mma/rig.js';
 import { lessons, labels, lessonPose } from '../src/mma/lessons.js';
 import { EXPECT } from '../lib/mmaComboJudge.js';
@@ -20,7 +20,7 @@ test('Tutte le pose hanno tre istruzioni e un riferimento per ciascuna guardia',
     keys.add(row.pose);
     for(const stance of guards){
       const guide=poseGuide({poseKey:row.pose,fromKey:rows[i-1]?.pose},stance);
-      for(const field of ['feet','hips','upper','name'])assert.ok(guide[field]?.length && !/[{}]/.test(guide[field]),row.pose);
+      for(const field of ['feet','hips','upper','hand','name'])assert.ok(guide[field]?.length && !/[{}]/.test(guide[field]),row.pose);
     }
   }
   assert.deepEqual([...keys].sort(),Object.keys(POSES).sort());
@@ -28,6 +28,15 @@ test('Tutte le pose hanno tre istruzioni e un riferimento per ciascuna guardia',
   assert.match(poseGuide({poseKey:'cross'},'southpaw').feet,/sinistro/);
   assert.equal(poseGuide({poseKey:'lowLead',fromKey:'bodyHook'}).name,'Rientro');
   assert.equal(poseGuide({poseKey:'lowLead',fromKey:'base'}).name,'Abbassati');
+});
+test('Ogni tecnica ha un ordine di partenza specchiato per le due guardie',()=>{
+  for(const id of Object.keys(MOVES)) for(const stance of guards){
+    const steps=moveChain(id,stance);
+    assert.ok(steps.length>=3 && steps.every(t=>t.length && !/[{}]/.test(t)),id);
+  }
+  assert.match(moveChain('hook')[1],/sinistro/);
+  assert.match(moveChain('hook','southpaw')[1],/destro/);
+  assert.match(poseGuide({poseKey:'jab'}).hand,/palmo in giù/);
 });
 test('Lezioni, posa manuale e dimostrazione corrispondono alle tre fasi',()=>{
   for(const {demo,steps} of Object.values(mmaCoaching)){
@@ -143,4 +152,17 @@ test('Coach · esclude punti coperti, buchi, lati errati e movimenti incerti',()
   assert.equal(joint('elbow'),14);
   assert.equal(joint('elbow','southpaw'),13);
   assert.equal(joint('lean'),24);
+});
+
+test('Ogni correzione del coach ha una spiegazione e una fase del Focus',async()=>{
+  const { explainIssue, explainedKeys, correctionsFor } = await import('../src/mma/corrections.js');
+  for (const key of ['guard','load','extend','return','rotate','elbow','kickGuard','lean','level','side','kind']) {
+    const e=explainIssue({key},'hook');
+    assert.ok(e.says && e.what && e.how && e.where.includes('Focus'),key);
+    assert.ok(e.phase>=0 && e.phase<=3 && e.row>=0 && e.row<=3,key);
+  }
+  assert.equal(explainIssue({key:'sconosciuta'}),null);
+  assert.equal(explainedKeys.length,11);
+  for (const id of Object.keys(MOVES)) for (const fix of correctionsFor(id)) assert.ok(explainedKeys.includes(fix.key),id);
+  assert.equal(correctionsFor('hook')[0].key,'load');
 });
